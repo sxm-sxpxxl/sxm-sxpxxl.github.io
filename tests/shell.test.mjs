@@ -54,3 +54,12 @@ test('app.js is loaded as a module and installs the drag guard', () => {
   assert.match(readPage('/'), /<script type="module" src="\/js\/app\.js"><\/script>/);
   assert.match(readFileSync(new URL('../static/js/app.js', import.meta.url), 'utf8'), /installDragGuard\(document\)/);
 });
+
+test('each project tab gets its pair display face, About and Contact keep the shell font', () => {
+  const css = readOut('main.css');
+  assert.match(css, /\.tab\[data-p="?sxm"?]\s*\{[^}]*--hf:\s*var\(--f-sxm-d\)/);
+  assert.match(css, /\.tab\[data-p="?etudes"?]\s*\{[^}]*--hf:\s*var\(--f-et-d\)/);
+  assert.match(css, /\.tab\[data-p="?metta"?]\s*\{[^}]*--hf:\s*var\(--f-mc-d\)/);
+  assert.match(css, /\.tproj \.tab\s*\{[^}]*font-family:\s*var\(--hf,\s*var\(--f-shell\)\)/);
+  assert.doesNotMatch(css, /\.tab\[data-p="?(about|contact)"?]\s*\{[^}]*--hf/);
+});

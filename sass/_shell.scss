@@ -85,3 +85,15 @@ body[data-tab="sxm"] .px { --lit: var(--cy); --act: var(--or); }
 
 // reduced motion: the caret stands; the page fade (opacity) stays
 @media (prefers-reduced-motion: reduce) { .mk-code .k { animation: none; } }
+
+// the project tabs wear their pair's display face; the size is fixed per face so the capitals match (--hs computer,
+// --hs-ph phone), --hk is where the capitals sit against the middle of the line (the label and its dot are shifted by it)
+.tab { display: inline-flex; align-items: center; }
+.tab::before { vertical-align: 0; }
+.tab[data-p="sxm"] { --hf: var(--f-sxm-d); --hs: 13.87px; --hs-ph: 12.93px; --hk: 0.0020em; }
+.tab[data-p="etudes"] { --hf: var(--f-et-d); --hs: 19.72px; --hs-ph: 18.51px; --hk: -0.0216em; }
+.tab[data-p="metta"] { --hf: var(--f-mc-d); --hs: 24.05px; --hs-ph: 22.69px; --hk: 0.1222em; }
+.tproj .tab { font-family: var(--hf, var(--f-shell)); font-weight: 400; font-synthesis: none; font-size: var(--hs, 13.5px); letter-spacing: .05em; line-height: 1.2;
+  padding-top: max(0em, calc(var(--hk, 0em) * -2)); padding-bottom: max(0em, calc(var(--hk, 0em) * 2)); }
+.tproj .tab::before { position: relative; top: var(--hk, 0em); }
+@media (max-width: 700px) { .tproj .tab { font-size: var(--hs-ph, 13.5px); } }
