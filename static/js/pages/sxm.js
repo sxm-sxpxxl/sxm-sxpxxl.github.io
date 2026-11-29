@@ -29,6 +29,18 @@ export function mount(root, ctx) {
     sync();
   };
   sync();
+  // /#ui-factory: that product, open, in view. Any other hash does nothing (false).
+  const openKey = (hash, smooth) => {
+    let key = '';
+    try { key = decodeURIComponent((hash || '').slice(1)); } catch { return false; }
+    const prod = prods.find((p) => p.dataset.key === key);
+    if (!prod) return false;
+    openProd(prod);
+    prod.scrollIntoView({ behavior: smooth && !ctx.reducedMotion ? 'smooth' : 'auto', block: 'start' });
+    return true;
+  };
+  on(root, 'samepage', (e) => { if (openKey(e.detail.route.hash, true)) e.preventDefault(); });
+  openKey(ctx.hash, false);
   for (const p of prods) {
     const ph = p.querySelector('.ph');
     on(ph, 'click', () => openProd(p));
