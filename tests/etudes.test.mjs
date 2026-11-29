@@ -1,0 +1,28 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, statSync } from 'node:fs';
+import { readPage, textOf } from './helpers/site.mjs';
+
+test('Études: lead, Hanoi Tower and six earlier études with videos', () => {
+  const html = readPage('/etudes/'), t = textOf(html);
+  assert.ok(t.includes('Prototypes and sketches of ideas. Something bigger may grow from them.'));
+  assert.ok(t.includes('It will be playable on itch.io, with the source on GitHub, once it is ready.'));
+  assert.ok(t.includes('n discs: left → right') && t.includes('T(n) = 2·T(n−1) + 1'));
+  const videos = [...html.matchAll(/<video([^>]*)>/g)].map(m => m[1]);
+  assert.equal(videos.length, 6);
+  for (const v of videos) { assert.match(v, /\bmuted\b/); assert.match(v, /\bloop\b/); assert.match(v, /\bplaysinline\b/); assert.doesNotMatch(v, /\bautoplay\b/); assert.match(v, /poster="\/video\/etudes\/[\w-]+\.jpg"/); }
+  for (const y of ['done · 2022', 'done · 2021', 'done · 2020']) assert.ok(t.includes(y), y);
+  const slugs = [...html.matchAll(/poster="\/video\/etudes\/([\w-]+)\.jpg"/g)].map(m => m[1]);
+  assert.equal(new Set(slugs).size, 6);
+  for (const s of slugs) for (const ext of ['mp4', 'jpg']) assert.ok(statSync(`static/video/etudes/${s}.${ext}`).size > 0, `${s}.${ext}`);
+  assert.equal(readdirSync('static/video/etudes').length, 12);
+});
+
+test('Études: an empty repo shows no GitHub link, a filled one does', async () => {
+  const { buildWith } = await import('./helpers/site.mjs');
+  const { readFileSync } = await import('node:fs');
+  assert.doesNotMatch(readPage('/etudes/'), /GitHub ↗/);
+  const data = readFileSync('data/etudes.toml', 'utf8').replace('repo = ""', 'repo = "https://example.com/r"');
+  const out = buildWith({ 'data/etudes.toml': data });
+  assert.match(readFileSync(`${out}/etudes/index.html`, 'utf8'), /<a class="lnk" href="https:\/\/example.com\/r">GitHub ↗<\/a>/);
+});
