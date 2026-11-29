@@ -33,6 +33,15 @@
 - Без JS сайт читается: вкладки — обычные ссылки `<a href>`, первый продукт раскрыт в разметке, все записи Known
   issues и FAQ есть в HTML.
 - Модули без общих глобальных имён: ни одной переменной на `window`.
+- Разметка повторяет каркас образца, чтобы его стили переносились без переименований: `<div class="px" id="px">`
+  вокруг шапки и `<main id="page" tabindex="-1">`, внутри `#page` — `<div class="page on" id="p-<tab>">` (`p-sxm`,
+  `p-about`, `p-etudes`, `p-metta`, `p-contact`). Правила образца, завязанные на атрибуты выбора
+  (`.px[data-meta="shield"]`, `#p-metta[data-grey="ash"]` и т. п.), переносятся только для выбранного варианта и без
+  атрибута в селекторе; сами атрибуты выбора в разметку сайта не попадают.
+- Внутренние ссылки в шаблонах — строкой (`href="/about/"`), не через `get_url`: он даёт полный адрес и срезает
+  конечный `/` (`get_url(path='/contact/')` → `https://sxm-sxpxxl.github.io/contact`).
+- Tera экранирует вывод переменных: `'` → `&#39;`, `&` → `&amp;`, а `/` не трогает (проверено на Zola 0.23.6). Тесты
+  по сырому HTML это учитывают; текст сверяется через `textOf`, который раскрывает сущности.
 - Никаких npm-зависимостей; `package.json` только для скриптов тестов.
 - «Уменьшить движение»: всё, что в этом плане движется (смена страницы, полоса меню телефона, курсор шапки,
   свёртка в авторах), при `prefers-reduced-motion: reduce` переключается сразу; остаются только переходы прозрачности.
@@ -63,7 +72,7 @@
    `productFromQuery`).
 4. `?product=foo` и якорь на несуществующую запись: открывается UI Line Chart, ничего не раскрыто, ошибок нет.
    Тесты — задачи 10 и 11.
-5. Файл больше 5 МиБ или не png/jpg/txt, пустое сообщение: инлайн-ошибка, отправки нет; после исправления ошибка
+5. Файл больше 5 МиБ или не png/jpg/txt/log, пустое сообщение: инлайн-ошибка, отправки нет; после исправления ошибка
    уходит. Тест — задача 10 (`validateFile`, `canSend`).
 
 ## Структура файлов
@@ -148,7 +157,8 @@ Run: `npm test` → Expected: FAIL (`pretest`: нет `config.toml`).
 `section`, у остальных страниц только `page` (`default(value=section.title)` не годится — на страницах переменной
 `section` нет, и сборка падает; проверено на Zola 0.23.6). Заголовок окна —
 `<title>persona=sxm-sxpxxl / {{ doc.title | lower }}</title>` (выходит `… / sxm tools`, `… / études`), у тела —
-`<body data-tab="{{ doc.extra.tab }}">`. `readPage` читает `.test-public/<path>/index.html`; `buildWith` копирует `config.toml content data templates sass static` во
+`<body data-tab="{{ doc.extra.tab }}">`, внутри — каркас из «Глобальных ограничений» (`.px`, `#page`,
+`.page.on#p-<tab>` в шаблоне вкладки). `readPage` читает `.test-public/<path>/index.html`; `buildWith` копирует `config.toml content data templates sass static` во
 временную папку, пишет поверх файлы из `patch`, вызывает `zola build --output-dir <tmp>/out --force`
 (бинарник — `process.env.ZOLA ?? 'zola'`).
 
@@ -288,7 +298,7 @@ test('a picture is never dragged, a link is', () => {
 знака), `.row.sec`, `.lbl`, `.neon`, `.lnk` из образца; цвета вкладок проектов в покое и активные — как в спеке,
 «Вкладки проектов в шапке» (без анимаций: вздрагивание, кипение, пепел, приманка — план 3). Курсор `.mk-code .k`
 мигает (`blink 1.1s steps(1) infinite`), при «уменьшить движение» стоит. Выделение: `.bar, .mnu-ov, .lbl, .neon,
-.lnk { user-select: none }`. Картинки: `.px img { -webkit-user-drag: none }` и `installDragGuard(document)` в `app.js`
+.lnk { user-select: none }`, кроме почты — `.lnk.mail { user-select: text }`. Картинки: `.px img { -webkit-user-drag: none }` и `installDragGuard(document)` в `app.js`
 (отмена `dragstart`, если цель — картинка внутри `#px`).
 
 - [ ] **Шаг 4: тесты проходят** — Run: `npm test` → PASS.
@@ -464,7 +474,8 @@ frames = ["chart-hero.png", "chart-builder.png", "chart-datasets.png", "chart-pl
 ```
 
 UI Factory: `line = "Builds meshes for custom UI Toolkit controls."`, описание из спеки, `version = "7.0.2"`,
-`unity = "2022.3+"`, `price = "free"`, `license = "MIT"`, `store = false` (кнопки «GitHub →» по `github_url` +
+`versions = ["7.0.2", "7.0.1", "7.0.0", "6.2.0", "6.1.3"]` (как `VERSIONS` в разделе образца
+`// ---------- contact form`), `unity = "2022.3+"`, `price = "free"`, `license = "MIT"`, `store = false` (кнопки «GitHub →» по `github_url` +
 «OpenUPM ↗» по `openupm_url`), кадры `factory-shapes/caching/chart/usage.png`.
 - `carousel.js`: `export function wrapIndex(i: number, n: number): number`;
   `export function sideOf(from: number, to: number, arrow?: -1 | 1): -1 | 1` (у стрелки — её сторона, в том числе
@@ -517,7 +528,8 @@ test('carousel sides', () => {
 неоновая `Asset Store →` (`asset_store_url`) и `.lnk` `Docs ↗` (`docs_url`); у остальных — `GitHub →` и `OpenUPM ↗`;
 пустой адрес — ничего. «До стора»: `store && asset_store_url == ""` → неоновая `Docs →` (`docs_url`), плашка
 `badge("store", "coming soon")` вместо цены, второй ссылки нет. `_sxm.scss` —
-перенос правил `.prod`, `.ph`, `.pb`, `.badges`/`.b-chips` (вид «щит»), `.gal`, `.shot`, `.arr`, `.dots`, `.lb`, роли
+перенос правил `.prod`, `.ph`, `.pb`, `.badges.b-shield` (выбран «щит», `meta=shield`; `.b-chips` и `.meta-text` —
+отвергнутые варианты), `.gal`, `.shot`, `.arr`, `.dots`, `.lb`, роли
 бирюзового и оранжевого. Закрытый заголовок продукта не выделяется, открытый — выделяется (`cursor: auto`);
 карусель и картинки не выделяются. `pages/sxm.js`: клик по закрытому продукту открывает его и закрывает прежний
 (без анимации, она — в плане 3); карусель — стрелки, точки, свайп (> 40 px) по `wrapIndex`, смена `src` без
@@ -892,7 +904,7 @@ test('known issues and FAQ are all in the page, with anchors and statuses', () =
   assert.match(html, /id="ki-1-tooltip-flickers-at-the-chart-edge"/); assert.match(html, /id="faq-1-/);
   assert.ok(t.includes('Check here first — your problem may already have a workaround. Click an issue for details.'));
   assert.ok(t.includes('Click one for the answer.'));
-  assert.match(html, /class="st investigating">Investigating/); assert.match(html, /class="st wontfix">Won't fix/);
+  assert.match(html, /class="st investigating">Investigating/); assert.match(html, /class="st wontfix">Won(?:'|&#39;)t fix/);
   assert.ok(t.includes('affects') && t.includes('0.9.12 – 0.9.14') && t.includes('planned for 0.9.15'));
   assert.ok(t.includes('Nothing here for this product.') && t.includes('No questions for this product yet.'));
 });
@@ -905,7 +917,8 @@ test('known issues and FAQ are all in the page, with anchors and statuses', () =
 `label("05", "known issues")` и `label("05", "faq")`, лиды с названием продукта `<b>` («Known issues in <b>UI Line
 Chart</b>. …», «Questions people ask most about <b>UI Line Chart</b>. …»), `<details>` `not fixed (n)` (открыт) и
 `fixed (n)`, таблицы Issue / Version / Status одинаковых колонок, строка `.ki-r` с `id` по `anchorOf`, `data-prod`,
-статус — `<span class="st <status>">Investigating | Planned | Fixed | Won't fix</span>`, под строкой `.ki-d` с телом
+статус — `<span class="st <status>">Investigating | Planned | Fixed | Won't fix</span>` (в образце классы
+`inv / pla / fix / won` — при переносе стилей переименовать), под строкой `.ki-d` с телом
 и сведениями `affects · reported · fix` (на телефоне столбиком); пустые состояния; FAQ —
 Question и ответ. Без JS видны все записи. `pages/contact.js`: показ только выбранного продукта и счётчики
 (`countsFor`, `fixed` скрыт при нуле, «Nothing here…» при пустом `not fixed`), строка — кнопка (рука, не
