@@ -1,0 +1,56 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { readPage, readOut, textOf, buildWith } from './helpers/site.mjs';
+
+const ORDER = [['about', '/about/', 'About'], ['sxm', '/', 'SXM Tools'], ['etudes', '/etudes/', 'Études'], ['metta', '/metta-corpse/', 'Metta Corpse'], ['contact', '/contact/', 'Contact']];
+for (const [tab, path] of ORDER) test(`header on ${path}`, () => {
+  const html = readPage(path);
+  const tabs = [...html.matchAll(/<a class="tab[^"]*" data-p="(\w+)" href="([^"]+)"/g)].map(m => [m[1], m[2]]);
+  assert.deepEqual(tabs, ORDER.map(([t, p]) => [t, p]));
+  assert.equal([...html.matchAll(/class="tab on"/g)].length, 1);
+  assert.match(html, new RegExp(`class="tab on" data-p="${tab}"`));
+  const header = html.match(/<header class="bar">[\s\S]*?<\/header>/)[0];
+  assert.match(textOf(header), /persona\s*=\s*sxm-sxpxxl/);
+  assert.match(html, /data-p="sxm"[^>]*data-st="done"|data-st="done"[^>]*data-p="sxm"/);
+  assert.match(html, /id="snd"[^>]*>sound=<b>on<\/b>/);
+});
+
+test('the metro line states come from the config', () => {
+  const html = readPage('/');
+  for (const [p, st] of [['sxm', 'done'], ['etudes', 'wip'], ['metta', 'seed']]) {
+    assert.match(html, new RegExp(`<a class="tab[^"]*" data-p="${p}" href="[^"]+" data-st="${st}"`));
+  }
+});
+
+test('the page sits inside the px shell, after the header', () => {
+  const html = readPage('/about/');
+  assert.match(html, /<div class="px" id="px">\s*<header class="bar">[\s\S]*<main id="page"[^>]*>[\s\S]*<\/main>\s*<\/div>/);
+});
+
+// Zola 0.23 runs on Tera 2, which has no macros: label, badge and link_or_nothing are components (templates/components.html)
+test('components: label, badge, link_or_nothing', () => {
+  const tpl = `{% extends "base.html" %}{% block content %}
+<div class="page on" id="p-about">{{< label nn="01" name="about" />}}{{< badge k="price" v="$19.99" accent={true} />}}{{< badge k="unity" v="6.0+" />}}
+[{{< link_or_nothing url="" text="Docs ↗" class="lnk" />}}][{{< link_or_nothing url="https://x.test/a" text="Docs ↗" class="lnk" />}}]</div>{% endblock content %}`;
+  const out = buildWith({ 'templates/about.html': tpl });
+  const html = readFileSync(`${out}/about/index.html`, 'utf8');
+  assert.match(html, /<div class="lbl"><b>01<\/b> \/ about<\/div>/);
+  assert.match(html, /<span><i>price<\/i><b class="pr">\$19\.99<\/b><\/span>/);
+  assert.match(html, /<span><i>unity<\/i><b>6\.0\+<\/b><\/span>/);
+  assert.match(html, /\[\]\[<a class="lnk" href="https:\/\/x\.test\/a">Docs ↗<\/a>\]/);
+});
+
+test('the shell styles carry the selection and drag rules', () => {
+  const css = readOut('main.css');
+  assert.match(css, /\.bar,\s*\.mnu-ov,\s*\.lbl,\s*\.neon,\s*\.lnk\s*\{[^}]*user-select:\s*none/);
+  assert.match(css, /\.lnk\.mail\s*\{[^}]*user-select:\s*text/);
+  assert.match(css, /\.px img\s*\{[^}]*-webkit-user-drag:\s*none/);
+  assert.match(css, /\.mk-code \.k\s*\{[^}]*animation:\s*blink 1\.1s steps\(1\) infinite/);
+  assert.doesNotMatch(css, /data-tsxm|data-tet|data-tmc/);
+});
+
+test('app.js is loaded as a module and installs the drag guard', () => {
+  assert.match(readPage('/'), /<script type="module" src="\/js\/app\.js"><\/script>/);
+  assert.match(readFileSync(new URL('../static/js/app.js', import.meta.url), 'utf8'), /installDragGuard\(document\)/);
+});

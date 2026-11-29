@@ -1,0 +1,3 @@
+{% component label(nn, name) %}<div class="lbl"><b>{{ nn }}</b> / {{ name }}</div>{% endcomponent %}
+{% component badge(k, v, accent = false) %}<span><i>{{ k }}</i><b{% if accent %} class="pr"{% endif %}>{{ v }}</b></span>{% endcomponent %}
+{% component link_or_nothing(url, text, class) %}{% if url %}<a class="{{ class }}" href="{{ url }}">{{ text }}</a>{% endif %}{% endcomponent %}
