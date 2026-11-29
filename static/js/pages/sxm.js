@@ -1,3 +1,80 @@
-// the sxm tab: nothing to run yet
-export function mount(root, ctx) {}
-export function unmount() {}
+// the sxm tab: products open one at a time, each carousel flips through its frames, a click on a frame shows it full screen.
+// Every listener is added through on() and removed by unmount().
+import { wrapIndex } from '../carousel.js';
+
+const SWIPE = 40; // px
+
+let off = [];
+
+export function mount(root, ctx) {
+  const on = (el, type, fn, opts) => {
+    el.addEventListener(type, fn, opts);
+    off.push(() => el.removeEventListener(type, fn, opts));
+  };
+  const prods = [...root.querySelectorAll('.prod')];
+  const lb = root.querySelector('#lb');
+
+  // a closed product's header is a button, the open one is plain text
+  const sync = () => {
+    for (const p of prods) {
+      const ph = p.querySelector('.ph');
+      const open = p.classList.contains('open');
+      if (open) for (const a of ['role', 'aria-expanded', 'tabindex']) ph.removeAttribute(a);
+      else { ph.setAttribute('role', 'button'); ph.setAttribute('aria-expanded', 'false'); ph.setAttribute('tabindex', '0'); }
+    }
+  };
+  const openProd = (prod) => {
+    if (prod.classList.contains('open')) return;
+    for (const p of prods) p.classList.toggle('open', p === prod);
+    sync();
+  };
+  sync();
+  for (const p of prods) {
+    const ph = p.querySelector('.ph');
+    on(ph, 'click', () => openProd(p));
+    on(ph, 'keydown', (e) => {
+      if (p.classList.contains('open') || (e.key !== 'Enter' && e.key !== ' ')) return;
+      e.preventDefault();
+      openProd(p);
+    });
+  }
+
+  const show = (gal, i) => {
+    const frames = gal.dataset.frames.split(' ');
+    const k = wrapIndex(i, frames.length);
+    gal.dataset.i = k;
+    gal.querySelector('.shot img').src = frames[k];
+    gal.querySelectorAll('.dot').forEach((d, j) => d.classList.toggle('on', j === k));
+  };
+  const closeZoom = () => lb.classList.remove('on');
+  for (const gal of root.querySelectorAll('.gal')) {
+    const shot = gal.querySelector('.shot');
+    const at = () => Number(gal.dataset.i);
+    on(gal, 'click', (e) => {
+      const arrow = e.target.closest('.arr');
+      const dot = e.target.closest('.dot');
+      if (arrow) show(gal, at() + (arrow.classList.contains('l') ? -1 : 1));
+      else if (dot) show(gal, [...gal.querySelectorAll('.dot')].indexOf(dot));
+      else if (e.target.closest('.shot')) {
+        lb.querySelector('img').src = shot.querySelector('img').src;
+        lb.classList.add('on');
+      }
+    });
+    let x0 = null;
+    on(shot, 'touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+    on(shot, 'touchend', (e) => {
+      if (x0 === null) return;
+      const dx = e.changedTouches[0].clientX - x0;
+      x0 = null;
+      if (Math.abs(dx) > SWIPE) { show(gal, at() + (dx < 0 ? 1 : -1)); e.preventDefault(); } // no click, so no full screen
+    });
+  }
+  on(lb, 'click', closeZoom);
+  on(root.ownerDocument, 'keydown', (e) => { if (e.key === 'Escape') closeZoom(); });
+  off.push(closeZoom);
+}
+
+export function unmount() {
+  for (const f of off) f();
+  off = [];
+}

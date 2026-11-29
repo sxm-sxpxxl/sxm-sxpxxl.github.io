@@ -1,0 +1,130 @@
+// SXM Tools: logo, principles, the product list with its carousel, the question block, the full-screen frame.
+// Roles of the logo colours: teal (--lit) is interface (numbers, labels), orange (--act) is action (buttons, arrows, dots, price).
+
+#p-sxm { --d: var(--f-sxm-d), Geologica, sans-serif; --t: var(--f-sxm-t), Geologica, sans-serif; }
+
+.muted { color: var(--mute); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+// logo and lead
+.hero-col { text-align: center; }
+.logo-crop { width: 520px; margin: -14px auto -4px; }
+.logo-crop img { display: block; width: 100%; height: auto; } // transparent PNG, trimmed to the logo and its glow
+.lead { font-size: 21px; font-weight: 500; line-height: 1.4; margin: 20px 0 0; max-width: 620px; }
+
+// principles: three columns, thin dividers, a number each
+.princ { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; margin-top: 34px; }
+.princ > div { border-left: 1px solid var(--line); padding: 2px 22px 4px; }
+.princ .n { font-family: var(--f-mono); font-size: 12px; color: var(--lit); }
+.princ b { display: block; font-size: 19px; font-weight: 700; margin: 2px 0 4px; }
+.princ span { font-size: 14px; color: var(--mute); line-height: 1.5; }
+
+// the text face sets names and copy, the display face only the logo; every element is scaled by --tk to the x-height of Geologica
+#p-sxm :is(.princ b, .ph .t, .ask h3) { font-family: var(--t); font-weight: 400; font-synthesis: none; letter-spacing: 0; text-transform: none; }
+#p-sxm .princ b { font-size: calc(19px * var(--tk)); }
+#p-sxm :is(.ph .t, .ask h3) { font-size: calc(30px * var(--tk)); }
+#p-sxm :is(.lead, .princ span:not(.n), .ph .t small, .pb > .muted, .ask .muted) { font-family: var(--t); font-synthesis: none; }
+#p-sxm .lead { font-size: calc(21px * var(--tk)); }
+#p-sxm .princ span:not(.n) { font-size: calc(14px * var(--tk)); }
+#p-sxm .ph .t small { font-size: calc(14.5px * var(--tk)); font-weight: 400; }
+#p-sxm :is(.pb > .muted, .ask .muted) { font-size: calc(1em * var(--tk)); }
+
+// products: one is open, the others are buttons
+.prods { border-bottom: 1px solid var(--line); }
+.prod { border-top: 1px solid var(--line); }
+.ph { display: grid; grid-template-columns: 44px auto 1fr auto; align-items: center; gap: 18px; padding: 16px 14px 16px 16px; margin: 0; cursor: pointer; border-radius: 8px; transition: background .2s; }
+.ph:hover { background: color-mix(in srgb, var(--ink) 3%, transparent); }
+.pthumb { width: 132px; aspect-ratio: 3/2; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); transition: border-color .2s, opacity .2s; opacity: .85; }
+.ph:hover .pthumb { border-color: color-mix(in srgb, var(--act) 70%, transparent); opacity: 1; }
+.prod.open .pthumb { display: none; }
+.ph .i { font-family: var(--f-mono); font-size: 12.5px; color: var(--mute); }
+.ph .t { grid-column: 3; font-weight: 800; font-size: 30px; letter-spacing: -.02em; text-transform: uppercase; line-height: 1.05; }
+.ph .t small { display: block; font-size: 14.5px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--mute); margin-top: 6px; }
+.ph .pthumb { grid-column: 2; }
+.ph .pm { grid-column: 4; display: flex; align-items: center; gap: 12px; }
+.prod.open .ph { grid-template-columns: 44px 1fr auto; }
+.prod.open .ph .t { grid-column: 2; }
+.pm-l { font: 500 12.5px var(--f-mono); color: var(--mute); transition: color .2s; }
+.pm-l::before { content: "details"; }
+.pm-c { width: 40px; height: 40px; border-radius: 50%; border: 1px solid #343740; color: var(--act); display: flex; align-items: center; justify-content: center; transition: border-color .2s, box-shadow .2s; }
+.pm-c svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.ph:hover .pm-c { border-color: var(--act); box-shadow: 0 0 12px color-mix(in srgb, var(--act) 35%, transparent); }
+.ph:hover .pm-l { color: var(--ink); }
+.ph:hover .t { color: #fff; }
+// the open product cannot be closed by itself, so its header is not a control: plain text, text cursor, name and line selectable;
+// a closed one is a button: the hand, nothing selected
+.prod:not(.open) .ph { -webkit-user-select: none; user-select: none; }
+.prod.open .ph { cursor: auto; }
+.prod.open .ph:hover { background: none; }
+.prod.open .ph:hover .t { color: inherit; }
+.prod.open .ph .pm { display: none; }
+.prod.open .ph .i { color: var(--lit); }
+.pb { display: none; padding: 0 14px 26px 78px; }
+.prod.open .pb { display: block; }
+.pb > .muted { margin-top: 8px; max-width: 620px; }
+
+// the badges are shields: the label muted, the value light, the price orange
+.badges { display: flex; flex-wrap: wrap; gap: 8px; }
+.badges span { display: inline-flex; font: 500 12px var(--f-mono); border: 1px solid #343740; border-radius: 4px; overflow: hidden; }
+.badges i { font-style: normal; padding: 3px 7px; background: #1c1e23; color: var(--mute); border-right: 1px solid #343740; }
+.badges b { font-weight: 500; padding: 3px 8px; color: var(--ink); }
+.badges b.pr { color: var(--act); }
+// when the row is too narrow, whole buttons move to the next line
+.acts { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px; margin: 16px 0 18px; }
+
+// the carousel: arrows sit outside the frame (the whole side strip is clickable), dots under it
+.gal { margin-left: -58px; padding: 0 58px; }
+.shot { position: relative; cursor: zoom-in; }
+.shot .view { position: relative; border: 1px solid #1c1e23; border-radius: 10px; overflow: hidden;
+  box-shadow: 0 0 3px 1px rgba(0, 0, 0, .30), 0 0 8px 5px rgba(0, 0, 0, .20), 0 0 16px 12px rgba(0, 0, 0, .12); }
+.shot img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; }
+.arr { position: absolute; top: 0; bottom: 0; width: 58px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.arr.l { left: -58px; }
+.arr.r { right: -58px; }
+.arr .c { width: 44px; height: 44px; border-radius: 50%; background: transparent; border: 1px solid #343740; color: var(--act); display: flex; align-items: center; justify-content: center; opacity: .45; transition: opacity .15s, border-color .15s; }
+.arr svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.arr:hover .c { opacity: 1; border-color: var(--act); }
+.dots { display: flex; justify-content: center; gap: 7px; margin-top: 12px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: #343740; cursor: pointer; }
+.dot.on { background: var(--act); }
+
+// the question block
+.ask { display: flex; align-items: center; justify-content: space-between; gap: 30px; padding: 30px 0 60px; }
+.ask h3 { font-weight: 800; font-size: 30px; letter-spacing: -.02em; line-height: 1.1; margin: 0 0 8px; text-transform: uppercase; }
+
+// full-screen frame: a click closes it
+.lb { position: fixed; inset: 0; background: #0b0c0eee; display: none; align-items: center; justify-content: center; z-index: 1000; cursor: zoom-out; padding: 24px; }
+.lb.on { display: flex; }
+.lb img { max-width: 100%; max-height: 100%; border: 1px solid #1c1e23; border-radius: 16px;
+  box-shadow: 0 0 4px 2px rgba(0, 0, 0, .30), 0 0 12px 8px rgba(0, 0, 0, .22), 0 0 24px 18px rgba(0, 0, 0, .16), 0 0 40px 32px rgba(0, 0, 0, .10); }
+
+// the interface is not selectable, the content is; the carousel and all pictures are never selected
+.px .badges, .px .princ .n, .px .ph .i, .px .gal, .px img { -webkit-user-select: none; user-select: none; }
+
+// phones (the three-tab menu and one column come from _phone.scss)
+@media (max-width: 700px) {
+  .logo-crop { width: 330px; margin: -6px auto 0; }
+  #p-sxm .lead { font-size: calc(18px * var(--tk)); }
+  .princ { grid-template-columns: 1fr; gap: 14px; margin-top: 22px; }
+  .princ > div { padding: 2px 0 4px 14px; }
+  .ph { grid-template-columns: 26px 1fr auto; gap: 12px; padding: 14px 10px; }
+  .pthumb, .pm-l { display: none; }
+  .ph .t { grid-column: 2; }
+  #p-sxm .ph .t { font-size: calc(22px * var(--tk)); }
+  .ph .pm { grid-column: 3; }
+  .prod.open .ph { grid-template-columns: 26px 1fr; }
+  .pb { padding: 0 10px 22px 10px; }
+  .gal { margin-left: 0; padding: 0; }
+  .arr { display: none; }
+  .dots { gap: 12px; margin-top: 14px; }
+  .dot { width: 9px; height: 9px; }
+  .ask { flex-direction: column; align-items: flex-start; gap: 18px; padding: 10px 0 44px; }
+  #p-sxm .ask h3 { font-size: calc(24px * var(--tk)); }
+}
+
+// low screens: a smaller logo, so the lead and the principles reach the first screen
+@media (max-height: 500px) {
+  .logo-crop { width: 260px; margin: -8px auto -2px; }
+  .lead { margin-top: 10px; }
+  .princ { margin-top: 20px; }
+}
