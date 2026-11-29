@@ -16,7 +16,7 @@ function measure(cs, text) {
   const m = cv.measureText(text);
   return {
     left: m.actualBoundingBoxLeft / 10, right: m.actualBoundingBoxRight / 10,
-    ascent: m.actualBoundingBoxAscent / 10,
+    ascent: m.actualBoundingBoxAscent / 10, descent: m.actualBoundingBoxDescent / 10,
     fontAscent: m.fontBoundingBoxAscent / 10, fontDescent: m.fontBoundingBoxDescent / 10,
   };
 }
@@ -26,48 +26,35 @@ const firstChar = (el, cs) => {
   return cs.textTransform === 'uppercase' ? c.toUpperCase() : c;
 };
 
-// The ink of each game's first letter stands on the ink of its title's first letter (L over the L of "Light", A over the A of
-// "Auspicious"); the baseline of the letters lies on the title's first baseline, as in the prototype; "then ↓" stands halfway between the last line
-// of the game above and the top of the next game's letters, 32px from each (its 4px of padding and 28px of margin).
-// The logo's left ink (the M, x 491 of the picture's 1920) meets the lead's ink; on a phone --x ignores that.
+// The letters of each game stand behind its card (the card runs from "concept" to the last line): vertically the ink of the
+// letters is centred on the card, across their first letter's ink starts where the ink of the title's first letter starts
+// (L over the L of "Light", A over the A of "Auspicious"). "then ↓" is set by CSS, 40px from the text above and 40px
+// from the next card, so it is halfway. The logo's left ink (the M, x 491 of the picture's 1920) meets the lead's ink;
+// on a phone --x ignores that.
 export function placeLetters(root) {
   const page = root.querySelector('#p-metta') || root;
   if (!page.isConnected || !page.getClientRects().length) return; // a hidden page measures nothing
   const entries = [...page.querySelectorAll('.mc-entry')];
   for (const e of entries) for (const p of ['--jx', '--jy', '--abfs']) e.style.removeProperty(p);
-  for (const e of entries) e.style.marginTop = '';
 
-  // a wide face would run the letters out of the card: they shrink to its width (the card's own box, before shifting)
+  // a wide face would run the letters out of the card: they shrink to its width
   for (const e of entries) {
     const ls = getComputedStyle(e, '::before'), m = measure(ls, e.dataset.ab);
     const w = m.left + m.right, room = e.getBoundingClientRect().width * .96;
     if (w > room) e.style.setProperty('--abfs', `${(parseFloat(ls.fontSize) * room / w).toFixed(2)}px`);
   }
 
-  const tops = new Map();
   for (const e of entries) {
-    const h = e.querySelector('h3'), hs = getComputedStyle(h), ls = getComputedStyle(e, '::before');
-    const eb = e.getBoundingClientRect(), hb = h.getBoundingClientRect();
-    const t = measure(hs, firstChar(h, hs));
-    // the title's first baseline: the line box is centred on its font box
-    const base = hb.top - eb.top + (parseFloat(hs.lineHeight) - t.fontAscent - t.fontDescent) / 2 + t.fontAscent;
-    const first = measure(ls, e.dataset.ab.charAt(0)), fs = parseFloat(ls.fontSize);
-    const lettersBase = base;
-    // their own baseline lies inBox below their box's top
-    const inBox = (fs - first.fontAscent - first.fontDescent) / 2 + first.fontAscent;
-    e.style.setProperty('--jx', (hb.left - eb.left - t.left + first.left).toFixed(2) + 'px');
-    e.style.setProperty('--jy', (lettersBase - inBox).toFixed(2) + 'px');
-    tops.set(e, lettersBase - measure(ls, e.dataset.ab).ascent); // the top of the letters, from the top of the entry
+    const ab = e.dataset.ab, ls = getComputedStyle(e, '::before'), eb = e.getBoundingClientRect(), fs = parseFloat(ls.fontSize);
+    const h = e.querySelector('h3'), hs = getComputedStyle(h), hb = h.getBoundingClientRect();
+    const m = measure(ls, ab);
+    // where the baseline lies in the letters' own box (line-height 1: the font box is centred in it)
+    const inBox = (fs - m.fontAscent - m.fontDescent) / 2 + m.fontAscent;
+    const x = hb.left - eb.left - measure(hs, firstChar(h, hs)).left + measure(ls, ab.charAt(0)).left;
+    const base = eb.height / 2 + (m.ascent - m.descent) / 2; // the ink centred on the card
+    e.style.setProperty('--jx', `${x.toFixed(2)}px`);
+    e.style.setProperty('--jy', `${(base - inBox).toFixed(2)}px`);
   }
-
-  // "then ↓" halfway: the letters of every following game start 28px below the link's box (32px below its text)
-  entries.forEach((e, i) => {
-    const link = i > 0 && e.previousElementSibling;
-    if (!link || !link.classList.contains('mc-link')) return;
-    const want = link.getBoundingClientRect().bottom + 28 - tops.get(e);
-    const shift = want - e.getBoundingClientRect().top;
-    if (Math.abs(shift) > .05) e.style.marginTop = `${(parseFloat(getComputedStyle(e).marginTop) + shift).toFixed(2)}px`;
-  });
 
   // the logo on the left of a computer: the M's ink meets the lead's ink
   const pic = page.querySelector('.mc-pic'), lead = page.querySelector('.lead');

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readPage, textOf } from './helpers/site.mjs';
+import { readPage, readOut, textOf } from './helpers/site.mjs';
 
 test('Metta Corpse copy, games and letters', () => {
   const html = readPage('/metta-corpse/'), t = textOf(html);
@@ -19,4 +19,11 @@ test('Metta Corpse logo picture and the mark coefficients', () => {
   const html = readPage('/metta-corpse/');
   assert.match(html, /<img[^>]*src="\/img\/metta\/mc-logo-h\.png"[^>]*alt="Metta Corpse"/);
   for (const c of ['.mc-mark', '.mc-smoke', '.mc-pic']) assert.ok(html.includes(`class="${c.slice(1)}"`), c);
+});
+
+test('then ↓ stands 40px from each game, and the letters follow the chosen left variant', () => {
+  const css = readOut('main.css').replace(/\s+/g, ' ');
+  assert.match(css, /\.mc-link\s*\{[^}]*margin:\s*40px 0 40px 3px/);
+  assert.doesNotMatch(css, /\.mc-link \+ \.mc-entry/);
+  assert.match(css, /\.mc-entry::before\s*\{[^}]*content:\s*attr\(data-ab\)/);
 });

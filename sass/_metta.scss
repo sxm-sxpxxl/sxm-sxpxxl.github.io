@@ -37,9 +37,9 @@
 .mc-note { margin-top: 14px; font-size: calc(14.5px * var(--tk)); color: var(--g4); max-width: 560px; }
 
 .mc-list { padding: 10px 0 100px; }
-.mc-entry { position: relative; isolation: isolate; max-width: 600px; padding-top: 34px; }
-// the letters: --jx and --jy are set by placeLetters(); until then (no script) they stand near the title
-.mc-entry::before { content: attr(data-ab); position: absolute; z-index: -1; left: var(--jx, 0); top: var(--jy, calc(91.5px - .85em));
+.mc-entry { position: relative; isolation: isolate; max-width: 600px; }
+// the letters: --jx and --jy are set by placeLetters(); until then (no script) they stand centred on the card
+.mc-entry::before { content: attr(data-ab); position: absolute; z-index: -1; left: var(--jx, 0); top: var(--jy, calc(50% - .5em));
   font-family: var(--d); font-weight: var(--dw); font-synthesis: none; font-size: var(--abfs, calc(150px * var(--dk))); line-height: 1; letter-spacing: 0;
   color: rgba(238, 240, 245, .06); pointer-events: none; white-space: nowrap; }
 .mc-meta { display: flex; align-items: center; gap: 9px; font: 500 12px var(--f-mono); color: var(--g4); }
@@ -49,21 +49,15 @@
 .mc-entry p { margin: 0; color: var(--g3); font-size: calc(1em * var(--tk)); text-wrap: balance; }
 // every phrase on its own line, like a verse; a phrase too long for a phone still wraps, evenly
 .mc-entry p .ln { display: block; }
-// "then ↓" halfway between the games: 28px of margin and 4px of padding make 32px from the text above it; the same
-// 32px lie below it, down to the top of AB's big letters (placeLetters() sets the next entry's margin for that)
-.mc-link { margin: 28px 0 0 3px; padding: 4px 0 4px 18px; border-left: 1px dashed #4a4e58; font: 500 12px var(--f-mono); color: var(--g4); }
-.mc-link + .mc-entry { margin-top: 17.5px; }
+// "then ↓" halfway between the games: 40px from the last line above and 40px to the next card
+.mc-link { margin: 40px 0 40px 3px; padding: 4px 0 4px 18px; border-left: 1px dashed #4a4e58; font: 500 12px var(--f-mono); color: var(--g4); }
 .mc-meta, .mc-link { -webkit-user-select: none; user-select: none; }
-
-@media (min-width: 701px) {
-  .mc-link + .mc-entry { margin-top: 45.5px; }
-}
 
 // phone (and the tablet's width below 701 px): the column is the whole page, the mark smaller and centred over it
 @media (max-width: 700px) {
   #p-metta { --wm: 330px; --pad: 16px; --mt: 78px; --colx: var(--pad); --colw: calc(100cqw - 2 * var(--pad)); --x: calc(var(--colx) + var(--colw) / 2); }
   #p-metta .lead { font-size: calc(18px * var(--tk)); }
-  .mc-entry::before { font-size: var(--abfs, calc(110px * var(--dk))); }
+  .mc-entry::before { font-size: var(--abfs, calc(120px * var(--dk))); }
 }
 
 // low screens: the mark smaller and centred over the column, a little more air under it
