@@ -81,11 +81,11 @@
 config.toml                       адрес, заголовок, Sass, состояния проектов в шапке (extra.projects)
 content/_index.md                 SXM Tools на «/»
 content/{about,etudes,metta-corpse,contact}.md
-data/products.toml                продукты: тексты, плашки, ссылки, кадры (план 5 заполняет версии, цену, стор)
+data/products.toml                продукты: тексты, плашки, ссылки, кадры (план 2 заполняет версии, цену, стор)
 data/etudes.toml                  этюды: текущий и законченные
 data/credits.toml                 авторы для блока «01 / credits»
-data/known-issues.json            записи Known issues (план 5 производит этот файл)
-data/faq.json                     записи FAQ (план 5 производит этот файл)
+data/known-issues.json            записи Known issues (план 2 производит этот файл)
+data/faq.json                     записи FAQ (план 2 производит этот файл)
 templates/base.html               оболочка: head, шапка, #page, скрипты
 templates/macros.html             label(), badge(), linkOrNothing()
 templates/{sxm,about,etudes,metta,contact}.html
@@ -261,7 +261,7 @@ git commit -m "feat: the site carries its own eight ofl fonts and colour tokens"
   и `<nav class="tabs">` с `<a class="tab" data-p="about" href="/about/">About</a>`, `<span class="tproj">` с тремя
   вкладками проектов вида `<a class="tab" data-p="sxm" href="/" data-st="done">` (атрибуты в этом порядке — на него
   рассчитан тест; `data-st` из `config.extra.projects`: `done | wip | seed`), `<a class="tab" data-p="contact" …>`,
-  `<button class="snd" id="snd" type="button">sound=<b>on</b></button>` (оживёт в плане 2). У вкладки текущей
+  `<button class="snd" id="snd" type="button">sound=<b>on</b></button>` (оживёт в плане 4). У вкладки текущей
   страницы класс `on`.
 
 - [ ] **Шаг 1: тесты**
@@ -296,7 +296,7 @@ test('a picture is never dragged, a link is', () => {
 Перенести в `_shell.scss` правила `.px`, `.bar`, `.mark`, `.mk-code`, `.tabs`, `.tab`, `.tproj` (линия метро:
 точки `done/wip/seed`, связки 26 px — сплошная от готового, пунктир от того, что в работе), `.snd` (место под три
 знака), `.row.sec`, `.lbl`, `.neon`, `.lnk` из образца; цвета вкладок проектов в покое и активные — как в спеке,
-«Вкладки проектов в шапке» (без анимаций: вздрагивание, кипение, пепел, приманка — план 3). Курсор `.mk-code .k`
+«Вкладки проектов в шапке» (без анимаций: вздрагивание, кипение, пепел, приманка — план 5). Курсор `.mk-code .k`
 мигает (`blink 1.1s steps(1) infinite`), при «уменьшить движение» стоит. Выделение: `.bar, .mnu-ov, .lbl, .neon,
 .lnk { user-select: none }`, кроме почты — `.lnk.mail { user-select: text }`. Картинки: `.px img { -webkit-user-drag: none }` и `installDragGuard(document)` в `app.js`
 (отмена `dragstart`, если цель — картинка внутри `#px`).
@@ -331,7 +331,7 @@ git commit -m "feat: every page has the shell header with its metro line and sec
   - `pages.js`: `export const PAGE_MODULES: Record<string, () => Promise<{ mount(root: HTMLElement, ctx: PageContext): void, unmount(): void }>>`;
     `export function makeContext(win: Window, route): PageContext`, где
     `PageContext = { reducedMotion: boolean, audio: null, now: () => number, params: URLSearchParams, hash: string }`
-    (`audio` заполнит план 2).
+    (`audio` заполнит план 4).
 
 - [ ] **Шаг 1: тесты**
 
@@ -451,7 +451,7 @@ git commit -m "feat: phones and narrow screens get the three-tab circle menu and
 
 **Интерфейсы:**
 - Потребляет: `macros::label`, `macros::badge`, `macros::link_or_nothing` (задача 3); `mount/unmount` (задача 4).
-- Производит: схема `data/products.toml` (план 5 заполняет `version`, `versions`, `unity`, `price`, `asset_store_url`):
+- Производит: схема `data/products.toml` (план 2 заполняет `version`, `versions`, `unity`, `price`, `asset_store_url`):
 
 ```toml
 [[product]]
@@ -532,7 +532,7 @@ test('carousel sides', () => {
 отвергнутые варианты), `.gal`, `.shot`, `.arr`, `.dots`, `.lb`, роли
 бирюзового и оранжевого. Закрытый заголовок продукта не выделяется, открытый — выделяется (`cursor: auto`);
 карусель и картинки не выделяются. `pages/sxm.js`: клик по закрытому продукту открывает его и закрывает прежний
-(без анимации, она — в плане 3); карусель — стрелки, точки, свайп (> 40 px) по `wrapIndex`, смена `src` без
+(без анимации, она — в плане 5); карусель — стрелки, точки, свайп (> 40 px) по `wrapIndex`, смена `src` без
 анимации; клик по кадру — полноэкранный просмотр, клик по нему закрывает. `mount/unmount` снимают свои слушатели.
 
 - [ ] **Шаг 4: тесты проходят и проверка в браузере** — Run: `npm test` → PASS; в браузере продукты открываются,
@@ -603,7 +603,7 @@ test('Études: lead, Hanoi Tower and six earlier études with videos', () => {
 
 - [ ] **Шаг 4: страница**
 
-`templates/etudes.html` по разделу `<!-- ETUDES -->`: большое «Études» (пока статичным текстом, перо — план 4),
+`templates/etudes.html` по разделу `<!-- ETUDES -->`: большое «Études» (пока статичным текстом, перо — план 6),
 `label("03", "études")`, лид, `label("03", "now")` с листом блокнота (перенос `<div class="et-sheet">` целиком, SVG
 и записка), `label("03", "earlier")` с сеткой карточек: `<video muted loop playsinline preload="metadata" poster>`
 в рамке-отпечатке с наклоном `--r: <angle>deg`, `done · <year>`, название, описание, `GitHub ↗` (если есть адрес).
@@ -631,7 +631,7 @@ git commit -m "feat: études lists hanoi tower and six earlier études with thei
 
 **Интерфейсы:**
 - Производит: `pages/metta.js` экспортирует кроме `mount/unmount` функцию `placeLetters(root: HTMLElement): void`
-  (план 4 вызывает её после пересборки пепла).
+  (план 7 вызывает её после пересборки пепла).
 
 - [ ] **Шаг 1: тест**
 
@@ -744,7 +744,7 @@ JPEG качества 85 (Pillow). `templates/about.html` по разделу `<
 ней; у работы название-ссылка (`target="_blank" rel="noopener"`), где звучит и `looped` / `edited`, строка
 `сайт · лицензия`. `_about.scss` — перенос `#p-about`, `.portrait` (уголки 18 px в 9 px от краёв, `#6a6f7a`),
 `.acts-me`, `.cr-*`, `.cr-more` (раскрытие 0,4 с через `interpolate-size`, при «уменьшить движение» сразу).
-`pages/about.js` пока пустой (лампа и лупа — план 4).
+`pages/about.js` пока пустой (лампа и лупа — план 6).
 
 - [ ] **Шаг 4: тесты проходят** — Run: `npm test` → PASS.
 
@@ -773,7 +773,7 @@ git commit -m "feat: about tells the story with the portrait and thanks every au
     `export function canSend(s: { message: string }): boolean`;
     `export function productFromQuery(search: string, keys: string[]): string` (по умолчанию первый ключ);
     `export function doneLine(s: { type, product, version, attached: boolean }): string`.
-  - `send.js`: `export async function sendReport(payload): Promise<void>` — заглушка, отвечает через 300 мс; план 6
+  - `send.js`: `export async function sendReport(payload): Promise<void>` — заглушка, отвечает через 300 мс; план 3
     заменяет её отправкой в Worker.
   - `copy.js`: `export async function copyText(text: string, env = { clipboard: navigator.clipboard, legacy: execCopy }): Promise<boolean>`;
     `export function copySay(el: HTMLElement, ok: boolean, text: string, rest: string, ms = 1500): void`.
@@ -868,7 +868,7 @@ git commit -m "feat: contact has the one form for bugs, questions and ideas with
 
 **Интерфейсы:**
 - Потребляет: `copyText`, `copySay` (задача 10); `productFromQuery` (задача 10).
-- Производит: схема файлов (план 5 производит их из Notion и тегов; поля для показа уже посчитаны):
+- Производит: схема файлов (план 2 производит их из Notion и тегов; поля для показа уже посчитаны):
 
 ```json
 { "items": [ { "id": 1, "slug": "tooltip-flickers-at-the-chart-edge", "product": "ui-line-chart",
@@ -949,4 +949,4 @@ git commit -m "feat: contact lists known issues and faq per product with shareab
 - [ ] **Шаг 3:** сверить каждую английскую строку спеки из разделов вкладок с собранными страницами (скрипт поиска
   цитат `«…»` из спеки по `.test-public`); расхождения исправить.
 - [ ] **Шаг 4:** коммит исправлений, если были: `git commit -m "fix: …"`; отчёт автору — что готово, что ждёт
-  адресов и разрешений, что уходит в планы 2–7.
+  адресов и разрешений, что уходит в планы 2–8.
