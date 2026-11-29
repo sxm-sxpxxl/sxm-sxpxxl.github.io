@@ -1,0 +1,14 @@
+{% if page is defined %}{% set doc = page %}{% else %}{% set doc = section %}{% endif %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>persona=sxm-sxpxxl / {{ doc.title | lower }}</title>
+</head>
+<body data-tab="{{ doc.extra.tab }}">
+<div class="px" id="px">
+<header class="bar"></header>
+</div>
+<main id="page" tabindex="-1">{% block content %}{% endblock %}</main>
+</body>
+</html>

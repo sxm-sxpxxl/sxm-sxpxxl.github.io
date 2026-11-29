@@ -1,2 +1,9 @@
 # Brainstorming companion (mockups, local server state)
 .superpowers/
+
+# Zola output
+public/
+.test-public/
+
+# Generated tool inputs
+tools/src/
