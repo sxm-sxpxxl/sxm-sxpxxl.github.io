@@ -78,3 +78,20 @@ test('the route follows renders, so the new page counts as open', async () => {
   assert.deepEqual(log.fetched, ['/about/']);
   assert.deepEqual(log.same, [['#team', true]]);
 });
+
+test('the first page mounts once even if a tab is clicked before its module loads', async () => {
+  const { createMounter } = await import('../static/js/pages.js');
+  const log = [];
+  const gates = {};
+  const mod = (tab) => ({ mount: () => log.push('mount ' + tab), unmount: () => log.push('unmount ' + tab) });
+  const load = (tab) => new Promise((res) => { gates[tab] = () => res(mod(tab)); });
+  const m = createMounter({ load, root: {}, context: () => ({}) });
+  const first = m.show({ tab: 'sxm' });       // initial import still loading
+  m.release();                                // the router starts rendering another tab
+  const next = m.show({ tab: 'about' });
+  gates.about(); await next;                  // the navigation finishes first
+  gates.sxm(); await first;                   // the stale initial import resolves late
+  assert.deepEqual(log, ['mount about']);
+  m.release();
+  assert.deepEqual(log, ['mount about', 'unmount about']);
+});

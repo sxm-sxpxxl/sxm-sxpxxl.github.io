@@ -18,3 +18,25 @@ export function makeContext(win, route) {
     hash: route.hash,
   };
 }
+
+// Mounts one module at a time. The loader may resolve in any order; only the latest show() mounts, and release()
+// (or a newer show) cancels one still loading, so exactly one module is mounted and it belongs to the last address.
+export function createMounter({ load, root, context }) {
+  let mounted = null;
+  let ticket = 0;
+  const release = () => {
+    ticket++;
+    if (mounted) { const m = mounted; mounted = null; m.unmount(); }
+  };
+  return {
+    release,
+    async show(route) {
+      release();
+      const mine = ticket;
+      const mod = await load(route.tab);
+      if (mine !== ticket) return;
+      mounted = mod;
+      mod.mount(root, context(route));
+    },
+  };
+}
