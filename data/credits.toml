@@ -1,0 +1,153 @@
+# the authors of the music and sounds, for the "01 / credits" block on the About page
+# group.key ties a person to a group; lic is by (CC BY 4.0) or cc0; use is where the work plays, change is looped or edited
+lead = "Almost everything you hear on this site was made by these people and shared for anyone to use. Thank you all."
+
+# the two links under the "Write to me" button; empty until the author gives them, and an empty one shows no link
+[me]
+linkedin = ""
+github = ""
+
+[[group]]
+key = "music"
+title = "music"
+
+[[group]]
+key = "mix"
+title = "the Metta Corpse theme"
+note = "My own mix of Kevin MacLeod’s “Ossuary 6 - Air” and eleven recordings from freesound.org by Jovica, Badgie42, Nosebleed Cinema, bassimat (MANTICE), Sadiquecat, DeVern, steaq, BrainClaim and 3bagbrew. Those under CC BY 4.0 are edited."
+
+[[group]]
+key = "sounds"
+title = "sounds"
+
+[[person]]
+who = "Kevin MacLeod"
+site = "incompetech.com"
+group = "music"
+work = [
+  { t = "Limit 70", url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1900042", use = "the SXM Tools theme", lic = "by", change = "looped" },
+  { t = "Gymnopédie No. 1", url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100787", note = "music by Erik Satie", use = "the Études theme", lic = "by", change = "looped" },
+  { t = "Ossuary 6 - Air", url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500048", use = "a layer of the Metta Corpse theme", lic = "by", change = "edited" },
+]
+
+[[person]]
+who = "Memoraphile"
+site = "opengameart.org"
+group = "music"
+work = [
+  { t = "Up in the Sky", url = "https://opengameart.org/content/up-in-the-sky", use = "the About and Contact theme", lic = "cc0" },
+]
+
+[[person]]
+who = "Jovica"
+site = "freesound.org"
+group = "mix"
+work = [
+  { t = "LAYERS 023 - Industrial drone", url = "https://freesound.org/s/126088/", lic = "by", change = "edited" },
+]
+
+[[person]]
+who = "Badgie42"
+site = "freesound.org"
+group = "mix"
+work = [
+  { t = "SubSteel Drone C2", url = "https://freesound.org/s/397178/", lic = "by", change = "edited" },
+]
+
+[[person]]
+who = "Nosebleed Cinema"
+site = "freesound.org"
+group = "mix"
+work = [
+  { t = "Long drone, chimes", url = "https://freesound.org/s/91283/", lic = "by", change = "edited" },
+]
+
+[[person]]
+who = "bassimat (MANTICE)"
+site = "freesound.org"
+group = "mix"
+work = [
+  { t = "Mechanical Industrial Wavetable Drone", url = "https://freesound.org/s/864691/", lic = "cc0" },
+  { t = "Subharmonic Obsidian Wavetable Drone", url = "https://freesound.org/s/864695/", lic = "cc0" },
+  { t = "Transcendent Choir Wavetable Drone", url = "https://freesound.org/s/864694/", lic = "cc0" },
+]
+
+[[person]]
+who = "Sadiquecat"
+site = "freesound.org"
+group = "mix"
+work = [
+  { t = "Ominous industrial humming drone", url = "https://freesound.org/s/851851/", lic = "cc0" },
+]
+
+[[person]]
+who = "DeVern"
+site = "freesound.org"
+group = "mix"
+work = [
+  { t = "Eerie Sci-Fi Industrial Ambience", url = "https://freesound.org/s/401588/", lic = "cc0" },
+]
+
+[[person]]
+who = "steaq"
+site = "freesound.org"
+group = "mix"
+work = [
+  { t = "Ominous Rumble - loopable", url = "https://freesound.org/s/593785/", lic = "cc0" },
+]
+
+[[person]]
+who = "BrainClaim"
+site = "freesound.org"
+group = "mix"
+work = [
+  { t = "Dark Choir Singing", url = "https://freesound.org/s/273804/", lic = "cc0" },
+]
+
+[[person]]
+who = "3bagbrew"
+site = "freesound.org"
+group = "mix"
+work = [
+  { t = "Temple chanting interior", url = "https://freesound.org/s/345028/", lic = "cc0" },
+]
+
+[[person]]
+who = "heyheytheree"
+site = "freesound.org"
+group = "sounds"
+work = [
+  { t = "Hover tick (Soft UI SFX)", url = "https://freesound.org/s/871921/", use = "the click sound", lic = "by" },
+]
+
+[[person]]
+who = "KorgMS2000B"
+site = "freesound.org"
+group = "sounds"
+work = [
+  { t = "Metronome Tap", url = "https://freesound.org/s/54407/", use = "the tab sound", lic = "cc0" },
+]
+
+[[person]]
+who = "TRP"
+site = "freesound.org"
+group = "sounds"
+work = [
+  { t = "Light switch, fluorescent flickering electric bulb", url = "https://freesound.org/s/574100/", use = "the crackle of the neon logo", lic = "cc0" },
+]
+
+[[person]]
+who = "samwd"
+site = "freesound.org"
+group = "sounds"
+work = [
+  { t = "flourescent light", url = "https://freesound.org/s/457438/", use = "the hum of the neon logo", lic = "cc0" },
+]
+
+[[person]]
+who = "oscaraudiogeek"
+site = "freesound.org"
+group = "sounds"
+work = [
+  { t = "hand brush small rocks", url = "https://freesound.org/s/328937/", use = "wiping the ash off the games", lic = "cc0" },
+]

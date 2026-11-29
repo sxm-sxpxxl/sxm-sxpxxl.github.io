@@ -24,3 +24,6 @@
 <div class="acts">{{< link_or_nothing url={e.repo} text="GitHub ↗" class="lnk" />}}</div>
 </div>
 </div>{% endcomponent %}
+{% component credit_person(p, in_mix = false) %}<div class="cr-p"><div class="who">{{ p.who }}</div>
+{% for w in p.work %}<div class="w"><a href="{{ w.url }}" target="_blank" rel="noopener">“{{ w.t }}”</a>{% if w.note %} <span class="use">({{ w.note }})</span>{% endif %}{% if w.use or w.change %} <span class="use">— {% if w.use %}{{ w.use }}{% endif %}{% if w.use and w.change %}, {% endif %}{% if w.change %}{{ w.change }}{% endif %}</span>{% endif %}</div>
+{% endfor %}<div class="m">{{ p.site }} · {% for l, _ in p.work | group_by(attribute="lic") %}{% if not loop.first %} · {% endif %}{% if l == "by" %}<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>{% else %}<a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0</a>{% endif %}{% endfor %}</div></div>{% endcomponent %}
