@@ -44,7 +44,8 @@ function render(next, route, { push }) {
 
 function onSamePage(route, { push }) {
   if (push) history.pushState(null, '', route.path + route.search + route.hash);
-  scrollToHash(route.hash);
+  // a tab module may take the hash itself (contact opens a record): it cancels the event
+  if (page.dispatchEvent(new CustomEvent('samepage', { cancelable: true, detail: { route } }))) scrollToHash(route.hash);
 }
 
 const router = createRouter({ origin, fetchPage, render, onSamePage, current: location.href });

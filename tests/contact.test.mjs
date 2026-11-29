@@ -43,3 +43,27 @@ test('Contact page: the email and copy never break apart; the phone rule is a me
   assert.match(css, /appearance:\s*base-select/);
   assert.doesNotMatch(css, /@container/);
 });
+
+test('known issues and FAQ are all in the page, with anchors and statuses', () => {
+  const html = readPage('/contact/'), t = textOf(html);
+  assert.match(html, /id="ki-1-tooltip-flickers-at-the-chart-edge"/); assert.match(html, /id="faq-1-/);
+  assert.ok(t.includes('Check here first — your problem may already have a workaround. Click an issue for details.'));
+  assert.ok(t.includes('Click one for the answer.'));
+  assert.match(html, /class="st investigating">Investigating/); assert.match(html, /class="st wontfix">Won(?:'|&#39;)t fix/);
+  assert.ok(t.includes('affects') && t.includes('0.9.12 – 0.9.14') && t.includes('planned for 0.9.15'));
+  assert.ok(t.includes('Nothing here for this product.') && t.includes('No questions for this product yet.'));
+});
+
+test('known issues and FAQ: sections, sample records and the phone rules', () => {
+  const html = readPage('/contact/'), t = textOf(html);
+  assert.match(html, /id="ki"/); assert.match(html, /id="faq"/);
+  assert.match(html, /id="ki-3-no-support-for-unity-2021"[^>]*data-prod="ui-factory"|data-prod="ui-factory"[^>]*id="ki-3-no-support-for-unity-2021"/);
+  assert.equal((html.match(/class="ki-r[ "]/g) || []).length, 8);
+  assert.ok(t.includes('not fixed (3)') && t.includes('fixed (1)'));
+  assert.match(html, /Known issues in <b class="cur-prod">UI Line Chart<\/b>\. Check here first/);
+  assert.match(html, /Questions people ask most about <b class="cur-prod">UI Line Chart<\/b>\. Click one/);
+  const css = readOut('main.css');
+  assert.doesNotMatch(css, /@container/);
+  assert.match(css, /\.st\.investigating/); assert.match(css, /\.st\.wontfix/);
+  assert.match(css, /@media[^{]*max-width:\s*700px[^{]*\{[\s\S]*\.ki-body pre/);
+});

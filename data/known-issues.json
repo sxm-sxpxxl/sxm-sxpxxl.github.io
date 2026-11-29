@@ -1,0 +1,18 @@
+{ "items": [
+  { "id": 1, "slug": "tooltip-flickers-at-the-chart-edge", "product": "ui-line-chart",
+    "title": "Tooltip flickers at the chart edge", "line": "Workaround: set the tooltip offset to 4 px or more.",
+    "status": "investigating", "version": "0.9.14", "affects": "0.9.12 – 0.9.14", "reported": "2026-10-12", "fix": "—",
+    "body_html": "<p>When the pointer is within a few pixels of the plot edge, the point tooltip switches sides every frame and appears to flicker.</p><h4>Workaround</h4><ol><li>Select the chart in UI Builder and open <b>Point Tooltip</b>.</li><li>Set <b>Offset</b> to 4 px or more.</li></ol>" },
+  { "id": 2, "slug": "csv-import-ignores-a-quoted-header-row", "product": "ui-line-chart",
+    "title": "CSV import ignores a quoted header row", "line": "Workaround: remove the quotes from the header.",
+    "status": "planned", "version": "0.9.14", "affects": "0.9.10 – 0.9.14", "reported": "2026-10-03", "fix": "planned for 0.9.15",
+    "body_html": "<p>A CSV dataset whose header row is wrapped in quotes is read as data, so the first point becomes <code>NaN</code>.</p><h4>Workaround</h4><pre>x,y        ← instead of  \"x\",\"y\"\n0,6\n2,5</pre>" },
+  { "id": 3, "slug": "no-support-for-unity-2021", "product": "ui-factory",
+    "title": "No support for Unity 2021", "line": "The minimum is 2022.3.",
+    "status": "wontfix", "version": "—", "affects": "all versions", "reported": "2026-08-21", "fix": "not planned",
+    "body_html": "<p>UI Factory relies on mesh APIs that appeared in Unity 2022.3. Back-porting would mean a second code path for an old editor, so it is not planned.</p>" },
+  { "id": 4, "slug": "mesh-cache-grows-after-domain-reload", "product": "ui-factory",
+    "title": "Mesh cache grows after domain reload", "line": "Fixed in 7.0.2.",
+    "status": "fixed", "version": "7.0.1", "affects": "7.0.0 – 7.0.1", "reported": "2026-07-14", "fix": "in 7.0.2",
+    "body_html": "<p>After every domain reload the factory kept the previous meshes alive. Update to 7.0.2.</p>" }
+] }

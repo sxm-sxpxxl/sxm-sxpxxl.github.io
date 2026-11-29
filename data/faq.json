@@ -1,0 +1,12 @@
+{ "items": [
+  { "id": 1, "slug": "which-unity-versions-are-supported", "product": "ui-line-chart",
+    "question": "Which Unity versions are supported?", "answer_html": "<p>Unity 6.0 and newer.</p>" },
+  { "id": 2, "slug": "can-i-update-the-chart-from-my-own-script-while-the-game-runs", "product": "ui-line-chart",
+    "question": "Can I update the chart from my own script while the game runs?",
+    "answer_html": "<p>Yes. Datasets can be filled and replaced from code at any moment, and the chart redraws itself. The documentation has a step-by-step example.</p>" },
+  { "id": 3, "slug": "can-i-use-ui-factory-in-a-commercial-project", "product": "ui-factory",
+    "question": "Can I use UI Factory in a commercial project?", "answer_html": "<p>Yes. It is free and MIT-licensed.</p>" },
+  { "id": 4, "slug": "how-do-i-install-it", "product": "ui-factory",
+    "question": "How do I install it?",
+    "answer_html": "<p>Through OpenUPM or by Git URL in the Package Manager. Both ways are described on the GitHub page.</p>" }
+] }

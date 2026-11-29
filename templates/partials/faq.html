@@ -1,0 +1,12 @@
+{% set faq = load_data(path="data/faq.json") %}
+<div class="row sec" id="faq">
+{{< label nn="05" name="faq" />}}
+<div>
+<div class="muted ki-lead" id="faqLead">Questions people ask most about <b class="cur-prod">{{ first_name }}</b>. Click one for the answer.</div>
+<table class="ki" id="faqList">
+<tr><th>Question</th></tr>
+<tr class="ki-empty" hidden><td class="muted">No questions for this product yet.</td></tr>
+{% for i in faq.items %}{{< faq_row i={i} />}}
+{% endfor %}</table>
+</div>
+</div>

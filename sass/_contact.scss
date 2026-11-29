@@ -101,3 +101,80 @@ button.neon { background: none; font-family: inherit; }
 
 // phones: two fields side by side become one column
 @media (max-width: 700px) { .cf-2 { grid-template-columns: 1fr; } }
+
+// ---------- known issues and FAQ ----------
+// the leads name the product now shown
+.ki-lead { margin-bottom: 8px; }
+.ki-lead b { color: var(--ink); font-weight: 500; }
+.ki-unfixed { margin: 0 0 20px; }
+.ki-fixed { margin: 0 0 60px; }
+.ki-sec summary { cursor: pointer; color: var(--mute); font-size: 12.5px; padding: 10px 8px; margin: 0 -8px; border-radius: 6px; list-style: none; transition: background .15s, color .15s; }
+.ki-sec summary::-webkit-details-marker { display: none; }
+.ki-sec summary::before { content: "+"; display: inline-block; width: 18px; }
+.ki-sec[open] summary::before { content: "−"; }
+.ki-sec summary:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.ki-sec table.ki { margin-bottom: 0; }
+
+table.ki { width: 100%; border-collapse: collapse; font-size: 14.5px; margin-bottom: 60px; }
+.ki th { text-align: left; font: 500 11.5px var(--f-mono); color: var(--mute); text-transform: uppercase; letter-spacing: .06em; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line); }
+.ki th:first-child { padding-left: 8px; }
+.ki td { padding: 13px 10px 13px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.ki td small { display: block; color: var(--mute); font-size: 13px; }
+.ki .p { font-family: var(--f-mono); font-size: 12px; color: var(--mute); white-space: nowrap; }
+// the same column widths in both tables
+.ki-iss th:nth-child(2), .ki-iss td:nth-child(2) { width: 80px; }
+.ki-iss th:nth-child(3), .ki-iss td:nth-child(3) { width: 130px; }
+
+// a row is a button: the hand, nothing selected; what opens under it (description, steps, code) is selectable
+.ki-r { scroll-margin-top: 90px; cursor: pointer; -webkit-user-select: none; user-select: none; }
+.ki-r:focus-visible { outline: 1px solid var(--lit); outline-offset: -1px; }
+.ki-r td { transition: background .15s; }
+.ki-r:hover td { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.ki-r:hover td:first-child::before { color: var(--ink); }
+.ki-r td:first-child { padding-left: 8px; }
+.ki-r td:last-child { padding-right: 8px; }
+.ki-r td:first-child::before { content: "+"; font: 400 13px var(--f-mono); color: var(--mute); display: inline-block; width: 18px; }
+.ki-r.open td:first-child::before { content: "−"; }
+.ki-r td small { margin-left: 18px; }
+.ki-d { display: none; }
+.ki-d.open { display: table-row; }
+.ki .ki-d > td { padding: 4px 10px 22px 26px; }
+.ki-r.hide, .ki-r.hide + .ki-d { display: none; }
+
+.ki-body { max-width: 640px; color: #CDD1D9; font-size: 14.5px; }
+.ki-body p { margin: 0 0 10px; }
+.ki-body h4 { margin: 14px 0 6px; font: 500 11.5px var(--f-mono); text-transform: uppercase; letter-spacing: .06em; color: var(--mute); }
+.ki-body ol { margin: 0 0 10px; padding-left: 20px; }
+.ki-body code, .ki-body pre { font-family: var(--f-mono); font-size: 12.5px; background: #1a1c21; border: 1px solid var(--line); border-radius: 4px; }
+.ki-body code { padding: 1px 5px; }
+.ki-body pre { padding: 10px 12px; margin: 0 0 10px; white-space: pre; overflow-x: auto; }
+.ki-url { font-size: 12px; color: var(--mute); margin: 0 0 6px; min-height: 1.3em; }
+
+// affects · reported · fix: the same three fields in the same order, one line on wide screens
+dl.ki-meta { margin: 12px 0 0; display: flex; flex-wrap: wrap; column-gap: 8px; row-gap: 2px; font-size: 12px; color: var(--mute); }
+.ki-meta dt, .ki-meta dd { margin: 0; }
+.ki-meta dd { color: #CDD1D9; }
+.ki-meta dd:not(:last-child)::after { content: "·"; margin-left: 8px; color: var(--mute); }
+
+// statuses
+.st { font-family: var(--f-mono); font-size: 12px; white-space: nowrap; }
+.st::before { content: "●"; margin-right: 6px; font-size: 9px; vertical-align: 2px; }
+.st.investigating { color: #FB7D22; } .st.planned { color: #AD72F2; } .st.fixed { color: var(--ok); } .st.wontfix { color: var(--mute); }
+
+// "#" after the title copies the link: shown on hover and on an open row
+.ki-anchor { display: none; margin-left: 10px; font: 500 12.5px var(--f-mono); color: var(--mute); cursor: pointer; transition: color .15s; }
+.ki-anchor:hover { color: var(--ink); }
+.ki-r:hover .ki-anchor, .ki-r.open .ki-anchor, .ki-anchor:focus-visible { display: inline; }
+.ki-anchor.ok { color: var(--ok); }
+
+// the interface is not selectable
+.ki-sec > summary, .ki th, .ki-meta dt, .ki-anchor { -webkit-user-select: none; user-select: none; }
+
+// phones: the Version column goes, the code wraps, the facts become a column
+@media (max-width: 700px) {
+  .ki-iss th:nth-child(2), .ki-iss td.p { display: none; }
+  .ki-body pre { white-space: pre-wrap; }
+  .ki-url { word-break: break-all; }
+  dl.ki-meta { display: grid; grid-template-columns: max-content 1fr; gap: 3px 18px; }
+  .ki-meta dd:not(:last-child)::after { content: none; }
+}

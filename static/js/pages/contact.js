@@ -1,12 +1,15 @@
 // the contact tab: the product switch for the whole page, the form (nothing is really sent yet) and the email copy.
 // Every listener is added through on() and removed by unmount().
 //
-// Other parts of the page (known issues, FAQ) follow the product through the page element #p-contact:
+// Known issues and FAQ follow the product through the page element #p-contact:
 //   page.dataset.product        the key of the product shown now (set before the first listener runs)
 //   'productchange' event       bubbles from #p-contact on every switch; event.detail = { product: key, name }
+// A link to a record (#ki-3-… / #faq-2-…) picks its product, opens it and scrolls to it, on mount and, when the router
+// only changes the hash on the open page, through the 'samepage' event app.js dispatches on #page (preventDefault = handled).
 import { formState, validateFile, canSend, productFromQuery, doneLine } from '../contact/form-state.js';
 import { sendReport } from '../contact/send.js';
 import { copyText, copySay } from '../copy.js';
+import { parseDeepLink, countsFor } from '../contact/issues.js';
 
 // the words of a type's hint that are a link, and the section each one scrolls to
 const HINT_LINKS = [['known issues ↓', '#ki'], ['FAQ ↓', '#faq']];
@@ -77,18 +80,17 @@ export function mount(root, ctx) {
   }));
   showProduct();
   if (product !== keys[0]) fillVersions();
-  for (const s of prodSpans) {
-    press(s, () => {
-      if (s.dataset.p === product) return;
-      product = s.dataset.p;
-      showProduct();
-      fillVersions();
-      const url = new URL(location.href);
-      url.searchParams.set('product', product);
-      history.replaceState(history.state, '', url); // the router is not involved: same page, same tab
-      announce();
-    });
-  }
+  const switchTo = (key) => {
+    if (key === product) return;
+    product = key;
+    showProduct();
+    fillVersions();
+    const url = new URL(location.href);
+    url.searchParams.set('product', product);
+    history.replaceState(history.state, '', url); // the router is not involved: same page, same tab
+    announce();
+  };
+  for (const s of prodSpans) press(s, () => switchTo(s.dataset.p));
 
   // ---------- type ----------
   const typeSpans = [...root.querySelectorAll('#cfType [data-t]')];
@@ -217,6 +219,65 @@ export function mount(root, ctx) {
       copySay(b, false, ADDRESS_FALLBACK(), 'copy');
     });
   }
+
+  // ---------- known issues and FAQ: only the product shown, a row is a button, "#" copies the link ----------
+  const rows = [...root.querySelectorAll('#ki .ki-r, #faq .ki-r')];
+  const kiItems = [...root.querySelectorAll('#ki .ki-r')].map((r) => ({ product: r.dataset.prod, status: r.querySelector('.st').classList[1] }));
+  const openSec = root.querySelector('.ki-unfixed'), fixedSec = $('kiFixedSec');
+  const emptyOpen = $('kiOpen').querySelector('.ki-empty'), emptyFaq = $('faqList').querySelector('.ki-empty');
+  const showRecords = ({ product: key, name }) => {
+    for (const r of rows) r.classList.toggle('hide', r.dataset.prod !== key);
+    for (const b of root.querySelectorAll('.cur-prod')) b.textContent = name;
+    const { open, fixed } = countsFor(kiItems, key);
+    openSec.querySelector('summary').textContent = `not fixed (${open})`;
+    fixedSec.querySelector('summary').textContent = `fixed (${fixed})`;
+    emptyOpen.hidden = open > 0;
+    fixedSec.hidden = fixed === 0;
+    emptyFaq.hidden = rows.some((r) => r.dataset.prod === key && r.closest('#faq'));
+  };
+  on(page, 'productchange', (e) => showRecords(e.detail));
+  showRecords({ product, name: products.find((p) => p.key === product).name });
+
+  const setOpen = (r, yes) => {
+    r.classList.toggle('open', yes);
+    r.nextElementSibling.classList.toggle('open', yes);
+    r.setAttribute('aria-expanded', String(yes));
+  };
+  for (const r of rows) {
+    const a = document.createElement('a');
+    a.className = 'ki-anchor';
+    a.textContent = '#';
+    a.href = `/contact/?product=${r.dataset.prod}#${r.id}`;
+    a.title = r.closest('#faq') ? 'Copy link to this answer' : 'Copy link to this issue';
+    r.firstElementChild.firstChild.after(a);
+    on(a, 'click', async (e) => {
+      e.preventDefault(); // not a navigation: the link is for copying
+      e.stopPropagation();
+      const ok = await copyText(location.origin + a.getAttribute('href'));
+      copySay(a, ok, ok ? '# link copied ✓' : "# couldn't copy", '#');
+    });
+    on(r, 'click', () => setOpen(r, !r.classList.contains('open')));
+    on(r, 'keydown', (e) => {
+      if (e.target !== r || (e.key !== 'Enter' && e.key !== ' ')) return;
+      e.preventDefault();
+      setOpen(r, !r.classList.contains('open'));
+    });
+  }
+
+  // a link to a record: its product, open, in view. Unknown records and other hashes do nothing (false).
+  const openRecord = (hash, smooth) => {
+    const d = parseDeepLink(hash);
+    const row = d && rows.find((r) => r.id.split('-', 2).join('-') === `${d.kind}-${d.id}`);
+    if (!row) return false;
+    switchTo(row.dataset.prod);
+    const sec = row.closest('details');
+    if (sec) sec.open = true;
+    setOpen(row, true);
+    row.scrollIntoView({ behavior: smooth && !ctx.reducedMotion ? 'smooth' : 'auto', block: 'start' });
+    return true;
+  };
+  on(root, 'samepage', (e) => { if (openRecord(e.detail.route.hash, true)) e.preventDefault(); });
+  openRecord(ctx.hash, false);
 }
 
 export function unmount() {

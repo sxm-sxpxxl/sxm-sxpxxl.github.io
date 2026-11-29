@@ -2,6 +2,7 @@
 {% block content %}
 {% set products = load_data(path="data/products.toml") %}
 {% set first = products.product | first %}
+{% set first_name = first.name %}
 <div class="page on" id="p-contact">
 <div class="row sec">
 {{< label nn="05" name="contact" />}}
@@ -15,6 +16,8 @@
 {% include "partials/contact-form.html" %}
 </div>
 </div>
+{% include "partials/known-issues.html" %}
+{% include "partials/faq.html" %}
 <script type="application/json" id="contact-data">[{% for p in products.product %}{"key":{{ p.key | json_encode | safe }},"name":{{ p.name | json_encode | safe }},"versions":{{ p.versions | json_encode | safe }}}{% if not loop.last %},{% endif %}{% endfor %}]</script>
 </div>
 {% endblock content %}
