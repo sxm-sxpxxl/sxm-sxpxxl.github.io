@@ -63,7 +63,8 @@ body[data-tab="sxm"] .px { --lit: var(--cy); --act: var(--or); }
 
 // pages and section rows
 .page { display: none; }
-.page.on { display: block; animation: fade .25s ease-out; }
+.page.on { display: block; }
+#page.enter { animation: fade .25s ease-out; }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 .row { display: grid; grid-template-columns: 1fr 3fr; padding: 0 32px; }
 .sec { padding-top: 56px; padding-bottom: 8px; }
