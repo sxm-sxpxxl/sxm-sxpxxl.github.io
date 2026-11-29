@@ -1,5 +1,6 @@
 import { installDragGuard } from './behaviour.js';
 import { createRouter, routeOf } from './router.js';
+import { installPhoneMenu } from './phone-menu.js';
 import { PAGE_MODULES, makeContext, createMounter } from './pages.js';
 
 installDragGuard(document);
@@ -8,6 +9,7 @@ const origin = location.origin;
 const page = document.getElementById('page');
 const modules = {};
 const load = async (tab) => (modules[tab] ??= await PAGE_MODULES[tab]());
+const phoneMenu = installPhoneMenu(document.querySelector('.tabs'), { tab: document.body.dataset.tab, reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches });
 const mounter = createMounter({ load, root: page, context: (route) => makeContext(window, route) });
 
 async function fetchPage(path, signal) {
@@ -30,6 +32,7 @@ function render(next, route, { push }) {
   document.title = next.title;
   document.body.dataset.tab = next.tab;
   for (const a of document.querySelectorAll('.tab')) a.classList.toggle('on', a.dataset.p === next.tab);
+  phoneMenu.update(next.tab);
   if (push) history.pushState(null, '', route.path + route.search + route.hash);
   page.classList.remove('enter');
   void page.offsetWidth; // restart the fade

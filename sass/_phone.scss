@@ -1,0 +1,46 @@
+// phones and narrow screens: the three-tab circle menu and one-column pages (static/js/phone-menu.js places the tabs).
+// Breakpoints: phone up to 700 px, narrow header 701-880 px, low screens up to 500 px high. Above 880 px the five-tab
+// header of _shell.scss stays as it is.
+
+@media (max-width: 880px) {
+  // the tabs wait beyond the strip's edges, so the strip clips; sound= sits in it but is out of flow (absolute, placed by
+  // the header, which is why the strip itself stays unpositioned)
+  .tabs { overflow: hidden; gap: 0; }
+  .tab { white-space: nowrap; flex-shrink: 0; font-size: 12.5px; letter-spacing: .04em;
+    transition: transform .4s cubic-bezier(.3, .7, .2, 1), opacity .4s, color .15s, text-shadow .15s; }
+  .tab.far { opacity: 0; pointer-events: none; }
+  // the metro link follows the space to the next project tab (--link is set by the script) and shrinks with the scroll
+  .tproj .tab[data-st="done"]::after, .tproj .tab[data-st="wip"]::after { transition: width .4s cubic-bezier(.3, .7, .2, 1); }
+}
+
+@media (max-width: 700px) {
+  .px { border-radius: 0; font-size: 15px; }
+  .bar { position: relative; flex-wrap: wrap; height: auto; padding: 16px 16px 0; }
+  .mark { font-size: 12.5px; }
+  .snd { position: absolute; right: 16px; top: 17.5px; border-left: 0; padding-left: 0; }
+  .tabs { width: 100%; padding: 14px 0 12px; }
+
+  // one column, the section label above its section
+  .row { grid-template-columns: 1fr; padding: 0 16px; }
+  .lbl { padding-top: 0; margin-bottom: 14px; }
+  .sec { padding-top: 36px; }
+}
+
+// 701-880 px (a phone on its side, a tablet upright): five tabs do not fit, so the header stays one row of 62 px:
+// the mark, the three-tab menu in the middle, sound= on the right
+@media (min-width: 701px) and (max-width: 880px) {
+  .bar { position: relative; padding: 0 24px; }
+  .tabs { flex: 1; min-width: 0; margin: 0 132px 0 28px; padding: 14px 0; }
+  .snd { position: absolute; right: 24px; top: 50%; transform: translateY(-50%); }
+}
+
+// low screens: less air above the sections, so the first screen holds more
+@media (max-height: 500px) {
+  .sec { padding-top: 28px; }
+}
+
+// reduced motion: the strip switches at once and the links jump; the fade of opacity stays
+@media (prefers-reduced-motion: reduce) {
+  .tab { transition: opacity .4s, color .15s, text-shadow .15s; }
+  .tproj .tab[data-st="done"]::after, .tproj .tab[data-st="wip"]::after { transition: none; }
+}
