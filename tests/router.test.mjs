@@ -33,3 +33,48 @@ test('back and forward render without a new history entry', async () => {
   await r.go(O + '/contact/?product=ui-factory#ki-3-x'); await r.go(O + '/', { push: false });
   assert.deepEqual(calls, [['contact', true], ['sxm', false]]);
 });
+
+function recorder(start) {
+  const log = { fetched: [], rendered: [], same: [] };
+  const router = createRouter({
+    origin: O, current: O + start,
+    fetchPage: async (path) => { log.fetched.push(path); return { tab: routeOf(path, O).tab, title: path, html: '' }; },
+    render: (p, route) => log.rendered.push(route.path),
+    onSamePage: (route, opts) => log.same.push([route.hash, opts.push]),
+  });
+  return { router, log };
+}
+
+test('a hash on the open page scrolls in place and does not fetch', async () => {
+  const { router, log } = recorder('/contact/?product=ui-factory');
+  assert.equal(await router.go(O + '/contact/?product=ui-factory#ki-3-x'), true);
+  assert.deepEqual(log.fetched, []);
+  assert.deepEqual(log.rendered, []);
+  assert.deepEqual(log.same, [['#ki-3-x', true]]);
+  // the same anchor again: no new history entry; back to it: scroll only
+  await router.go(O + '/contact/?product=ui-factory#ki-3-x');
+  await router.go(O + '/contact/?product=ui-factory#faq-1-a', { push: false });
+  assert.deepEqual(log.same, [['#ki-3-x', true], ['#ki-3-x', false], ['#faq-1-a', false]]);
+  assert.deepEqual(log.fetched, []);
+});
+
+test('the open tab itself is silent', async () => {
+  const { router, log } = recorder('/contact/?product=ui-factory');
+  assert.equal(await router.go(O + '/contact/?product=ui-factory'), true);
+  assert.deepEqual([log.fetched, log.rendered, log.same], [[], [], []]);
+});
+
+test('a different search on the same tab still fetches', async () => {
+  const { router, log } = recorder('/contact/');
+  await router.go(O + '/contact/?product=ui-factory');
+  assert.deepEqual(log.fetched, ['/contact/?product=ui-factory']);
+  assert.deepEqual(log.rendered, ['/contact/']);
+});
+
+test('the route follows renders, so the new page counts as open', async () => {
+  const { router, log } = recorder('/');
+  await router.go(O + '/about/');
+  await router.go(O + '/about/#team');
+  assert.deepEqual(log.fetched, ['/about/']);
+  assert.deepEqual(log.same, [['#team', true]]);
+});

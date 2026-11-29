@@ -14,15 +14,27 @@ export function routeOf(href, origin) {
   return tab ? { tab, path, search: url.search, hash: url.hash } : null;
 }
 
-// go() resolves true when it rendered the page and false when another navigation overtook it
-export function createRouter({ origin, fetchPage, render }) {
-  let current = null;
+// go() resolves true when it rendered the page or handled the address in place, and false when another navigation
+// overtook it. `current` is the address the page was loaded with. A change of the hash alone (same tab, path and search)
+// never fetches: onSamePage(route, { push }) does the history entry (push: the hash really changed) and the scrolling.
+export function createRouter({ origin, fetchPage, render, onSamePage = () => {}, current: start = null }) {
+  let pending = null;
+  let here = start && routeOf(start, origin);
   return {
     async go(href, { push = true } = {}) {
       const route = routeOf(href, origin);
       if (!route) throw new Error(`not a page of this site: ${href}`);
-      if (current) current.abort();
-      const mine = (current = new AbortController());
+      if (here && route.path === here.path && route.search === here.search) {
+        if (pending) pending.abort();
+        pending = null;
+        const changed = route.hash !== here.hash;
+        here = route;
+        // a click on the open tab without a hash is silent
+        if (!push || route.hash) onSamePage(route, { push: push && changed });
+        return true;
+      }
+      if (pending) pending.abort();
+      const mine = (pending = new AbortController());
       let page;
       try {
         page = await fetchPage(route.path + route.search, mine.signal);
@@ -31,7 +43,8 @@ export function createRouter({ origin, fetchPage, render }) {
         throw err;
       }
       if (mine.signal.aborted) return false;
-      current = null;
+      pending = null;
+      here = route;
       render(page, route, { push });
       return true;
     },

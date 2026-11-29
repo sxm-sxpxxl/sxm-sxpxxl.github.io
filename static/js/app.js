@@ -45,7 +45,12 @@ function render(next, route, { push }) {
   mountTab(route);
 }
 
-const router = createRouter({ origin, fetchPage, render });
+function onSamePage(route, { push }) {
+  if (push) history.pushState(null, '', route.path + route.search + route.hash);
+  scrollToHash(route.hash);
+}
+
+const router = createRouter({ origin, fetchPage, render, onSamePage, current: location.href });
 // if the page cannot be fetched, a plain navigation still gets there
 const go = (href, opts) => router.go(href, opts).catch(() => location.assign(href));
 
