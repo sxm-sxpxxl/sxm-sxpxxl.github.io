@@ -16,7 +16,7 @@ function measure(cs, text) {
   const m = cv.measureText(text);
   return {
     left: m.actualBoundingBoxLeft / 10, right: m.actualBoundingBoxRight / 10,
-    ascent: m.actualBoundingBoxAscent / 10, descent: m.actualBoundingBoxDescent / 10,
+    ascent: m.actualBoundingBoxAscent / 10,
     fontAscent: m.fontBoundingBoxAscent / 10, fontDescent: m.fontBoundingBoxDescent / 10,
   };
 }
@@ -27,8 +27,7 @@ const firstChar = (el, cs) => {
 };
 
 // The ink of each game's first letter stands on the ink of its title's first letter (L over the L of "Light", A over the A of
-// "Auspicious"); the bottom of the letters' ink lies where the ink of the title's first letter ends (the title line; a
-// hand-drawn face has its letters off the baseline by a share of their size, so the baseline alone would leave them high); "then ↓" stands halfway between the last line
+// "Auspicious"); the baseline of the letters lies on the title's first baseline, as in the prototype; "then ↓" stands halfway between the last line
 // of the game above and the top of the next game's letters, 32px from each (its 4px of padding and 28px of margin).
 // The logo's left ink (the M, x 491 of the picture's 1920) meets the lead's ink; on a phone --x ignores that.
 export function placeLetters(root) {
@@ -53,8 +52,7 @@ export function placeLetters(root) {
     // the title's first baseline: the line box is centred on its font box
     const base = hb.top - eb.top + (parseFloat(hs.lineHeight) - t.fontAscent - t.fontDescent) / 2 + t.fontAscent;
     const first = measure(ls, e.dataset.ab.charAt(0)), fs = parseFloat(ls.fontSize);
-    // the baseline the letters need for their ink to end where the title's ink ends
-    const lettersBase = base + t.descent - first.descent;
+    const lettersBase = base;
     // their own baseline lies inBox below their box's top
     const inBox = (fs - first.fontAscent - first.fontDescent) / 2 + first.fontAscent;
     e.style.setProperty('--jx', (hb.left - eb.left - t.left + first.left).toFixed(2) + 'px');
