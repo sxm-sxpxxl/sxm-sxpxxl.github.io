@@ -42,10 +42,13 @@ test('Contact page: the address copies itself, no «copy» after it; it and what
   const css = readOut('main.css');
   assert.match(css, /\.cf-mail\s*\{\s*white-space:\s*nowrap/);
   // «copied ✓» / «press Ctrl+C» takes no room in the line (it sits over it, right after the address), so the line
-  // neither jumps under Send when it shows nor wraps earlier than with the address alone
+  // neither jumps under Send when it shows nor wraps earlier than with the address alone; where the form's row has no
+  // room for it on the right, the script puts it under the address, flush with its right end (.under)
   const said = css.match(/\.cf-said\s*\{([^}]*)\}/)?.[1] ?? '';
   for (const p of [/font:\s*500 12\.5px var\(--f-mono\)/, /position:\s*absolute/, /left:\s*100%/, /margin-left:\s*12px/, /white-space:\s*nowrap/]) assert.match(said, p);
   assert.match(css, /\.cf-mail\s*\{[^}]*position:\s*relative/);
+  const under = css.match(/\.cf-said\.under\s*\{([^}]*)\}/)?.[1] ?? '';
+  for (const p of [/left:\s*auto/, /right:\s*0/, /top:\s*100%/, /margin-left:\s*0/]) assert.match(under, p);
   assert.match(css, /\.cf-said\.ok\s*\{[^}]*color:\s*var\(--ok\)/);
   assert.doesNotMatch(css, /\.cf-copy/);
   assert.match(css, /max-width:\s*700px\)\s*\{[^@]*?\.cf-2\s*\{\s*grid-template-columns:\s*1fr\s*\}/);

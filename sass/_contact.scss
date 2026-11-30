@@ -31,10 +31,12 @@ button.neon { background: none; font-family: inherit; }
 
 // the address copies itself (without a script it stays a mailto link); right after it, for 1.5 s, «copied ✓» in the
 // shell's ok green, or the hint to press Ctrl+C; it sits over the line right after the address and takes no room in
-// it, so the line never jumps under Send when it shows (.px clips anything past its edge, the page never scrolls sideways)
+// it, so the line never jumps under Send when it shows; where the form's row has no room for it on the right, the
+// script puts it under the address, flush with its right end (.under), so .px never clips it
 .cf-mail { white-space: nowrap; position: relative; }
 .cf-mail .mail:focus-visible { outline: none; border-color: var(--ink); }
 .cf-said { font: 500 12.5px var(--f-mono); color: var(--mute); position: absolute; left: 100%; top: 0; margin-left: 12px; white-space: nowrap; }
+.cf-said.under { left: auto; right: 0; top: 100%; margin-left: 0; }
 .cf-said.ok { color: var(--ok); }
 
 // the package version: a real <select>
