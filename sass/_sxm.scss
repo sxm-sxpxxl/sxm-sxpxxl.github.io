@@ -3,9 +3,6 @@
 
 #p-sxm { --d: var(--f-sxm-d), Geologica, sans-serif; --t: var(--f-sxm-t), Geologica, sans-serif; }
 
-.muted { color: var(--mute); }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-
 // logo and lead
 .hero-col { text-align: center; }
 .logo-crop { width: 520px; margin: -14px auto -4px; }

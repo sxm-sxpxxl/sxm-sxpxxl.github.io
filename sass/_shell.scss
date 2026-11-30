@@ -61,6 +61,16 @@ body[data-tab="sxm"] .px { --lit: var(--cy); --act: var(--or); }
   display: inline-flex; align-items: center; }
 .snd b { font-weight: 500; color: var(--ink); width: 3ch; white-space: nowrap; text-align: left; }
 
+// shared utilities
+.muted { color: var(--mute); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.mono { font-family: var(--f-mono); }
+
+// the big page title: About and Contact wear it as is, Études and Metta Corpse redo it in their own files
+h1.big { font-weight: 900; font-size: 104px; line-height: .9; letter-spacing: -.04em; text-transform: uppercase; margin: 0; }
+@media (max-width: 700px) { h1.big { font-size: 52px; } }
+.px h1.big { -webkit-user-select: none; user-select: none; }
+
 // pages and section rows
 .page { display: none; }
 .page.on { display: block; }
@@ -90,7 +100,6 @@ body[data-tab="sxm"] .px { --lit: var(--cy); --act: var(--or); }
 // the project tabs wear their pair's display face; the size is fixed per face so the capitals match (--hs computer,
 // --hs-ph phone), --hk is where the capitals sit against the middle of the line (the label and its dot are shifted by it)
 .tab { display: inline-flex; align-items: center; }
-.tab::before { vertical-align: 0; }
 .tab[data-p="sxm"] { --hf: var(--f-sxm-d); --hs: 13.87px; --hs-ph: 12.93px; --hk: 0.0020em; }
 .tab[data-p="etudes"] { --hf: var(--f-et-d); --hs: 19.72px; --hs-ph: 18.51px; --hk: -0.0216em; }
 .tab[data-p="metta"] { --hf: var(--f-mc-d); --hs: 24.05px; --hs-ph: 22.69px; --hk: 0.1222em; }

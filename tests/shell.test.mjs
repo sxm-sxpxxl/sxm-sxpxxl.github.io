@@ -63,3 +63,20 @@ test('each project tab gets its pair display face, About and Contact keep the sh
   assert.match(css, /\.tproj \.tab\s*\{[^}]*font-family:\s*var\(--hf,\s*var\(--f-shell\)\)/);
   assert.doesNotMatch(css, /\.tab\[data-p="?(about|contact)"?]\s*\{[^}]*--hf/);
 });
+
+test('the big title, the mono face and the shared utilities are in the shell styles', () => {
+  const css = readOut('main.css');
+  assert.match(css, /h1\.big\s*\{[^}]*font-weight:\s*900[^}]*font-size:\s*104px[^}]*text-transform:\s*uppercase/);
+  assert.match(css, /@media \(max-width:\s*700px\)\s*\{\s*h1\.big\s*\{\s*font-size:\s*52px/);
+  assert.match(css, /\.px h1\.big\s*\{[^}]*user-select:\s*none/);
+  assert.match(css, /\.mono\s*\{\s*font-family:\s*var\(--f-mono\)|\.mono\s*\{\s*font-family:\s*"JetBrains Mono"/);
+  assert.match(css, /\.muted\s*\{[^}]*color/);
+  assert.match(css, /\.sr\s*\{[^}]*clip/);
+});
+
+test('known issues and faq bodies are hidden only when javascript runs', () => {
+  const css = readOut('main.css');
+  assert.match(readPage('/'), /<script>document\.documentElement\.classList\.add\('js'\)<\/script>/);
+  assert.match(css, /\.js \.ki-d:not\(\.open\)\s*\{[^}]*display:\s*none/);
+  assert.doesNotMatch(css, /(^|[}\s,])\.ki-d\s*\{[^}]*display:\s*none/);
+});

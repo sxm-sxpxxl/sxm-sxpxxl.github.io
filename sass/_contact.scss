@@ -97,7 +97,7 @@ button.neon { background: none; font-family: inherit; }
 .cf-sent .cf-done { display: block; }
 
 // the interface is not selectable, the thanks and the email are
-.cf-l, .cf-hint, .cf-err, .cf-note, .cf-drop, .cf-pick, .cf-seg, .cf-copy, .cf-done > div { -webkit-user-select: none; user-select: none; }
+.cf-l, .cf-hint, .cf-err, .cf-ferr, .cf-note, .cf-drop, .cf-pick, .cf-seg, .cf-copy, .cf-done > div { -webkit-user-select: none; user-select: none; }
 
 // phones: two fields side by side become one column
 @media (max-width: 700px) { .cf-2 { grid-template-columns: 1fr; } }
@@ -136,7 +136,7 @@ table.ki { width: 100%; border-collapse: collapse; font-size: 14.5px; margin-bot
 .ki-r td:first-child::before { content: "+"; font: 400 13px var(--f-mono); color: var(--mute); display: inline-block; width: 18px; }
 .ki-r.open td:first-child::before { content: "−"; }
 .ki-r td small { margin-left: 18px; }
-.ki-d { display: none; }
+.js .ki-d:not(.open) { display: none; }
 .ki-d.open { display: table-row; }
 .ki .ki-d > td { padding: 4px 10px 22px 26px; }
 .ki-r.hide, .ki-r.hide + .ki-d { display: none; }
