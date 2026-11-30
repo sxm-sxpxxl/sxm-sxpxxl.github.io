@@ -1,0 +1,22 @@
+{% set ki = load_data(path="data/known-issues.json") %}
+{% set by_status = ki.items | group_by(attribute="status") %}
+{% if by_status.fixed %}{% set n_fixed = by_status.fixed | length %}{% else %}{% set n_fixed = 0 %}{% endif %}
+<div class="row sec" id="ki">
+{{< label nn="05" name="known issues" />}}
+<div>
+<div class="muted ki-lead" id="kiLead">Known issues in <b class="cur-prod">{{ first_name }}</b>. Check here first — your problem may already have a workaround. Click an issue for details.</div>
+<details class="ki-sec ki-unfixed" open><summary class="mono">not fixed ({{ ki.items | length - n_fixed }})</summary>
+<table class="ki ki-iss" id="kiOpen">
+<tr><th>Issue</th><th>Version</th><th>Status</th></tr>
+<tr class="ki-empty" hidden><td colspan="3" class="muted">Nothing here for this product.</td></tr>
+{% for i in ki.items %}{% if i.status != "fixed" %}{{< ki_row i={i} />}}
+{% endif %}{% endfor %}</table>
+</details>
+<details class="ki-sec ki-fixed" id="kiFixedSec"><summary class="mono">fixed ({{ n_fixed }})</summary>
+<table class="ki ki-iss">
+<tr><th>Issue</th><th>Version</th><th>Status</th></tr>
+{% for i in ki.items %}{% if i.status == "fixed" %}{{< ki_row i={i} />}}
+{% endif %}{% endfor %}</table>
+</details>
+</div>
+</div>

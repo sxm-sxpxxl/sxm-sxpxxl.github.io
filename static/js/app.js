@@ -1,0 +1,66 @@
+import { installDragGuard } from './behaviour.js';
+import { createRouter, routeOf, isOpenTabClick } from './router.js';
+import { installPhoneMenu } from './phone-menu.js';
+import { PAGE_MODULES, makeContext, createMounter } from './pages.js';
+
+installDragGuard(document);
+
+const origin = location.origin;
+const page = document.getElementById('page');
+const modules = {};
+const load = async (tab) => (modules[tab] ??= await PAGE_MODULES[tab]());
+const phoneMenu = installPhoneMenu(document.querySelector('.tabs'), { tab: document.body.dataset.tab, reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches });
+const mounter = createMounter({ load, root: page, context: (route) => makeContext(window, route) });
+
+async function fetchPage(path, signal) {
+  const res = await fetch(path, { signal });
+  if (!res.ok) throw new Error(`${path}: ${res.status}`);
+  const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+  const tab = doc.body.dataset.tab;
+  await load(tab); // warm, so the module mounts right after the swap
+  return { tab, title: doc.title, html: doc.getElementById('page').innerHTML };
+}
+
+function scrollToHash(hash) {
+  const el = hash.length > 1 && document.getElementById(decodeURIComponent(hash.slice(1)));
+  if (el) el.scrollIntoView(); else window.scrollTo(0, 0);
+}
+
+function render(next, route, { push }) {
+  mounter.release();
+  page.innerHTML = next.html;
+  document.title = next.title;
+  document.body.dataset.tab = next.tab;
+  for (const a of document.querySelectorAll('.tab')) a.classList.toggle('on', a.dataset.p === next.tab);
+  phoneMenu.update(next.tab);
+  if (push) history.pushState(null, '', route.path + route.search + route.hash);
+  page.classList.remove('enter');
+  void page.offsetWidth; // restart the fade
+  page.classList.add('enter');
+  page.focus({ preventScroll: true });
+  scrollToHash(route.hash);
+  mounter.show(route);
+}
+
+function onSamePage(route, { push }) {
+  if (push) history.pushState(null, '', route.path + route.search + route.hash);
+  // a tab module may take the hash itself (contact opens a record): it cancels the event
+  if (page.dispatchEvent(new CustomEvent('samepage', { cancelable: true, detail: { route } }))) scrollToHash(route.hash);
+}
+
+const router = createRouter({ origin, fetchPage, render, onSamePage, current: location.href });
+// if the page cannot be fetched, a plain navigation still gets there
+const go = (href, opts) => router.go(href, opts).catch(() => location.assign(href));
+
+document.addEventListener('click', (e) => {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const a = e.target.closest('a[href]');
+  if (!a || a.target === '_blank' || a.hasAttribute('download') || !routeOf(a.href, origin)) return;
+  e.preventDefault();
+  if (a.matches('a.tab[data-p]') && isOpenTabClick(a.dataset.p, document.body.dataset.tab, a.href, origin)) return;
+  go(a.href);
+});
+addEventListener('popstate', () => go(location.href, { push: false }));
+
+const first = routeOf(location.href, origin);
+if (first) mounter.show(first);

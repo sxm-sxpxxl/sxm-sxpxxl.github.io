@@ -1,0 +1,44 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { readPage, textOf, buildWith } from './helpers/site.mjs';
+
+test('SXM Tools copy and products', () => {
+  const html = readPage('/'), t = textOf(html);
+  for (const s of ['I make tools for Unity developers.', 'In each one, I try to follow three principles:',
+    'Easy to understand, with nothing on screen that does nothing.', 'It talks to you through hints, notices and clear errors.',
+    'It respects your time and your hardware: no waiting, no wasted work.', 'Questions, ideas or a problem?',
+    'Let me know, and I\'ll try to help. Known bugs are listed there too.']) assert.ok(t.includes(s), s);
+  assert.match(html, /alt="SXM Tools — Intuitive\. Attentive\. Fast\."/);
+  assert.match(html, /<div class="prod open"[^>]*data-key="ui-line-chart"/);
+  assert.match(html, /<div class="prod"[^>]*data-key="ui-factory"/);
+  assert.ok(t.includes('license MIT') && t.includes('price free') && t.includes('unity 2022.3+'));
+  assert.ok(t.includes('02 / tools') && t.includes('02 / contact'));
+});
+const withDocs = () => readFileSync('data/products.toml', 'utf8').replace('docs_url = ""', 'docs_url = "https://example.com/docs"');
+const cardOf = (out) => readFileSync(`${out}/index.html`, 'utf8').split('data-key="ui-line-chart"')[1].split('class="prod')[0];
+test('UI Line Chart before the store: Docs → and «store | coming soon»', () => {
+  const out = buildWith({ 'data/products.toml': withDocs() });
+  const card = cardOf(out);
+  assert.match(card, /Docs →/); assert.match(textOf(card), /store coming soon/);
+  assert.doesNotMatch(card, /Asset Store →/); assert.doesNotMatch(card, /\$19\.99/);
+});
+test('UI Line Chart in the store: Asset Store → with the price and Docs ↗', () => {
+  const toml = withDocs().replace('asset_store_url = ""', 'asset_store_url = "https://assetstore.unity.com/x"');
+  const card = cardOf(buildWith({ 'data/products.toml': toml }));
+  assert.match(card, /href="https:\/\/assetstore\.unity\.com\/x"[^>]*>Asset Store →/); assert.match(card, /\$19\.99/);
+  assert.match(card, /href="https:\/\/example\.com\/docs"[^>]*>Docs ↗/);
+});
+test('empty addresses render no links; the contact button goes to /contact/', () => {
+  const html = readPage('/'), card = cardOf(`${process.cwd()}/.test-public`);
+  assert.doesNotMatch(card, /Docs →|Asset Store →/);
+  const factory = html.split('data-key="ui-factory"')[1].split('<div class="row sec">')[0];
+  assert.doesNotMatch(factory, /GitHub →|OpenUPM ↗/);
+  assert.match(html, /<a class="neon" href="\/contact\/#cfMsg">Write to me →<\/a>/);
+});
+test('the carousel frames and pictures are in the page', () => {
+  const html = readPage('/');
+  assert.match(html, /data-frames="[^"]*chart-hero\.png[^"]*chart-documentation\.png"/);
+  assert.match(html, /data-frames="[^"]*factory-shapes\.png[^"]*factory-usage\.png"/);
+  assert.match(html, /src="\/img\/sxm\/sxm-logo\.png"/);
+});

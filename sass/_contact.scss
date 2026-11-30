@@ -1,0 +1,194 @@
+// Contact: the one form for bugs, questions and ideas, and the email with its copy
+
+.cf { margin-top: 30px; max-width: 640px; display: flex; flex-direction: column; gap: 20px; }
+// the one product picker of the page: the form, known issues and the FAQ all follow it
+.cf-pick { margin-top: 30px; }
+.cf-pick + .cf-wrap .cf { margin-top: 20px; }
+.cf-f { display: flex; flex-direction: column; gap: 8px; }
+.cf-l { font: 500 12px var(--f-mono); color: var(--mute); text-transform: lowercase; letter-spacing: .02em; }
+.cf-l::before { content: "> "; }
+.cf-l i { font-style: normal; opacity: .65; margin-left: 6px; }
+.cf-seg { display: flex; flex-wrap: wrap; gap: 8px; }
+.cf-seg span { font: 500 13px var(--f-mono); padding: 6px 13px; border: 1px solid var(--line); border-radius: 6px; color: var(--mute); cursor: pointer; transition: color .15s, border-color .15s, background .15s; }
+.cf-seg span:not(.on):hover { color: var(--ink); border-color: color-mix(in srgb, var(--ink) 45%, transparent); background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.cf-seg span:focus-visible { outline: 1px solid var(--ink); outline-offset: 2px; }
+.cf-seg span.on { color: var(--ground); background: var(--ink); border-color: var(--ink); }
+.cf input, .cf textarea { font: 400 15px/1.5 var(--f-shell); color: var(--ink); background: #17181c; border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; resize: vertical; outline: none; transition: border-color .15s, box-shadow .15s; }
+.cf input::placeholder, .cf textarea::placeholder { color: #5d616c; }
+.cf input:focus, .cf textarea:focus { border-color: color-mix(in srgb, var(--ink) 55%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 8%, transparent); }
+.cf-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.cf-bug { display: flex; flex-direction: column; gap: 20px; }
+.cf-bug.off { display: none; }
+.cf-hint { font-size: 13.5px; color: var(--mute); margin-top: 2px; }   // part of the type field: where to look first for this type
+.cf-hint a { color: var(--ink); border-bottom: 1px solid var(--line); text-decoration: none; cursor: pointer; }
+.cf-hint.off { display: none; }
+.cf-err { display: none; font: 500 12.5px var(--f-mono); color: #F26B6B; }
+.cf.bad #cfMsg { border-color: #F26B6B; }
+.cf.bad .cf-err { display: block; }
+.cf-send { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; margin-top: 4px; }
+button.neon { background: none; font-family: inherit; }
+.cf-or { font-size: 13px; }
+
+// the address copies itself (without a script it stays a mailto link); right after it, for 1.5 s, «copied ✓» in the
+// shell's ok green, or the hint to press Ctrl+C; it sits over the line right after the address and takes no room in
+// it, so the line never jumps under Send when it shows; where the form's row has no room for it on the right, the
+// script puts it under the address, flush with its right end (.under), so .px never clips it
+.cf-mail { white-space: nowrap; position: relative; }
+.cf-mail .mail:focus-visible { outline: none; border-color: var(--ink); }
+.cf-said { font: 500 12.5px var(--f-mono); color: var(--mute); position: absolute; left: 100%; top: 0; margin-left: 12px; white-space: nowrap; }
+.cf-said.under { left: auto; right: 0; top: 100%; margin-left: 0; }
+.cf-said.ok { color: var(--ok); }
+
+// the package version: a real <select>
+.cf select { font: 400 15px/1.5 var(--f-shell); color: var(--ink); background: #17181c; border: 1px solid #34363e; border-radius: 6px; padding: 10px 36px 10px 12px; outline: none; cursor: pointer; appearance: none; color-scheme: dark;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23969BA8' stroke-width='1.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; transition: border-color .15s, box-shadow .15s; }
+.cf select:hover { border-color: color-mix(in srgb, var(--ink) 35%, transparent); }
+.cf select:focus { border-color: color-mix(in srgb, var(--ink) 55%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 8%, transparent); }
+// the latest version's tag reads « · latest» in the system list
+.cf .cf-tag { font: 500 11px/1 var(--f-mono); letter-spacing: .03em; color: var(--mute); }
+
+// optional fields: dashed outline while empty; required ones stay solid, as bright as the dashes, so only the line style differs
+.cf .opt input, .cf .opt textarea { border-style: dashed; border-color: #3a3d46; }
+.cf #cfMsg { border-color: #34363e; }
+.cf:not(.bad) #cfMsg:focus, .cf .opt input:focus, .cf .opt textarea:focus { border-color: color-mix(in srgb, var(--ink) 55%, transparent); }
+// a filled optional field drops its dashes and looks like any other field
+.cf .opt.filled input, .cf .opt.filled textarea, .cf .opt.filled .cf-drop { border-style: solid; border-color: #34363e; background: #17181c; }
+.cf .opt.filled input:focus, .cf .opt.filled textarea:focus { border-color: color-mix(in srgb, var(--ink) 55%, transparent); }
+
+// the dropdown's own list, «terminal»: a customizable select (Chrome and Edge 135+, Safari 27); Firefox keeps the
+// system list and the closed field looks the same. The list opens under the field with a 6 px gap (above it only when
+// there is no room), fades in over .14 s, the arrow turns over; items are mono, the picked one is marked with «>»
+@supports (appearance: base-select) {
+  .cf select, .cf select::picker(select) { appearance: base-select; }
+  .cf select { display: flex; align-items: center; gap: 12px; padding-right: 14px; background-image: none; }
+  .cf select > button { all: unset; flex: 1; min-width: 0; }
+  .cf select selectedcontent { display: flex; align-items: baseline; gap: 10px; }
+  .cf select::picker-icon { content: ""; width: 10px; height: 6px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23969BA8' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat center; transition: rotate .2s; }
+  .cf select:open::picker-icon { rotate: 180deg; }
+  .cf select:open { border-color: color-mix(in srgb, var(--ink) 55%, transparent); }
+  .cf select::picker(select) { margin: 6px 0; padding: 5px; border: 1px solid #34363e; border-radius: 8px; background: #17181c;
+    box-shadow: 0 16px 36px rgba(0, 0, 0, .5); opacity: 0; translate: 0 -4px; position-try-order: normal;
+    transition: opacity .14s, translate .14s, display .14s allow-discrete, overlay .14s allow-discrete; }
+  .cf select::picker(select):popover-open { opacity: 1; translate: 0 0; }
+  @starting-style { .cf select::picker(select):popover-open { opacity: 0; translate: 0 -4px; } }
+  .cf option { display: flex; align-items: baseline; gap: 10px; padding: 7px 10px; border-radius: 5px; color: var(--mute); cursor: pointer; font: 400 13.5px/1.5 var(--f-mono); transition: background .12s, color .12s; }
+  .cf option:hover, .cf option:focus-visible { outline: none; color: var(--ink); background: color-mix(in srgb, var(--ink) 7%, transparent); }
+  .cf option:checked { color: var(--ink); }
+  .cf option::checkmark { content: ">"; color: var(--ink); }
+  .cf .cf-tag i { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .cf select::picker(select), .cf select::picker-icon { transition: none; } }
+
+.cf-drop { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; padding: 13px 14px; border: 1px dashed #3a3d46; border-radius: 6px; background: #17181c; cursor: pointer; font: 500 13px var(--f-mono); color: var(--ink); transition: border-color .15s, background .15s; }
+.cf-drop:hover, .cf-drop.over { border-color: color-mix(in srgb, var(--ink) 45%, transparent); background: color-mix(in srgb, var(--ink) 4%, #17181c); }
+.cf-drop em { font-style: normal; color: var(--mute); font-size: 12px; }
+.cf-drop .x { margin-left: auto; color: var(--mute); font-size: 12px; border-bottom: 1px solid var(--line); }
+.cf-drop .x:hover { color: var(--ink); }
+.cf-drop:not(.has) .x { display: none; }
+.cf-ferr { display: none; font: 500 12.5px var(--f-mono); color: #F26B6B; }
+.cf-ferr.on { display: block; }
+.cf-note { display: none; font-size: 13px; color: var(--mute); }
+.cf.mail-hint .cf-note { display: block; }
+
+// after sending, the form is replaced by one line and the thanks
+.cf-done { display: none; margin-top: 30px; max-width: 640px; padding: 20px 0; font-size: 15px; }
+.cf-done .m { font: 500 13px var(--f-mono); color: var(--ink); }
+.cf-done > div { font: 500 13px var(--f-mono); color: var(--mute); }
+.cf-done .ok { color: var(--ok); }
+.cf-done p { margin: 12px 0 16px; color: #CDD1D9; }
+.cf-sent .cf { display: none; }
+.cf-sent .cf-done { display: block; }
+
+// the interface is not selectable, the thanks and the email are
+.cf-l, .cf-hint, .cf-err, .cf-ferr, .cf-note, .cf-drop, .cf-pick, .cf-seg, .cf-said, .cf-done > div { -webkit-user-select: none; user-select: none; }
+
+// phones: two fields side by side become one column
+@media (max-width: 700px) { .cf-2 { grid-template-columns: 1fr; } }
+
+// ---------- known issues and FAQ ----------
+// the leads name the product now shown
+.ki-lead { margin-bottom: 8px; }
+.ki-lead b { color: var(--ink); font-weight: 500; }
+.ki-unfixed { margin: 0 0 20px; }
+.ki-fixed { margin: 0 0 60px; }
+.ki-sec summary { cursor: pointer; color: var(--mute); font-size: 12.5px; padding: 10px 8px; margin: 0 -8px; border-radius: 6px; list-style: none; transition: background .15s, color .15s; }
+.ki-sec summary::-webkit-details-marker { display: none; }
+.ki-sec summary::before { content: "+"; display: inline-block; width: 18px; }
+.ki-sec[open] summary::before { content: "−"; }
+.ki-sec summary:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.ki-sec table.ki { margin-bottom: 0; }
+
+table.ki { width: 100%; border-collapse: collapse; font-size: 14.5px; margin-bottom: 60px; }
+.ki th { text-align: left; font: 500 11.5px var(--f-mono); color: var(--mute); text-transform: uppercase; letter-spacing: .06em; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line); }
+.ki th:first-child { padding-left: 8px; }
+.ki td { padding: 13px 10px 13px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.ki td small { display: block; color: var(--mute); font-size: 13px; }
+.ki .p { font-family: var(--f-mono); font-size: 12px; color: var(--mute); white-space: nowrap; }
+// the same column widths in both tables
+.ki-iss th:nth-child(2), .ki-iss td:nth-child(2) { width: 80px; }
+.ki-iss th:nth-child(3), .ki-iss td:nth-child(3) { width: 130px; }
+
+// a row is a button: the hand, nothing selected; what opens under it (description, steps, code) is selectable
+.ki-r { scroll-margin-top: 90px; cursor: pointer; -webkit-user-select: none; user-select: none; }
+.ki-r:focus-visible { outline: 1px solid var(--lit); outline-offset: -1px; }
+.ki-r td { transition: background .15s; }
+.ki-r:hover td { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.ki-r:hover td:first-child::before { color: var(--ink); }
+// the sign hangs left of the title: a long title wraps under itself, not under the sign (and the branch under it)
+.ki-r td:first-child { padding-left: 26px; text-indent: -18px; }
+.ki-r td:last-child { padding-right: 8px; }
+.ki-r td:first-child::before { content: "+"; font: 400 13px var(--f-mono); color: var(--mute); display: inline-block; width: 18px; text-indent: 0; transition: color .15s; }
+.ki-r.open td:first-child::before { content: "−"; }
+// an open record is one piece: no line between the title and what opened under it, only after the record; a branch
+// of 1 px runs down from inside the «−» (together they read as «┬», the «+» opened up), at the middle of the sign,
+// over the row border, to the record's bottom padding; it lights up with the «−» on the title, never from the open part
+.ki-r.open td { border-bottom-color: transparent; padding-bottom: 6px; }
+.ki-r.open td:first-child { position: relative; }
+.ki-r.open td:first-child::after { content: ""; position: absolute; left: 11.5px; top: 25px; bottom: -1px; width: 1px; background: #4f5159; transition: background .15s; }
+.ki-r td small { text-indent: 0; }
+.js .ki-d:not(.open) { display: none; }
+.ki-d.open { display: table-row; }
+.ki .ki-d > td { padding: 4px 10px 22px 26px; }
+.ki .ki-d.open > td { padding-top: 8px; position: relative; }
+.ki .ki-d.open > td::before { content: ""; position: absolute; left: 11.5px; top: 0; bottom: 22px; width: 1px; background: #4f5159; transition: background .15s; }
+.ki-r.open:hover td:first-child::after, .ki-r.open:hover + .ki-d > td::before,
+.ki-r.open:focus-visible td:first-child::after, .ki-r.open:focus-visible + .ki-d > td::before { background: var(--ink); }
+.ki-r.hide, .ki-r.hide + .ki-d { display: none; }
+
+.ki-body { max-width: 640px; color: #CDD1D9; font-size: 14.5px; }
+.ki-body p { margin: 0 0 10px; }
+.ki-body h4 { margin: 14px 0 6px; font: 500 11.5px var(--f-mono); text-transform: uppercase; letter-spacing: .06em; color: var(--mute); }
+.ki-body ol { margin: 0 0 10px; padding-left: 20px; }
+.ki-body code, .ki-body pre { font-family: var(--f-mono); font-size: 12.5px; background: #1a1c21; border: 1px solid var(--line); border-radius: 4px; }
+.ki-body code { padding: 1px 5px; }
+.ki-body pre { padding: 10px 12px; margin: 0 0 10px; white-space: pre; overflow-x: auto; }
+.ki-url { font-size: 12px; color: var(--mute); margin: 0 0 6px; min-height: 1.3em; }
+
+// affects · reported · fix: the same three fields in the same order, one line on wide screens
+dl.ki-meta { margin: 12px 0 0; display: flex; flex-wrap: wrap; column-gap: 8px; row-gap: 2px; font-size: 12px; color: var(--mute); }
+.ki-meta dt, .ki-meta dd { margin: 0; }
+.ki-meta dd { color: #CDD1D9; }
+.ki-meta dd:not(:last-child)::after { content: "·"; margin-left: 8px; color: var(--mute); }
+
+// statuses
+.st { font-family: var(--f-mono); font-size: 12px; white-space: nowrap; }
+.st::before { content: "●"; margin-right: 6px; font-size: 9px; vertical-align: 2px; }
+.st.investigating { color: #FB7D22; } .st.planned { color: #AD72F2; } .st.fixed { color: var(--ok); } .st.wontfix { color: var(--mute); }
+
+// "#" after the title copies the link: shown on hover and on an open row
+.ki-anchor { display: none; margin-left: 10px; font: 500 12.5px var(--f-mono); color: var(--mute); cursor: pointer; transition: color .15s; }
+.ki-anchor:hover { color: var(--ink); }
+.ki-r:hover .ki-anchor, .ki-r.open .ki-anchor, .ki-anchor:focus-visible { display: inline; }
+.ki-anchor.ok { color: var(--ok); }
+
+// the interface is not selectable
+.ki-sec > summary, .ki th, .ki-meta dt, .ki-anchor { -webkit-user-select: none; user-select: none; }
+
+// phones: the Version column goes, the code wraps, the facts become a column
+@media (max-width: 700px) {
+  .ki-iss th:nth-child(2), .ki-iss td.p { display: none; }
+  .ki-body pre { white-space: pre-wrap; }
+  .ki-url { word-break: break-all; }
+  dl.ki-meta { display: grid; grid-template-columns: max-content 1fr; gap: 3px 18px; }
+  .ki-meta dd:not(:last-child)::after { content: none; }
+}

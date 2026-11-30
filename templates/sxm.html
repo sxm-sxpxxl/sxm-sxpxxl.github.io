@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block content %}
+{% set products = load_data(path="data/products.toml") %}
+<div class="page on" id="p-sxm">
+<div class="row sec">
+{{< label nn="02" name="sxm tools" />}}
+<div>
+<div class="hero-col">
+<h1 class="sr">SXM Tools</h1><div class="logo-crop"><img src="/img/sxm/sxm-logo.png" alt="SXM Tools — Intuitive. Attentive. Fast."></div>
+</div>
+<div class="lead">I make tools for Unity developers.<br><span class="muted">In each one, I try to follow three principles:</span></div>
+<div class="princ">
+<div><span class="n">01</span><b>Intuitive</b><span>Easy to understand, with nothing on screen that does nothing.</span></div>
+<div><span class="n">02</span><b>Attentive</b><span>It talks to you through hints, notices and clear errors.</span></div>
+<div><span class="n">03</span><b>Fast</b><span>It respects your time and your hardware: no waiting, no wasted work.</span></div>
+</div>
+</div>
+</div>
+<div class="row sec">
+{{< label nn="02" name="tools" />}}
+<div class="prods">
+{% for p in products.product %}{{< product p={p} n={loop.index} first={loop.first} />}}{% endfor %}
+</div>
+</div>
+<div class="row sec">
+{{< label nn="02" name="contact" />}}
+<div class="ask">
+<div><h3>Questions, ideas<br>or a problem?</h3><div class="muted">Let me know, and I'll try to help. Known bugs are listed there too.</div></div>
+<a class="neon" href="/contact/#cfMsg">Write to me →</a>
+</div>
+</div>
+<div class="lb" id="lb"><img alt=""></div>
+</div>
+{% endblock content %}

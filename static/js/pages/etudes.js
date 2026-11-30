@@ -1,0 +1,43 @@
+// the etudes tab: each video plays while it is on screen. With reduced motion the cover stands with a "▶ gif" label
+// and the video plays only under the pointer (a tap toggles it on touch screens). mount() adds, unmount() removes everything.
+
+let off = [];
+
+const play = (v) => { const p = v.play(); if (p && p.catch) p.catch(() => {}); };
+
+export function mount(root, ctx) {
+  const on = (el, type, fn) => {
+    el.addEventListener(type, fn);
+    off.push(() => el.removeEventListener(type, fn));
+  };
+  const videos = [...root.querySelectorAll('.et-shot video')];
+
+  if (!ctx.reducedMotion) {
+    if (typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) { if (e.isIntersecting) play(e.target); else e.target.pause(); }
+    });
+    for (const v of videos) io.observe(v);
+    off.push(() => io.disconnect());
+  } else {
+    for (const v of videos) {
+      const shot = v.closest('.et-shot');
+      const show = () => shot.classList.remove('gif-still');
+      const hide = () => { v.pause(); v.currentTime = 0; shot.classList.add('gif-still'); };
+      shot.classList.add('gif-still');
+      off.push(() => shot.classList.remove('gif-still'));
+      on(shot, 'pointerenter', (e) => { if (e.pointerType === 'mouse') { show(); play(v); } });
+      on(shot, 'pointerleave', (e) => { if (e.pointerType === 'mouse') hide(); });
+      on(shot, 'click', (e) => {
+        if (e.pointerType === 'mouse') return;
+        if (v.paused) { show(); play(v); } else hide();
+      });
+    }
+  }
+  off.push(() => { for (const v of videos) v.pause(); });
+}
+
+export function unmount() {
+  for (const f of off) f();
+  off = [];
+}

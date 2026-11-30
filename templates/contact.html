@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block content %}
+{% set products = load_data(path="data/products.toml") %}
+{% set first = products.product | first %}
+{% set first_name = first.name %}
+<div class="page on" id="p-contact">
+<div class="row sec">
+{{< label nn="05" name="contact" />}}
+<div>
+<h1 class="big">Contact</h1>
+<div class="lead">Found a bug, have a question or an idea? Write to me — one form for all of it.</div>
+<div class="cf-f cf-pick">
+<div class="cf-l">product</div>
+<div class="cf-seg" id="cfProd">{% for p in products.product %}<span{% if loop.first %} class="on"{% endif %} data-p="{{ p.key }}" role="button" tabindex="0">{{ p.name }}</span>{% endfor %}</div>
+</div>
+{% include "partials/contact-form.html" %}
+</div>
+</div>
+{% include "partials/known-issues.html" %}
+{% include "partials/faq.html" %}
+<script type="application/json" id="contact-data">[{% for p in products.product %}{"key":{{ p.key | json_encode | safe }},"name":{{ p.name | json_encode | safe }},"versions":{{ p.versions | json_encode | safe }}}{% if not loop.last %},{% endif %}{% endfor %}]</script>
+</div>
+{% endblock content %}

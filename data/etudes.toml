@@ -1,0 +1,56 @@
+# repo is the GitHub address of each étude; empty until the author gives it, and an empty one shows no link
+# angle is the tilt of the print on the page, in degrees; newest first
+
+[now]
+title = "Hanoi Tower"
+state = "in progress"
+description = "An experimental environment for proving a popular mathematical statement in the context of the “Tower of Hanoi” game."
+later = "It will be playable on itch.io, with the source on GitHub, once it is ready."
+
+[[earlier]]
+slug = "procedural-mesh-generator"
+title = "Procedural Mesh Generator"
+year = 2022
+description = "A Unity editor tool that generates primitive meshes, bends them with modifiers on the Job System and Burst, and exports them to OBJ."
+repo = ""
+angle = 0.8
+
+[[earlier]]
+slug = "zrlc-meter"
+title = "zRLC Meter"
+year = 2022
+description = "A cross-platform desktop app that measures the impedance and the R, L and C values of a component wired straight to the computer's sound card."
+repo = ""
+angle = -1.0
+
+[[earlier]]
+slug = "spatial-partition-structures"
+title = "Spatial Partition Structures"
+year = 2022
+description = "A collection of spatial partitioning trees — quadtrees, octrees and their variants — in managed and native forms."
+repo = ""
+angle = 1.1
+
+[[earlier]]
+slug = "parallax-effect"
+title = "Parallax Effect"
+year = 2021
+description = "A small tool for a parallax effect with images on a UI canvas: layers with their own weights, auto-scrolling, following a camera."
+repo = ""
+angle = -0.7
+
+[[earlier]]
+slug = "runner"
+title = "Runner"
+year = 2020
+description = "An endless runner with randomly generated tile obstacles, made as a test task."
+repo = ""
+angle = 1.0
+
+[[earlier]]
+slug = "visualizing-math-functions"
+title = "Visualizing Math Functions"
+year = 2020
+description = "3D visualization of common mathematical functions, made for learning."
+repo = ""
+angle = -0.9

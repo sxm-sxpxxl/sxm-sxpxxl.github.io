@@ -1,0 +1,38 @@
+<div class="cf-wrap" id="cfWrap">
+<form class="cf mail-hint" id="cf" novalidate>
+<div class="cf-f">
+<div class="cf-l">type</div>
+<div class="cf-seg" id="cfType"><span class="on" data-t="bug" role="button" tabindex="0">Bug</span><span data-t="question" role="button" tabindex="0">Question</span><span data-t="suggestion" role="button" tabindex="0">Suggestion</span></div>
+<div class="cf-hint" id="cfHint">Before reporting a bug, check the <a href="#ki">known issues ↓</a> — it may already have a workaround.</div>
+</div>
+<div class="cf-f">
+<label class="cf-l" for="cfMsg" id="cfMsgL">what happened and how to reproduce it</label>
+<textarea id="cfMsg" rows="6" placeholder="The tooltip disappears when I hover the last point.&#10;&#10;1. Add a LineChart in UI Builder&#10;2. Hover the last point…"></textarea>
+<div class="cf-err" id="cfErr" role="alert">Write a few words here — I can't help without them.</div>
+</div>
+<div class="cf-bug" id="cfBug">
+<div class="cf-2">
+<div class="cf-f"><label class="cf-l" for="cfPkg">package version</label><select id="cfPkg"><button type="button"><selectedcontent></selectedcontent></button>{% for v in first.versions %}<option value="{{ v }}"{% if loop.first %} selected{% endif %}>{{ v }}{% if loop.first %}<span class="cf-tag"><i> · </i>latest</span>{% endif %}</option>{% endfor %}</select></div>
+<div class="cf-f opt"><label class="cf-l" for="cfUnity">unity version <i>optional</i></label><input id="cfUnity" placeholder="e.g. 6000.0.84f1"></div>
+</div>
+<div class="cf-f opt">
+<div class="cf-l">screenshot or log <i>optional</i></div>
+<label class="cf-drop" id="cfDrop"><input type="file" id="cfFile" accept=".png,.jpg,.jpeg,.txt,.log" hidden><span class="t">+ attach a file</span><em id="cfFileI">png, jpg, txt · up to 5 MB</em><span class="x" id="cfFileX">remove</span></label>
+<div class="cf-ferr" id="cfFileErr" role="alert"></div>
+</div>
+</div>
+<div class="cf-f opt">
+<label class="cf-l" for="cfMail">email <i>optional — only if you want a reply</i></label>
+<input id="cfMail" type="email" placeholder="you@example.com">
+<div class="cf-note" id="cfNote">Without an email I can't ask you for details.</div>
+</div>
+<div class="cf-send">
+<button class="neon" id="cfSend" type="submit">Send →</button>
+<span class="muted cf-or">or skip the form and email me at <span class="cf-mail"><a class="lnk mail" href="mailto:sxm.sxpxxl.dev@gmail.com">sxm.sxpxxl.dev@gmail.com</a><span class="cf-said" aria-live="polite"></span></span></span>
+</div>
+</form>
+<div class="cf-done" id="cfDone">
+<div id="cfDoneLine"></div>
+<p>Thanks — I'll do my best to look into it. If you left an email, I'll reply there.</p>
+</div>
+</div>

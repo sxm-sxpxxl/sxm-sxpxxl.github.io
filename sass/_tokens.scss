@@ -1,0 +1,23 @@
+:root {
+  --ground: #131417;
+  --ink: #EEF0F5;
+  --mute: #969BA8;
+  --line: #25272e;
+  --cy: #28D5E4;
+  --or: #FB7D22;
+  --ok: #66D87F;
+  --f-shell: Geologica, system-ui, sans-serif;
+  --f-mono: "JetBrains Mono", monospace;
+  --f-sxm-d: "Poiret One";
+  --f-sxm-t: "Port Lligat Sans";
+  --f-et-d: "Reenie Beanie";
+  --f-et-t: "Shantell Sans";
+  --f-mc-d: "Long Cang";
+  --f-mc-t: "Lacquer";
+}
+
+// size coefficients of each tab's font pair, measured on the prototype with all fonts loaded;
+// About and Contact use the shell fonts and need none (1)
+body[data-tab="sxm"] { --dk: 0.9375; --tk: 1.0667; }
+body[data-tab="etudes"] { --dk: 1.2162; --tk: 0.9697; }
+body[data-tab="metta"] { --dk: 1.3636; --tk: 0.8421; }

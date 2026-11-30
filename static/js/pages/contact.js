@@ -1,0 +1,305 @@
+// the contact tab: the product switch for the whole page, the form (nothing is really sent yet) and the email copy.
+// Every listener is added through on() and removed by unmount().
+//
+// Known issues and FAQ follow the product through the page element #p-contact:
+//   page.dataset.product        the key of the product shown now (set before the first listener runs)
+//   'productchange' event       bubbles from #p-contact on every switch; event.detail = { product: key, name }
+// A link to a record (#ki-3-… / #faq-2-…) picks its product, opens it and scrolls to it, on mount and, when the router
+// only changes the hash on the open page, through the 'samepage' event app.js dispatches on #page (preventDefault = handled).
+import { formState, validateFile, canSend, productFromQuery, doneLine } from '../contact/form-state.js';
+import { sendReport } from '../contact/send.js';
+import { copyText, copySay } from '../copy.js';
+import { parseDeepLink, countsFor } from '../contact/issues.js';
+
+// the words of a type's hint that are a link, and the section each one scrolls to
+const HINT_LINKS = [['known issues ↓', '#ki'], ['FAQ ↓', '#faq']];
+const ADDRESS_FALLBACK = () => (matchMedia('(hover: none) and (pointer: coarse)').matches ? 'selected'
+  : /Mac|iPhone|iPad/.test(navigator.platform) ? 'press ⌘C' : 'press Ctrl+C');
+
+let off = [];
+
+export function mount(root, ctx) {
+  const on = (el, type, fn, opts) => {
+    el.addEventListener(type, fn, opts);
+    off.push(() => el.removeEventListener(type, fn, opts));
+  };
+  // a segment button: a click, or Enter / Space on it
+  const press = (el, fn) => {
+    on(el, 'click', fn);
+    on(el, 'keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      fn();
+    });
+  };
+  const $ = (id) => root.querySelector(`#${id}`);
+  const page = root.querySelector('#p-contact');
+  const cf = $('cf'), wrap = $('cfWrap'), msg = $('cfMsg'), mail = $('cfMail'), unity = $('cfUnity'), pkg = $('cfPkg');
+  const hint = $('cfHint'), note = $('cfNote');
+  const products = JSON.parse($('contact-data').textContent);
+  const rich = typeof CSS !== 'undefined' && CSS.supports('appearance', 'base-select');
+  let alive = true;
+  off.push(() => { alive = false; });
+
+  // ---------- product: for the whole page ----------
+  const prodSpans = [...root.querySelectorAll('#cfProd [data-p]')];
+  const keys = products.map((p) => p.key);
+  let product = productFromQuery(`?${ctx.params}`, keys);
+
+  // the latest version comes first, is preselected and carries a "latest" tag (" · latest" in the system list; where the
+  // select can be customized, a <button><selectedcontent> shows the picked option in the closed field, tag and all)
+  const fillVersions = () => {
+    const list = products.find((p) => p.key === product).versions.map((v, k) => {
+      const o = document.createElement('option');
+      o.value = v;
+      o.append(v);
+      if (!k) {
+        const tag = document.createElement('span'), dot = document.createElement('i');
+        tag.className = 'cf-tag';
+        dot.textContent = ' · ';
+        tag.append(dot, 'latest');
+        o.append(tag);
+      }
+      return o;
+    });
+    if (rich) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.append(document.createElement('selectedcontent'));
+      list.unshift(b);
+    }
+    pkg.replaceChildren(...list);
+    if (list.length) pkg.value = pkg.querySelector('option').value;
+  };
+  const showProduct = () => {
+    for (const s of prodSpans) s.classList.toggle('on', s.dataset.p === product);
+    page.dataset.product = product;
+  };
+  const announce = () => page.dispatchEvent(new CustomEvent('productchange', {
+    bubbles: true, detail: { product, name: products.find((p) => p.key === product).name },
+  }));
+  showProduct();
+  if (product !== keys[0]) fillVersions();
+  const switchTo = (key) => {
+    if (key === product) return;
+    product = key;
+    showProduct();
+    fillVersions();
+    const url = new URL(location.href);
+    url.searchParams.set('product', product);
+    history.replaceState(history.state, '', url); // the router is not involved: same page, same tab
+    announce();
+  };
+  for (const s of prodSpans) press(s, () => switchTo(s.dataset.p));
+
+  // ---------- type ----------
+  const typeSpans = [...root.querySelectorAll('#cfType [data-t]')];
+  const type = () => typeSpans.find((s) => s.classList.contains('on')).dataset.t;
+  const refreshNote = () => {
+    const n = formState(type()).note;
+    note.textContent = n;
+    cf.classList.toggle('mail-hint', !!n && !mail.value.trim());
+  };
+  const renderHint = (text) => {
+    hint.replaceChildren();
+    hint.classList.toggle('off', !text);
+    const link = HINT_LINKS.find(([phrase]) => text.includes(phrase));
+    if (!link) { hint.append(text); return; }
+    const [phrase, target] = link, at = text.indexOf(phrase);
+    const a = document.createElement('a');
+    a.href = target;
+    a.textContent = phrase;
+    hint.append(text.slice(0, at), a, text.slice(at + phrase.length));
+  };
+  const applyType = (t) => {
+    const s = formState(t);
+    for (const x of typeSpans) x.classList.toggle('on', x.dataset.t === t);
+    $('cfBug').classList.toggle('off', !s.bugFields);
+    $('cfMsgL').textContent = s.label;
+    msg.placeholder = s.placeholder;
+    renderHint(s.hint);
+    refreshNote();
+  };
+  for (const s of typeSpans) press(s, () => applyType(s.dataset.t));
+  // the hint's link scrolls smoothly to its section (the sections are on this page; if one is missing the link is left alone)
+  on(hint, 'click', (e) => {
+    const a = e.target.closest('a[href^="#"]');
+    const target = a && root.querySelector(a.getAttribute('href'));
+    if (!target) return;
+    e.preventDefault();
+    target.scrollIntoView({ behavior: ctx.reducedMotion ? 'auto' : 'smooth', block: 'center' });
+  });
+
+  // ---------- fields ----------
+  on(mail, 'input', refreshNote);
+  const filled = (el, yes) => el.closest('.cf-f').classList.toggle('filled', yes);
+  for (const el of cf.querySelectorAll('.opt input:not([type=file]), .opt textarea')) {
+    on(el, 'input', () => filled(el, !!el.value.trim()));
+  }
+  on(msg, 'input', () => { if (canSend({ message: msg.value })) cf.classList.remove('bad'); });
+
+  // ---------- attachment: click or drop ----------
+  const drop = $('cfDrop'), file = $('cfFile'), ferr = $('cfFileErr'), finfo = $('cfFileI'), fname = drop.querySelector('.t');
+  const INFO = finfo.textContent, NAME = fname.textContent;
+  let attached = null;
+  const clear = () => {
+    attached = null;
+    file.value = '';
+    drop.classList.remove('has');
+    filled(drop, false);
+    fname.textContent = NAME;
+    finfo.textContent = INFO;
+  };
+  const attach = (f) => {
+    const r = validateFile(f);
+    ferr.classList.toggle('on', !r.ok);
+    if (!r.ok) { ferr.textContent = r.error; clear(); return; }
+    attached = f;
+    drop.classList.add('has');
+    filled(drop, true);
+    fname.textContent = f.name;
+    finfo.textContent = r.size;
+  };
+  on(file, 'change', () => { if (file.files[0]) attach(file.files[0]); });
+  on($('cfFileX'), 'click', (e) => {
+    e.preventDefault(); // the label would open the file dialog
+    e.stopPropagation();
+    ferr.classList.remove('on');
+    clear();
+  });
+  on(drop, 'dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+  on(drop, 'dragleave', () => drop.classList.remove('over'));
+  on(drop, 'drop', (e) => {
+    e.preventDefault();
+    drop.classList.remove('over');
+    if (e.dataTransfer.files[0]) attach(e.dataTransfer.files[0]);
+  });
+
+  // ---------- send (nothing leaves the page yet) ----------
+  const sendBtn = $('cfSend');
+  let sending = false;
+  on(cf, 'submit', async (e) => {
+    e.preventDefault();
+    if (sending) return;
+    if (!canSend({ message: msg.value })) { cf.classList.add('bad'); msg.focus(); return; }
+    const t = type();
+    const s = { type: t, product, version: pkg.value, attached: !!attached };
+    sending = true;
+    sendBtn.disabled = true;
+    try {
+      await sendReport({ ...s, message: msg.value.trim(), unity: unity.value.trim(), email: mail.value.trim(), file: attached });
+    } finally {
+      sending = false;
+      sendBtn.disabled = false;
+    }
+    if (!alive) return;
+    const [, cmd, rest] = doneLine(s).match(/^(> send)(.*) ok$/);
+    const line = $('cfDoneLine'), m = document.createElement('span'), ok = document.createElement('span');
+    m.className = 'm';
+    m.textContent = cmd;
+    ok.className = 'ok';
+    ok.textContent = 'ok';
+    line.replaceChildren(m, `${rest} `, ok);
+    wrap.classList.add('cf-sent');
+    const done = $('cfDone');
+    done.tabIndex = -1;
+    done.focus({ preventScroll: true });
+  });
+
+  // ---------- the email: a click (or Enter) on the address copies it instead of opening a mail app ----------
+  for (const address of root.querySelectorAll('.cf-mail .mail')) {
+    const said = address.nextElementSibling, row = address.closest('.cf-send');
+    // what copying says goes right after the address; where the row has no room for it there, under the address
+    const say = (ok, text) => {
+      copySay(said, ok, text, '');
+      said.classList.remove('under');
+      if (said.getBoundingClientRect().right > row.getBoundingClientRect().right) said.classList.add('under');
+    };
+    address.setAttribute('role', 'button');
+    address.title = 'Copy the address';
+    press(address, async (e) => {
+      e?.preventDefault(); // not the mailto link: that is only for a page without the script
+      if (await copyText(address.textContent)) { say(true, 'copied ✓'); return; }
+      const r = document.createRange(); // nothing was copied: select the address, so Ctrl+C does it
+      r.selectNodeContents(address);
+      const sel = getSelection();
+      sel.removeAllRanges();
+      sel.addRange(r);
+      say(false, ADDRESS_FALLBACK());
+    });
+  }
+
+  // ---------- known issues and FAQ: only the product shown, a row is a button, "#" copies the link ----------
+  const rows = [...root.querySelectorAll('#ki .ki-r, #faq .ki-r')];
+  const kiItems = [...root.querySelectorAll('#ki .ki-r')].map((r) => ({ product: r.dataset.prod, status: r.querySelector('.st').classList[1] }));
+  const openSec = root.querySelector('.ki-unfixed'), fixedSec = $('kiFixedSec');
+  const emptyOpen = $('kiOpen').querySelector('.ki-empty'), emptyFaq = $('faqList').querySelector('.ki-empty');
+  const showRecords = ({ product: key, name }) => {
+    for (const r of rows) r.classList.toggle('hide', r.dataset.prod !== key);
+    for (const b of root.querySelectorAll('.cur-prod')) b.textContent = name;
+    const { open, fixed } = countsFor(kiItems, key);
+    openSec.querySelector('summary').textContent = `not fixed (${open})`;
+    fixedSec.querySelector('summary').textContent = `fixed (${fixed})`;
+    emptyOpen.hidden = open > 0;
+    fixedSec.hidden = fixed === 0;
+    emptyFaq.hidden = rows.some((r) => r.dataset.prod === key && r.closest('#faq'));
+  };
+  on(page, 'productchange', (e) => showRecords(e.detail));
+  showRecords({ product, name: products.find((p) => p.key === product).name });
+
+  const setOpen = (r, yes) => {
+    r.classList.toggle('open', yes);
+    r.nextElementSibling.classList.toggle('open', yes);
+    r.setAttribute('aria-expanded', String(yes));
+  };
+  for (const r of rows) {
+    const a = document.createElement('a');
+    a.className = 'ki-anchor';
+    a.textContent = '#';
+    a.href = `/contact/?product=${r.dataset.prod}#${r.id}`;
+    a.title = r.closest('#faq') ? 'Copy link to this answer' : 'Copy link to this issue';
+    r.firstElementChild.firstChild.after(a);
+    on(a, 'click', async (e) => {
+      e.preventDefault(); // not a navigation: the link is for copying
+      e.stopPropagation();
+      const ok = await copyText(location.origin + a.getAttribute('href'));
+      copySay(a, ok, ok ? '# link copied ✓' : "# couldn't copy", '#');
+    });
+    on(r, 'click', () => setOpen(r, !r.classList.contains('open')));
+    on(r, 'keydown', (e) => {
+      if (e.target !== r || (e.key !== 'Enter' && e.key !== ' ')) return;
+      e.preventDefault();
+      setOpen(r, !r.classList.contains('open'));
+    });
+  }
+
+  // a link to a record: its product, open, in view. Unknown records and other hashes do nothing (false).
+  const openRecord = (hash, smooth) => {
+    const d = parseDeepLink(hash);
+    const row = d && rows.find((r) => r.id.split('-', 2).join('-') === `${d.kind}-${d.id}`);
+    if (!row) return false;
+    switchTo(row.dataset.prod);
+    const sec = row.closest('details');
+    if (sec) sec.open = true;
+    setOpen(row, true);
+    row.scrollIntoView({ behavior: smooth && !ctx.reducedMotion ? 'smooth' : 'auto', block: 'start' });
+    return true;
+  };
+  // "Write to me": the message field takes the focus and the form scrolls to the middle of the screen
+  const writeToMe = (hash, smooth) => {
+    if (hash !== '#cfMsg') return false;
+    msg.focus({ preventScroll: true });
+    cf.scrollIntoView({ behavior: smooth && !ctx.reducedMotion ? 'smooth' : 'auto', block: 'center' });
+    return true;
+  };
+  on(root, 'samepage', (e) => {
+    const hash = e.detail.route.hash;
+    if (writeToMe(hash, true) || openRecord(hash, true)) e.preventDefault();
+  });
+  if (!writeToMe(ctx.hash, true)) openRecord(ctx.hash, false);
+}
+
+export function unmount() {
+  for (const f of off) f();
+  off = [];
+}

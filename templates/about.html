@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block content %}
+{% set cr = load_data(path="data/credits.toml") %}
+<div class="page on" id="p-about">
+<div class="row sec">
+{{< label nn="01" name="about" />}}
+<div>
+<h1 class="big">About</h1>
+<div class="lead">I'm Alexey Pestov, a game developer who makes tools for Unity.</div>
+<div class="two">
+<div class="ab-text">
+<p>After studying engineering and years of enterprise web development, frontend and backend, I moved into games in 2020. They've pulled at me since I was a kid.</p>
+<p>I'm working toward a game of my own, and I want good tools for it: tools that respect my habits, my intentions and my time. When I feel one could help other developers too, I share it. That's why I started <a href="/">SXM Tools</a>.</p>
+<p>Sometimes I wander off to the side and let the detour live. Prototypes and sketches come out of that, and something bigger may grow from them. That's why I started <a href="/etudes/">Études</a>.</p>
+<p>And I feel a burning urge to find the main work of my life, the thing I was born for, and tend it with care. That's why I started <a href="/metta-corpse/">Metta Corpse</a>.</p>
+</div>
+<div class="acts acts-me"><a class="neon" href="/contact/#cfMsg">Write to me →</a><span class="acts-links">{{< link_or_nothing url={cr.me.linkedin} text="LinkedIn ↗" class="lnk" />}}{{< link_or_nothing url={cr.me.github} text="GitHub ↗" class="lnk" />}}</span></div>
+<div class="portrait photo"><img src="/img/about/portrait.jpg" alt="Alexey Pestov" width="750" height="1000"></div>
+</div>
+</div>
+</div>
+<div class="row sec">
+{{< label nn="01" name="credits" />}}
+{% include "partials/credits.html" %}
+</div>
+</div>
+{% endblock content %}

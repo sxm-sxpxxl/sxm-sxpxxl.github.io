@@ -1,0 +1,67 @@
+// Metta Corpse: the logo picture placed by the mark, the lead and note in ash greys, and two games, each with its acronym
+// (LoST, AB) written huge and faint behind it. The letters are placed by measured glyphs (static/js/pages/metta.js),
+// so they sit the same in any font. The dark fog and the ash are for a later plan; the film tremor too.
+
+#p-metta {
+  --d: var(--f-mc-d), Geologica, sans-serif; --dw: 400; --t: var(--f-mc-t), Geologica, sans-serif;
+  // the ash greys: lead, the games' lines, small print (titles stay white)
+  --g2: #D6D1C8; --g3: #ADA79D; --g4: #908A81;
+  // cqw below is the width of this page: it is the container for the logo's smoke
+  container-type: inline-size;
+  // --wm: width of the mark; --mt: from the top of the page to the mark; --x: the mark's centre from the page's left edge;
+  // --dx: set by placeLetters(), so that the M's ink meets the lead's ink. --wm is capped by the column so that at 701-711 px
+  // the mark does not run past the page edge
+  --pad: 32px; --mt: 64px; --colx: calc(var(--pad) + (100cqw - 2 * var(--pad)) / 4); --colw: calc((100cqw - 2 * var(--pad)) * .75);
+  --wm: min(520px, var(--colw));
+  --x: calc(var(--colx) + var(--wm) / 2 + var(--dx, 0px));
+  // the picture: its mark (figures, dot, lettering) is 924.5 of 1920 wide and 421 of 1080 high; over the mark's width
+  // --mk-w the picture's width, --mk-top the mark's top, --mk-left its centre, --mk-h its height, --mk-sm from its top to the picture's bottom
+  --mk-w: 2.07680; --mk-top: .28610; --mk-left: 1.03110; --mk-h: .49919; --mk-sm: .88210;
+}
+
+// the big title is for search and readers; the logo carries the name
+#p-metta h1.big { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.mc-mark { display: block; position: relative; height: calc(var(--wm) * var(--mk-h)); margin-top: 8px; }
+// the smoke fades out at the top of the page and below the mark, under the lead
+.mc-smoke { position: absolute; top: calc(-1 * var(--mt)); left: calc(-1 * var(--colx)); width: 100cqw; height: calc(var(--mt) + var(--wm) * var(--mk-sm));
+  overflow: hidden; pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 calc(var(--mt) - 6px), #000 calc(var(--mt) + 6px + var(--wm) * var(--mk-h)), transparent 100%);
+          mask-image: linear-gradient(to bottom, transparent 0, #000 calc(var(--mt) - 6px), #000 calc(var(--mt) + 6px + var(--wm) * var(--mk-h)), transparent 100%); }
+.mc-pic { position: absolute; width: calc(var(--wm) * var(--mk-w)); aspect-ratio: 1920 / 1080; top: calc(var(--mt) - var(--wm) * var(--mk-top)); left: calc(var(--x) - var(--wm) * var(--mk-left)); }
+.mc-pic img { display: block; width: 100%; height: 100%; max-width: none; }
+
+// text: the text face for lead and lines, scaled by --tk to Geologica's x-height; greys step down
+#p-metta :is(.lead, .mc-note, .mc-entry p) { font-family: var(--t); font-synthesis: none; }
+#p-metta .lead { font-size: calc(21px * var(--tk)); color: var(--g2); }
+.mc-note { margin-top: 14px; font-size: calc(14.5px * var(--tk)); color: var(--g4); max-width: 560px; }
+
+.mc-list { padding: 10px 0 100px; }
+.mc-entry { position: relative; isolation: isolate; max-width: 600px; }
+// the letters: --jx and --jy are set by placeLetters(); until then (no script) they stand centred on the card
+.mc-entry::before { content: attr(data-ab); position: absolute; z-index: -1; left: var(--jx, 0); top: var(--jy, calc(50% - .5em));
+  font-family: var(--d); font-weight: var(--dw); font-synthesis: none; font-size: var(--abfs, calc(150px * var(--dk))); line-height: 1; letter-spacing: 0;
+  color: rgba(238, 240, 245, .06); pointer-events: none; white-space: nowrap; }
+.mc-meta { display: flex; align-items: center; gap: 9px; font: 500 12px var(--f-mono); color: var(--g4); }
+.mc-meta::before { content: ""; width: 7px; height: 7px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--g4); }
+.mc-entry h3 { margin: 10px 0 12px; font-family: var(--d); font-weight: var(--dw); font-synthesis: none; letter-spacing: 0; text-transform: none;
+  font-size: calc(34px * var(--dk)); line-height: 1.15; }
+.mc-entry p { margin: 0; color: var(--g3); font-size: calc(1em * var(--tk)); text-wrap: balance; }
+// every phrase on its own line, like a verse; a phrase too long for a phone still wraps, evenly
+.mc-entry p .ln { display: block; }
+// "then ↓" halfway between the games: 40px from the last line above and 40px to the next card
+.mc-link { margin: 40px 0 40px 3px; padding: 4px 0 4px 18px; border-left: 1px dashed #4a4e58; font: 500 12px var(--f-mono); color: var(--g4); }
+.mc-meta, .mc-link { -webkit-user-select: none; user-select: none; }
+
+// phone (and the tablet's width below 701 px): the column is the whole page, the mark smaller and centred over it
+@media (max-width: 700px) {
+  #p-metta { --wm: 330px; --pad: 16px; --mt: 78px; --colx: var(--pad); --colw: calc(100cqw - 2 * var(--pad)); --x: calc(var(--colx) + var(--colw) / 2); }
+  #p-metta .lead { font-size: calc(18px * var(--tk)); }
+  .mc-entry::before { font-size: var(--abfs, calc(120px * var(--dk))); }
+}
+
+// low screens: the mark smaller and centred over the column, a little more air under it
+@media (max-height: 500px) {
+  #p-metta { --wm: 260px; --mt: 36px; --x: calc(var(--colx) + var(--colw) / 2); }
+  #p-metta .lead { margin-top: 16px; }
+}

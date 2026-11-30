@@ -1,0 +1,11 @@
+base_url = "https://sxm-sxpxxl.github.io"
+title = "sxm-sxpxxl"
+compile_sass = true
+build_search_index = false
+default_language = "en"
+
+# metro line of the header: done | wip | seed (set by hand)
+[extra.projects]
+sxm = "done"
+etudes = "wip"
+metta = "seed"
