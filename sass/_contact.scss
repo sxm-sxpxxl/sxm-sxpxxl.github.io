@@ -29,12 +29,13 @@
 button.neon { background: none; font-family: inherit; }
 .cf-or { font-size: 13px; }
 
-// «copy» after the address: the address stays a mailto link, «copy» puts it on the clipboard for those without a mail
-// app and says «copied» for 1.5 s in the shell's ok green; the two never part on a narrow screen
-.cf-mail { white-space: nowrap; }
-.cf-copy { margin-left: 12px; font: 500 12.5px var(--f-mono); color: var(--mute); cursor: pointer; border-bottom: 1px solid var(--line); transition: color .15s, border-color .15s; }
-.cf-copy:hover, .cf-copy:focus-visible { color: var(--ink); border-color: var(--ink); outline: none; }
-.cf-copy.ok { color: var(--ok); border-color: transparent; }
+// the address copies itself (without a script it stays a mailto link); right after it, for 1.5 s, «copied ✓» in the
+// shell's ok green, or the hint to press Ctrl+C; it sits over the line right after the address and takes no room in
+// it, so the line never jumps under Send when it shows (.px clips anything past its edge, the page never scrolls sideways)
+.cf-mail { white-space: nowrap; position: relative; }
+.cf-mail .mail:focus-visible { outline: none; border-color: var(--ink); }
+.cf-said { font: 500 12.5px var(--f-mono); color: var(--mute); position: absolute; left: 100%; top: 0; margin-left: 12px; white-space: nowrap; }
+.cf-said.ok { color: var(--ok); }
 
 // the package version: a real <select>
 .cf select { font: 400 15px/1.5 var(--f-shell); color: var(--ink); background: #17181c; border: 1px solid #34363e; border-radius: 6px; padding: 10px 36px 10px 12px; outline: none; cursor: pointer; appearance: none; color-scheme: dark;
@@ -97,7 +98,7 @@ button.neon { background: none; font-family: inherit; }
 .cf-sent .cf-done { display: block; }
 
 // the interface is not selectable, the thanks and the email are
-.cf-l, .cf-hint, .cf-err, .cf-ferr, .cf-note, .cf-drop, .cf-pick, .cf-seg, .cf-copy, .cf-done > div { -webkit-user-select: none; user-select: none; }
+.cf-l, .cf-hint, .cf-err, .cf-ferr, .cf-note, .cf-drop, .cf-pick, .cf-seg, .cf-said, .cf-done > div { -webkit-user-select: none; user-select: none; }
 
 // phones: two fields side by side become one column
 @media (max-width: 700px) { .cf-2 { grid-template-columns: 1fr; } }
@@ -131,14 +132,25 @@ table.ki { width: 100%; border-collapse: collapse; font-size: 14.5px; margin-bot
 .ki-r td { transition: background .15s; }
 .ki-r:hover td { background: color-mix(in srgb, var(--ink) 4%, transparent); }
 .ki-r:hover td:first-child::before { color: var(--ink); }
-.ki-r td:first-child { padding-left: 8px; }
+// the sign hangs left of the title: a long title wraps under itself, not under the sign (and the branch under it)
+.ki-r td:first-child { padding-left: 26px; text-indent: -18px; }
 .ki-r td:last-child { padding-right: 8px; }
-.ki-r td:first-child::before { content: "+"; font: 400 13px var(--f-mono); color: var(--mute); display: inline-block; width: 18px; }
+.ki-r td:first-child::before { content: "+"; font: 400 13px var(--f-mono); color: var(--mute); display: inline-block; width: 18px; text-indent: 0; transition: color .15s; }
 .ki-r.open td:first-child::before { content: "−"; }
-.ki-r td small { margin-left: 18px; }
+// an open record is one piece: no line between the title and what opened under it, only after the record; a branch
+// of 1 px runs down from inside the «−» (together they read as «┬», the «+» opened up), at the middle of the sign,
+// over the row border, to the record's bottom padding; it lights up with the «−» on the title, never from the open part
+.ki-r.open td { border-bottom-color: transparent; padding-bottom: 6px; }
+.ki-r.open td:first-child { position: relative; }
+.ki-r.open td:first-child::after { content: ""; position: absolute; left: 11.5px; top: 25px; bottom: -1px; width: 1px; background: #4f5159; transition: background .15s; }
+.ki-r td small { text-indent: 0; }
 .js .ki-d:not(.open) { display: none; }
 .ki-d.open { display: table-row; }
 .ki .ki-d > td { padding: 4px 10px 22px 26px; }
+.ki .ki-d.open > td { padding-top: 8px; position: relative; }
+.ki .ki-d.open > td::before { content: ""; position: absolute; left: 11.5px; top: 0; bottom: 22px; width: 1px; background: #4f5159; transition: background .15s; }
+.ki-r.open:hover td:first-child::after, .ki-r.open:hover + .ki-d > td::before,
+.ki-r.open:focus-visible td:first-child::after, .ki-r.open:focus-visible + .ki-d > td::before { background: var(--ink); }
 .ki-r.hide, .ki-r.hide + .ki-d { display: none; }
 
 .ki-body { max-width: 640px; color: #CDD1D9; font-size: 14.5px; }

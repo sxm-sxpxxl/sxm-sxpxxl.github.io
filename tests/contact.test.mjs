@@ -18,7 +18,7 @@ test('Contact page: the first render says what the script says for a bug', () =>
   assert.ok(t.includes(bug.label)); assert.ok(t.includes(bug.hint)); assert.ok(t.includes(bug.note));
   assert.ok(html.includes('placeholder="The tooltip disappears when I hover the last point.&#10;&#10;1. Add a LineChart in UI Builder&#10;2. Hover the last point…"'));
   assert.ok(t.includes("Write a few words here — I can't help without them."));
-  for (const s of ['type', 'Bug', 'Question', 'Suggestion', 'optional', 'Send →', 'copy', 'package version']) assert.ok(t.includes(s), s);
+  for (const s of ['type', 'Bug', 'Question', 'Suggestion', 'optional', 'Send →', 'package version']) assert.ok(t.includes(s), s);
 });
 
 test('Contact page: the switch, the data for the script and the attachment limits', () => {
@@ -34,11 +34,20 @@ test('Contact page: the switch, the data for the script and the attachment limit
   assert.doesNotMatch(html, /data-dd=|data-keys=/);
 });
 
-test('Contact page: the email and copy never break apart; the phone rule is a media query', () => {
+test('Contact page: the address copies itself, no «copy» after it; it and what copying says never break apart', () => {
   const html = readPage('/contact/');
-  assert.match(html, /<span class="cf-mail"><a class="lnk mail" href="mailto:sxm\.sxpxxl\.dev@gmail\.com">[^<]*<\/a><span class="cf-copy" role="button" tabindex="0">copy<\/span><\/span>/);
+  // without a script the address stays a mailto link; the script makes a click copy it and say so in .cf-said
+  assert.match(html, /<span class="cf-mail"><a class="lnk mail" href="mailto:sxm\.sxpxxl\.dev@gmail\.com">sxm\.sxpxxl\.dev@gmail\.com<\/a><span class="cf-said" aria-live="polite"><\/span><\/span>/);
+  assert.doesNotMatch(html, /cf-copy|>copy</);
   const css = readOut('main.css');
   assert.match(css, /\.cf-mail\s*\{\s*white-space:\s*nowrap/);
+  // «copied ✓» / «press Ctrl+C» takes no room in the line (it sits over it, right after the address), so the line
+  // neither jumps under Send when it shows nor wraps earlier than with the address alone
+  const said = css.match(/\.cf-said\s*\{([^}]*)\}/)?.[1] ?? '';
+  for (const p of [/font:\s*500 12\.5px var\(--f-mono\)/, /position:\s*absolute/, /left:\s*100%/, /margin-left:\s*12px/, /white-space:\s*nowrap/]) assert.match(said, p);
+  assert.match(css, /\.cf-mail\s*\{[^}]*position:\s*relative/);
+  assert.match(css, /\.cf-said\.ok\s*\{[^}]*color:\s*var\(--ok\)/);
+  assert.doesNotMatch(css, /\.cf-copy/);
   assert.match(css, /max-width:\s*700px\)\s*\{[^@]*?\.cf-2\s*\{\s*grid-template-columns:\s*1fr\s*\}/);
   assert.match(css, /appearance:\s*base-select/);
   assert.doesNotMatch(css, /@container/);
@@ -66,4 +75,26 @@ test('known issues and FAQ: sections, sample records and the phone rules', () =>
   assert.doesNotMatch(css, /@container/);
   assert.match(css, /\.st\.investigating/); assert.match(css, /\.st\.wontfix/);
   assert.match(css, /@media[^{]*max-width:\s*700px[^{]*\{[\s\S]*\.ki-body pre/);
+});
+
+test('known issues and FAQ: an open record is one piece, with a branch growing from its minus', () => {
+  const css = readOut('main.css');
+  const rule = (sel) => css.match(new RegExp(`${sel}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
+  // no line between the title and what opened under it, only after the record
+  const title = rule(String.raw`\.ki-r\.open td`), body = rule(String.raw`\.ki \.ki-d\.open\s*>\s*td`);
+  assert.match(title, /border-bottom-color:\s*(?:transparent|rgba\(0,\s*0,\s*0,\s*0\))/); assert.match(title, /padding-bottom:\s*6px/);
+  assert.match(body, /padding-top:\s*8px/);
+  // the branch: 1 px of #4f5159 at the middle of the minus, from inside it, over the row border, to the bottom padding
+  const top = rule(String.raw`\.ki-r\.open td:first-child::after`), below = rule(String.raw`\.ki \.ki-d\.open\s*>\s*td::before`);
+  for (const p of [/left:\s*11\.5px/, /top:\s*25px/, /bottom:\s*-1px/, /width:\s*1px/, /background:\s*#4f5159/]) assert.match(top, p);
+  for (const p of [/left:\s*11\.5px/, /top:\s*0/, /bottom:\s*22px/, /width:\s*1px/, /background:\s*#4f5159/]) assert.match(below, p);
+  // it lights up with the minus, in the same .15 s, when the title is hovered or focused, never from the open part
+  assert.match(rule(String.raw`\.ki-r td:first-child::before`), /transition:\s*color \.15s/);
+  // a long title wraps under itself, not under the sign, so the branch never runs through its words (a hanging indent)
+  const cell = rule(String.raw`\.ki-r td:first-child`);
+  assert.match(cell, /padding-left:\s*26px/); assert.match(cell, /text-indent:\s*-18px/);
+  assert.match(rule(String.raw`\.ki-r td small`), /text-indent:\s*0/);
+  assert.match(rule(String.raw`\.ki-r td:first-child::before`), /text-indent:\s*0/); // the sign itself stays in its 18 px
+  assert.match(css, /\.ki-r\.open:hover td:first-child::after\s*,\s*\.ki-r\.open:hover\s*\+\s*\.ki-d\s*>\s*td::before\s*,\s*\.ki-r\.open:focus-visible td:first-child::after\s*,\s*\.ki-r\.open:focus-visible\s*\+\s*\.ki-d\s*>\s*td::before\s*\{[^}]*background:\s*var\(--ink\)/);
+  assert.doesNotMatch(css, /\.ki-d[^{},]*:hover/);
 });

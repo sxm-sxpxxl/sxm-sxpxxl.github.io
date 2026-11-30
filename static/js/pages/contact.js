@@ -206,17 +206,20 @@ export function mount(root, ctx) {
     done.focus({ preventScroll: true });
   });
 
-  // ---------- the email: copy ----------
-  for (const b of root.querySelectorAll('.cf-copy')) {
-    const address = b.previousElementSibling;
-    press(b, async () => {
-      if (await copyText(address.textContent)) { copySay(b, true, 'copied ✓', 'copy'); return; }
+  // ---------- the email: a click (or Enter) on the address copies it instead of opening a mail app ----------
+  for (const address of root.querySelectorAll('.cf-mail .mail')) {
+    const said = address.nextElementSibling;
+    address.setAttribute('role', 'button');
+    address.title = 'Copy the address';
+    press(address, async (e) => {
+      e?.preventDefault(); // not the mailto link: that is only for a page without the script
+      if (await copyText(address.textContent)) { copySay(said, true, 'copied ✓', ''); return; }
       const r = document.createRange(); // nothing was copied: select the address, so Ctrl+C does it
       r.selectNodeContents(address);
       const sel = getSelection();
       sel.removeAllRanges();
       sel.addRange(r);
-      copySay(b, false, ADDRESS_FALLBACK(), 'copy');
+      copySay(said, false, ADDRESS_FALLBACK(), '');
     });
   }
 
