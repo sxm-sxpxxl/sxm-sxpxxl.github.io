@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readPage, textOf } from './helpers/site.mjs';
 
 // textOf puts a space where a tag was, so a link followed by a full stop reads "Tools .": close that gap
-const prose = (html) => textOf(html).replace(/ ([.,])/g, '$1');
+const prose = (html) => textOf(html).replace(/ ([.,’])/g, '$1');
 
 test('About text, portrait and buttons', () => {
   const html = readPage('/about/'), t = prose(html);
@@ -13,7 +13,7 @@ test('About text, portrait and buttons', () => {
   assert.match(html, /<a[^>]*href="\/"[^>]*>SXM Tools<\/a>/); assert.match(html, /<a[^>]*href="\/etudes\/"[^>]*>Études<\/a>/);
   assert.match(html, /<a[^>]*href="\/metta-corpse\/"[^>]*>Metta Corpse<\/a>/);
   assert.match(html, /<img[^>]*src="\/img\/about\/portrait\.jpg"[^>]*alt="Alexey Pestov"/);
-  assert.match(html, /<a class="neon"[^>]*href="\/contact\/"[^>]*>Write to me →/);
+  assert.match(html, /<a class="neon"[^>]*href="\/contact\/#cfMsg"[^>]*>Write to me →/);
   assert.ok(t.includes('01 / about') && t.includes('01 / credits'));
 });
 test('About: LinkedIn and GitHub are not shown while their addresses are empty', () => {
@@ -29,6 +29,13 @@ test('credits: everyone named, the long group folded', () => {
   assert.match(html, /<details class="cr-more"[\s\S]*Jovica[\s\S]*<\/details>/);
   assert.ok(t.includes('+ show the recordings') && t.includes('− hide'));
   assert.ok(t.includes('Those under CC BY 4.0 are edited.'));
+});
+test('credits: every author named in the theme note is in the text colour', () => {
+  const html = readPage('/about/');
+  const note = html.match(/<p class="cr-note">([\s\S]*?)<\/p>/g).join('');
+  for (const who of ['Kevin MacLeod', 'Jovica', 'Badgie42', 'Nosebleed Cinema', 'bassimat (MANTICE)', 'Sadiquecat', 'DeVern', 'steaq', 'BrainClaim', '3bagbrew']) {
+    assert.ok(note.includes(`<span class="nm">${who}</span>`), who);
+  }
 });
 test('credits: groups, lead, links in a new tab, licences', () => {
   const html = readPage('/about/'), t = prose(html);

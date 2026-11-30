@@ -34,7 +34,7 @@ test('empty addresses render no links; the contact button goes to /contact/', ()
   assert.doesNotMatch(card, /Docs →|Asset Store →/);
   const factory = html.split('data-key="ui-factory"')[1].split('<div class="row sec">')[0];
   assert.doesNotMatch(factory, /GitHub →|OpenUPM ↗/);
-  assert.match(html, /<a class="neon" href="\/contact\/">Write to me →<\/a>/);
+  assert.match(html, /<a class="neon" href="\/contact\/#cfMsg">Write to me →<\/a>/);
 });
 test('the carousel frames and pictures are in the page', () => {
   const html = readPage('/');

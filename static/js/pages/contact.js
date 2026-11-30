@@ -276,8 +276,18 @@ export function mount(root, ctx) {
     row.scrollIntoView({ behavior: smooth && !ctx.reducedMotion ? 'smooth' : 'auto', block: 'start' });
     return true;
   };
-  on(root, 'samepage', (e) => { if (openRecord(e.detail.route.hash, true)) e.preventDefault(); });
-  openRecord(ctx.hash, false);
+  // "Write to me": the message field takes the focus and the form scrolls to the middle of the screen
+  const writeToMe = (hash, smooth) => {
+    if (hash !== '#cfMsg') return false;
+    msg.focus({ preventScroll: true });
+    cf.scrollIntoView({ behavior: smooth && !ctx.reducedMotion ? 'smooth' : 'auto', block: 'center' });
+    return true;
+  };
+  on(root, 'samepage', (e) => {
+    const hash = e.detail.route.hash;
+    if (writeToMe(hash, true) || openRecord(hash, true)) e.preventDefault();
+  });
+  if (!writeToMe(ctx.hash, true)) openRecord(ctx.hash, false);
 }
 
 export function unmount() {

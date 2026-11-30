@@ -5,9 +5,9 @@
 {% for g in cr.group %}{% set people = by_group[g.key] %}
 <div class="cr-h">{{ g.title }}</div>
 {# the note is the author's own text from data/credits.toml: the names in it get the text colour, so it is not escaped #}
-{% if g.note %}{% set_global note = g.note %}{% for p in people %}{% set_global note = note | replace(from=p.who, to='<span class="nm">' ~ p.who ~ '</span>') %}{% endfor %}<p class="cr-note">{{ note | safe }}</p>
+{% if g.note %}{% set_global note = g.note %}{% for p in cr.person %}{% set_global note = note | replace(from=p.who, to='<span class="nm">' ~ p.who ~ '</span>') %}{% endfor %}<p class="cr-note">{{ note | safe }}</p>
 {% endif %}{% if people | length > 6 %}<details class="cr-more"><summary><span class="op">+ show the recordings</span><span class="cl">− hide</span></summary>
-<div class="cr-grid">{% for p in people %}{{< credit_person p={p} in_mix={true} />}}{% endfor %}</div>
+<div class="cr-grid">{% for p in people %}{{< credit_person p={p} />}}{% endfor %}</div>
 </details>
 {% else %}<div class="cr-grid">{% for p in people %}{{< credit_person p={p} />}}{% endfor %}</div>
 {% endif %}{% endfor %}
