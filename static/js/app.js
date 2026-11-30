@@ -1,5 +1,5 @@
 import { installDragGuard } from './behaviour.js';
-import { createRouter, routeOf } from './router.js';
+import { createRouter, routeOf, isOpenTabClick } from './router.js';
 import { installPhoneMenu } from './phone-menu.js';
 import { PAGE_MODULES, makeContext, createMounter } from './pages.js';
 
@@ -57,6 +57,7 @@ document.addEventListener('click', (e) => {
   const a = e.target.closest('a[href]');
   if (!a || a.target === '_blank' || a.hasAttribute('download') || !routeOf(a.href, origin)) return;
   e.preventDefault();
+  if (a.matches('a.tab[data-p]') && isOpenTabClick(a.dataset.p, document.body.dataset.tab, a.href, origin)) return;
   go(a.href);
 });
 addEventListener('popstate', () => go(location.href, { push: false }));

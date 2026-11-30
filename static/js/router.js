@@ -14,6 +14,13 @@ export function routeOf(href, origin) {
   return tab ? { tab, path, search: url.search, hash: url.hash } : null;
 }
 
+// a click on the header tab of the tab that is open, with no hash, does nothing at all (not even a refetch: the open
+// page may hold what the visitor typed, and its address may have been changed in place)
+export function isOpenTabClick(tab, openTab, href, origin) {
+  const route = routeOf(href, origin);
+  return !!route && route.tab === tab && tab === openTab && !route.hash;
+}
+
 // go() resolves true when it rendered the page or handled the address in place, and false when another navigation
 // overtook it. `current` is the address the page was loaded with. A change of the hash alone (same tab, path and search)
 // never fetches: onSamePage(route, { push }) does the history entry (push: the hash really changed) and the scrolling.

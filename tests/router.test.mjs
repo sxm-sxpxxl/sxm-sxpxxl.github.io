@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { routeOf, createRouter } from '../static/js/router.js';
+import { routeOf, createRouter, isOpenTabClick } from '../static/js/router.js';
 
 const O = 'https://sxm-sxpxxl.github.io';
 
@@ -94,4 +94,12 @@ test('the first page mounts once even if a tab is clicked before its module load
   assert.deepEqual(log, ['mount about']);
   m.release();
   assert.deepEqual(log, ['mount about', 'unmount about']);
+});
+
+test('a click on the open header tab without a hash is silent, the others navigate', () => {
+  assert.equal(isOpenTabClick('contact', 'contact', '/contact/', O), true);
+  assert.equal(isOpenTabClick('contact', 'contact', '/contact/#cfMsg', O), false);
+  assert.equal(isOpenTabClick('about', 'contact', '/about/', O), false);
+  assert.equal(isOpenTabClick('sxm', 'sxm', '/', O), true);
+  assert.equal(isOpenTabClick('contact', 'contact', 'https://elsewhere.test/contact/', O), false);
 });
