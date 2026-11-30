@@ -1,4 +1,4 @@
-import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, cpSync, existsSync } from 'node:fs';
+import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, cpSync, existsSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -23,8 +23,13 @@ export function textOf(html) {
     .trim();
 }
 
+// every temporary copy of the site is removed when the test process ends
+const temps = [];
+process.on('exit', () => { for (const dir of temps) rmSync(dir, { recursive: true, force: true }); });
+
 export function buildWith(patch) {
   const tmp = mkdtempSync(join(tmpdir(), 'persona-'));
+  temps.push(tmp);
   for (const name of SOURCES) {
     if (existsSync(join(ROOT, name))) cpSync(join(ROOT, name), join(tmp, name), { recursive: true });
   }
