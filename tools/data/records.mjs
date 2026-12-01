@@ -114,9 +114,12 @@ export function faqRecord(page, products, pageKeys = {}) {
 function priceOf(prop, name, warnings) {
   if (prop?.type !== 'number') return plainText(prop).trim();
   const n = prop.number;
-  if (n == null || n === 0) return 'free';
+  if (n == null) { warnings.push(`${name}: price is empty, shown as free`); return 'free'; }
+  if (n === 0) return 'free';
   if (n < 0) { warnings.push(`${name}: negative price, left empty`); return ''; }
-  return '$' + (Number.isInteger(n) ? String(n) : n.toFixed(2));
+  const out = '$' + (Number.isInteger(n) ? String(n) : n.toFixed(2));
+  if (Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) warnings.push(`${name}: price ${n} rounded to ${out}`);
+  return out;
 }
 
 export function productLive(page, warnings = []) {

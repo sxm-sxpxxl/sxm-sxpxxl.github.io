@@ -143,7 +143,15 @@ test('productLive formats a number price as dollars and zero or empty as free', 
   assert.equal(price(0), 'free');
   const w = [];
   assert.equal(price(null, w), 'free');
-  assert.deepEqual(w, []);
+  assert.deepEqual(w, ['product "ui-line-chart": price is empty, shown as free']);
+  const w0 = [];
+  assert.equal(price(0, w0), 'free');
+  assert.deepEqual(w0, []);
+  const w2 = [];
+  assert.equal(price(19.999, w2), '$20.00');
+  assert.equal(price(19.994, w2), '$19.99');
+  assert.equal(price(19.99, w2), '$19.99');
+  assert.deepEqual(w2, ['product "ui-line-chart": price 19.999 rounded to $20.00', 'product "ui-line-chart": price 19.994 rounded to $19.99']);
 });
 
 test('productLive leaves a negative number price empty and warns naming the product', () => {
