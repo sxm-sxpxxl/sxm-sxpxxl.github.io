@@ -12,7 +12,7 @@
 </div>
 <div class="cf-bug" id="cfBug">
 <div class="cf-2">
-<div class="cf-f"><label class="cf-l" for="cfPkg">package version</label><select id="cfPkg"><button type="button"><selectedcontent></selectedcontent></button>{% for v in first.versions %}<option value="{{ v }}"{% if loop.first %} selected{% endif %}>{{ v }}{% if loop.first %}<span class="cf-tag"><i> · </i>latest</span>{% endif %}</option>{% endfor %}</select></div>
+<div class="cf-f"><label class="cf-l" for="cfPkg">package version</label><select id="cfPkg"><button type="button"><selectedcontent></selectedcontent></button>{% for v in first_live.versions %}<option value="{{ v }}"{% if loop.first %} selected{% endif %}>{{ v }}{% if loop.first %}<span class="cf-tag"><i> · </i>latest</span>{% endif %}</option>{% endfor %}</select></div>
 <div class="cf-f opt"><label class="cf-l" for="cfUnity">unity version <i>optional</i></label><input id="cfUnity" placeholder="e.g. 6000.0.84f1"></div>
 </div>
 <div class="cf-f opt">
