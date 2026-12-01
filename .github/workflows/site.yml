@@ -20,10 +20,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Zola
         run: curl -sL https://github.com/getzola/zola/releases/download/v0.23.6/zola-v0.23.6-x86_64-unknown-linux-gnu.tar.gz | sudo tar xz -C /usr/local/bin
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - name: Build the data
@@ -33,7 +33,7 @@ jobs:
           GH_DATA_TOKEN: ${{ secrets.GH_DATA_TOKEN }}
         run: node tools/data/build-data.mjs --out data --img static/img/notion
       - name: Restore the last built state
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .site-last
           key: site-last-${{ github.run_id }}
@@ -73,7 +73,7 @@ jobs:
           cp data/known-issues.json data/faq.json data/live.json .site-last/data/
       - name: Save the built state
         if: steps.seen.outputs.same != 'true' || github.event_name == 'workflow_dispatch'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: .site-last
           key: site-last-${{ github.run_id }}

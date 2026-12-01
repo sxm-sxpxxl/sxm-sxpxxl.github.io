@@ -45,8 +45,9 @@ export async function run({ prev, next, env = process.env, fetch: f = fetch, loa
       return 0;
     }
     const repo = env.GITHUB_REPOSITORY;
-    const issues = await api(f, env, `/repos/${repo}/issues?state=open&per_page=100`);
-    let issue = issues.find((i) => !i.pull_request && i.title === TITLE);
+    const issues = await api(f, env, `/repos/${repo}/issues?state=all&sort=created&direction=asc&per_page=100`);
+    // the journal issue may be closed and locked; the oldest one with the exact title wins
+    let issue = issues.filter((i) => !i.pull_request && i.title === TITLE).sort((a, b) => a.number - b.number)[0];
     if (!issue) {
       issue = await api(f, env, `/repos/${repo}/issues`, 'POST', {
         title: TITLE, body: 'Notes about every site rebuild that changed something.',

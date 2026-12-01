@@ -126,6 +126,19 @@ test('notify posts one comment to the existing issue', async () => {
   assert.match(JSON.parse(posts[0].body).body, /FAQ 1 added/);
 });
 
+test('notify comments on a closed issue, picks the lowest number and never creates', async () => {
+  const { calls, fetch } = recorder((u, m) => (m === 'GET'
+    ? json(200, [{ number: 12, title: 'Site updates', state: 'closed' }, { number: 3, title: 'Site updates', state: 'closed', locked: true },
+      { number: 2, title: 'Site updates', state: 'closed', pull_request: {} }, { number: 1, title: 'Site updates!', state: 'open' }])
+    : json(201, {})));
+  const code = await go({ fetch, load: loader(data({ faq: { items: [] } }), data()) });
+  assert.equal(code, 0);
+  assert.match(calls[0].url, /state=all/);
+  const posts = calls.filter((c) => c.method === 'POST');
+  assert.equal(posts.length, 1);
+  assert.match(posts[0].url, /\/issues\/3\/comments$/);
+});
+
 test('notify creates the issue when missing', async () => {
   const { calls, fetch } = recorder((u, m) => (m === 'GET' ? json(200, [{ number: 4, title: 'Other' }])
     : u.endsWith('/issues') ? json(201, { number: 9 }) : json(201, {})));

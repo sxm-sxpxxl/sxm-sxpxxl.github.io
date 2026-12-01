@@ -1,6 +1,6 @@
 # Worker сайта
 
-Cloudflare Worker принимает уведомления Notion и два таймера (каждый день в 04:00 UTC и по понедельникам в 05:00 UTC)
+Cloudflare Worker принимает уведомления Notion и два таймера (каждый день в 04:00 UTC и по воскресеньям в 05:00 UTC: в cron Cloudflare день недели 1 — воскресенье)
 и отправляет в репозиторий сайта `repository_dispatch`: `notion`, `timer`, `links`. Тег пакета будит сборку отдельным
 шагом `notify-site.yml` в репозитории пакета.
 
