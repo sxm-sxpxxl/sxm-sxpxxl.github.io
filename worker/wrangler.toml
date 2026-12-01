@@ -1,0 +1,9 @@
+name = "persona"
+main = "index.js"
+compatibility_date = "2026-11-01"
+
+[triggers]
+crons = ["0 4 * * *", "0 5 * * 1"]
+
+[vars]
+SITE_REPO = "sxm-sxpxxl/sxm-sxpxxl.github.io"
