@@ -51,7 +51,7 @@ export function blocksToHtml(blocks, { imageDir = '/img/notion' } = {}) {
       if (m && IMAGE_EXT.has(m[1].toLowerCase())) ext = m[1].toLowerCase();
     } catch { /* keep png */ }
     const file = `${b.id.replace(/-/g, '')}.${ext}`;
-    images.push({ blockId: b.id, url, file });
+    images.push({ blockId: b.id, url, file, edited: b.last_edited_time ?? '' });
     const alt = (img.caption ?? []).map((r) => r.plain_text ?? '').join('');
     return `<img src="${attr(`${imageDir}/${file}`)}" alt="${attr(alt)}">`;
   };

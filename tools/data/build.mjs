@@ -23,6 +23,20 @@ export function missingSources(sources, products) {
   return out;
 }
 
+// Signed urls change on every request, but the file path in them changes only when the picture is replaced.
+function pictureKey(images) {
+  return images
+    .map(({ blockId, url, file, edited }) => {
+      let source = url;
+      try {
+        const u = new URL(url);
+        source = `${u.origin}${u.pathname}`;
+      } catch { /* keep the raw url */ }
+      return { blockId, file, source, edited: edited ?? '' };
+    })
+    .sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
+}
+
 export async function buildData({ notion, github, sources, products }) {
   const warnings = [];
   const images = [];
@@ -100,7 +114,7 @@ export async function buildData({ notion, github, sources, products }) {
   };
   const hash = createHash('sha256')
     .update(JSON.stringify([files['known-issues.json'], files['faq.json'], files['live.json'],
-      images.map(({ blockId, file }) => ({ blockId, file }))]))
+      pictureKey(images)]))
     .digest('hex');
   return { files, images, warnings, hash };
 }

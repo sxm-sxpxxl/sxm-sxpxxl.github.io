@@ -1,8 +1,8 @@
-// CLI: node tools/data/build-data.mjs --out <dir> --img <dir>
+// CLI: node tools/data/build-data.mjs --out <dir> --img <dir> [--sources <file>]
 // Exit codes: 0 done, 1 a source failed (Notion or GitHub), 2 bad usage, missing token or empty source value.
 import { readFileSync, appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, relative, isAbsolute, sep } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 import { SourceError, request, notion as notionReader, github as githubReader } from './sources.mjs';
 import { buildData, missingSources } from './build.mjs';
 
@@ -52,13 +52,13 @@ export async function downloadImages(images, dir, { fetch, sleep } = {}) {
 function args(argv) {
   const out = {};
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--out' || argv[i] === '--img') out[argv[i].slice(2)] = argv[++i];
+    if (['--out', '--img', '--sources'].includes(argv[i])) out[argv[i].slice(2)] = argv[++i];
   }
   return out;
 }
 
 async function main() {
-  const { out, img } = args(process.argv.slice(2));
+  const { out, img, sources: sourcesPath } = args(process.argv.slice(2));
   if (!out || !img) {
     console.error('usage: node tools/data/build-data.mjs --out <dir> --img <dir>');
     return 2;
@@ -67,11 +67,18 @@ async function main() {
   for (const [name, value] of [['NOTION_TOKEN', NOTION_TOKEN], ['GH_DATA_TOKEN', GH_DATA_TOKEN]]) {
     if (!value) { console.error(`${name} is not set`); return 2; }
   }
-  const sources = JSON.parse(readFileSync(new URL('tools/data/sources.json', root), 'utf8'));
+  const sourcesFile = sourcesPath ? resolve(sourcesPath) : fileURLToPath(new URL('tools/data/sources.json', root));
+  let sources;
+  try {
+    sources = JSON.parse(readFileSync(sourcesFile, 'utf8'));
+  } catch (err) {
+    console.error(`cannot read sources file ${sourcesFile}: ${err.message}`);
+    return 2;
+  }
   const products = parseProducts(readFileSync(new URL('data/products.toml', root), 'utf8'));
   const empty = missingSources(sources, products);
   if (empty.length) {
-    console.error(`tools/data/sources.json has empty values: ${empty.join(', ')}`);
+    console.error(`sources file has empty values: ${empty.join(', ')}`);
     return 2;
   }
   try {

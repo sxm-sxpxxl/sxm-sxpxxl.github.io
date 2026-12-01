@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, mkdtempSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, readdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -68,9 +68,9 @@ const sources = {
 };
 const products = [{ key: 'ui-line-chart', name: 'UI Line Chart' }, { key: 'ui-factory', name: 'UI Factory' }];
 
-function fakes({ price = '$19.99', imageUrl = 'https://s3.example/a.png?sig=1', faqRows = faqPages, productRows } = {}) {
+function fakes({ price = '$19.99', edited, imageUrl = 'https://s3.example/a.png?sig=1', faqRows = faqPages, productRows } = {}) {
   const bodies = { ...kiBodies, ...faqBodies };
-  if (imageUrl) bodies['ki-3'] = [...kiBodies['ki-3'], { id: 'abcd-1234', type: 'image', has_children: false, image: { type: 'file', file: { url: imageUrl }, caption: [] } }];
+  if (imageUrl) bodies['ki-3'] = [...kiBodies['ki-3'], { id: 'abcd-1234', type: 'image', has_children: false, ...(edited ? { last_edited_time: edited } : {}), image: { type: 'file', file: { url: imageUrl }, caption: [] } }];
   const rows = productRows ?? [productRow('ui-line-chart', price), productRow('ui-factory', 'free')];
   return {
     notion: {
@@ -115,6 +115,22 @@ test('hash ignores temporary image urls but follows the data', async () => {
   assert.notEqual(a.hash, (await build({ imageUrl: null })).hash);
 });
 
+test('a replaced picture or a newer block changes the hash; page order does not', async () => {
+  const base = await build({ imageUrl: 'https://s3.example/p/a.png?sig=1', edited: '2026-12-01T10:00:00.000Z' });
+  const sameFile = await build({ imageUrl: 'https://s3.example/p/a.png?sig=2&x=3#h', edited: '2026-12-01T10:00:00.000Z' });
+  assert.equal(base.hash, sameFile.hash);
+  assert.notEqual(base.hash, (await build({ imageUrl: 'https://s3.example/p/b.png?sig=1', edited: '2026-12-01T10:00:00.000Z' })).hash);
+  assert.notEqual(base.hash, (await build({ imageUrl: 'https://s3.example/p/a.png?sig=1', edited: '2026-12-02T10:00:00.000Z' })).hash);
+  const f = fakes({ imageUrl: 'https://s3.example/p/a.png?sig=1' });
+  const first = f.notion.blocksAll;
+  f.notion.blocksAll = async (id) => (id === 'ki-4'
+    ? [...(await first(id)), { id: 'ffff-0001', type: 'image', has_children: false, image: { type: 'external', external: { url: 'https://x.example/z.png' }, caption: [] } }]
+    : first(id));
+  const withTwo = await buildData({ ...f, sources, products });
+  const reversed = { ...f, notion: { ...f.notion, queryAll: async (db) => (await f.notion.queryAll(db)).slice().reverse() } };
+  assert.equal(withTwo.hash, (await buildData({ ...reversed, sources, products })).hash);
+});
+
 test('a source error from notion rejects buildData with the same error', async () => {
   const f = fakes();
   const boom = new SourceError('notion: 401', { source: 'notion', status: 401 });
@@ -140,7 +156,8 @@ test('a product without a row keeps empty price and link and warns', async () =>
 
 test('missingSources names every empty value', () => {
   assert.deepEqual(missingSources(sources, products), []);
-  const empty = JSON.parse(readFileSync(new URL('../tools/data/sources.json', import.meta.url), 'utf8'));
+  const empty = { notion: { known_issues: '', faq: '', products: '' },
+    packages: { 'ui-line-chart': { repo: '', package_json: '' }, 'ui-factory': { repo: '', package_json: '' } } };
   assert.deepEqual(missingSources(empty, products), [
     'notion.known_issues', 'notion.faq', 'notion.products',
     'packages.ui-line-chart.repo', 'packages.ui-line-chart.package_json',
@@ -176,18 +193,30 @@ test('downloadImages turns a failed download into a SourceError', async () => {
     (err) => err instanceof SourceError && err.source === 'notion' && err.status === 403);
 });
 
-test('CLI: no --out is exit code 2; empty sources are named; tokens are required', () => {
+test('CLI: usage, sources file and token problems all exit 2 without touching the network', () => {
   const cli = new URL('../tools/data/build-data.mjs', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
   const env = { ...process.env, NOTION_TOKEN: 'x', GH_DATA_TOKEN: 'x' };
-  let r = spawnSync(process.execPath, [cli], { env, encoding: 'utf8' });
-  assert.equal(r.status, 2);
-  const out = mkdtempSync(join(tmpdir(), 'out-'));
-  r = spawnSync(process.execPath, [cli, '--out', out, '--img', out], { env, encoding: 'utf8' });
+  const dir = mkdtempSync(join(tmpdir(), 'out-'));
+  const emptyFile = join(dir, 'empty.json');
+  writeFileSync(emptyFile, JSON.stringify({ notion: { known_issues: '', faq: '', products: '' }, packages: {} }));
+  const badFile = join(dir, 'bad.json');
+  writeFileSync(badFile, '{ not json');
+  const go = (argv, e = env) => spawnSync(process.execPath, [cli, ...argv], { env: e, encoding: 'utf8' });
+
+  assert.equal(go([]).status, 2);
+  let r = go(['--out', dir, '--img', dir, '--sources', emptyFile]);
   assert.equal(r.status, 2);
   assert.match(r.stderr, /notion\.known_issues/);
+  assert.match(r.stderr, /packages\.ui-line-chart\.repo/);
+  r = go(['--out', dir, '--img', dir, '--sources', badFile]);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /cannot read sources file/);
+  assert.doesNotMatch(r.stderr, /\n\s+at /);
+  r = go(['--out', dir, '--img', dir, '--sources', join(dir, 'missing.json')]);
+  assert.equal(r.status, 2);
   const noToken = { ...process.env };
   delete noToken.NOTION_TOKEN;
-  r = spawnSync(process.execPath, [cli, '--out', out, '--img', out], { env: noToken, encoding: 'utf8' });
+  r = go(['--out', dir, '--img', dir, '--sources', emptyFile], noToken);
   assert.equal(r.status, 2);
   assert.match(r.stderr, /NOTION_TOKEN/);
 });
