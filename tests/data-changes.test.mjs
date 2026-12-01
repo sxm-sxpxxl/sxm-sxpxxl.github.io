@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { diffData, commentBody } from '../tools/data/changes.mjs';
+import { diffData, commentBody, MAX_COMMENT } from '../tools/data/changes.mjs';
 import { run } from '../tools/data/notify.mjs';
 
 const ki = (o = {}) => ({ id: 3, slug: 's', product: 'ui-factory', title: 'T', line: 'L', status: 'planned',
@@ -61,6 +61,28 @@ test('products', () => {
   const other = data(); other.live.products['ui-factory'].asset_store_url = 'https://s/b';
   assert.deepEqual(d(withLink, other), ['UI Factory Asset Store link changed: https://s/a → https://s/b']);
   assert.deepEqual(d(withLink, data()), ['UI Factory Asset Store link removed']);
+});
+
+test('mentions and references in Notion text are neutralised', () => {
+  const out = d(data(), data({ ki: { items: [ki({ title: 'ping @bob see o/r#12' })] } }));
+  assert.ok(out[0].includes('@‍bob') && out[0].includes('‍#12'));
+  assert.ok(!/@(?!‍)/.test(out[0]) && !/(?<!‍)#/.test(out[0]));
+});
+
+test('a record moved to another product and a versions list that only changed', () => {
+  assert.deepEqual(d(data(), data({ ki: { items: [ki({ product: 'ui-line-chart' })] } })),
+    ['KI-3: product UI Factory → UI Line Chart']);
+  const next = data(); next.live.products['ui-factory'].versions = ['7.0.2'];
+  assert.deepEqual(d(data(), next), ['UI Factory versions list changed']);
+});
+
+test('a long comment is cut on a whole line and says how many were dropped', () => {
+  const lines = Array.from({ length: 3000 }, (_, i) => `KI-${i}: text changed${'x'.repeat(30)}`);
+  const body = commentBody({ lines, event: 'notion', sha: '', runUrl: 'https://r/1' });
+  assert.ok(body.length <= MAX_COMMENT);
+  assert.match(body, /- …and \d+ more changes\n/);
+  assert.ok(body.trimEnd().endsWith('Run: https://r/1'));
+  assert.ok(body.includes('- KI-0: text changed'));
 });
 
 test('commentBody per event', () => {

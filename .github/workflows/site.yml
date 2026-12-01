@@ -55,6 +55,7 @@ jobs:
         if: steps.seen.outputs.same != 'true' || github.event_name == 'workflow_dispatch'
         run: zola build
       - name: Notify about the rebuild
+        continue-on-error: true
         if: steps.seen.outputs.same != 'true' || github.event_name == 'workflow_dispatch'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
