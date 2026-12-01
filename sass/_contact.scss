@@ -116,6 +116,7 @@ button.neon { background: none; font-family: inherit; }
 .ki-lead { margin-bottom: 8px; }
 .ki-lead b { color: var(--ink); font-weight: 500; }
 .ki-unfixed { margin: 0 0 20px; }
+.ki-unfixed:not([open]) { margin-bottom: 4px; }   // collapsed, the two section lines stand together like one list
 .ki-fixed { margin: 0 0 60px; }
 .ki-sec summary { cursor: pointer; color: var(--mute); font-size: 12.5px; padding: 10px 8px; margin: 0 -8px; border-radius: 6px; list-style: none; transition: background .15s, color .15s; }
 .ki-sec summary::-webkit-details-marker { display: none; }

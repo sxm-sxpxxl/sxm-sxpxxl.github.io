@@ -121,3 +121,9 @@ test('links in known issue bodies look like the site links', () => {
   assert.match(m[0], /text-decoration:\s*none/);
   assert.match(css, /\.ki-body a:hover(?:,\.ki-body a:focus-visible)?\s*\{[^}]*border-(bottom-)?color:\s*var\(--ink\)/);
 });
+
+test('collapsed known issue sections stand together like one list', () => {
+  const css = readOut('main.css');
+  assert.match(css, /\.ki-unfixed\{[^}]*margin:0 0 20px/);
+  assert.match(css, /\.ki-unfixed:not\(\[open\]\)\{[^}]*margin-bottom:4px/);
+});
