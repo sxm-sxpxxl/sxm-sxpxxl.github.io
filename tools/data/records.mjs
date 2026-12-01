@@ -30,7 +30,7 @@ export function plainText(prop) {
   }
 }
 
-const READABLE = new Set(['title', 'rich_text', 'select', 'status', 'number', 'url', 'date', 'unique_id']);
+const READABLE = new Set(['relation', 'title', 'rich_text', 'select', 'status', 'number', 'url', 'date', 'unique_id']);
 
 // One warning per property that is absent on the page or has a type plainText cannot read.
 function checkProps(properties, names, label) {
@@ -50,9 +50,29 @@ export function productKeyOf(value, products) {
   return p ? p.key : null;
 }
 
+const bare = (id) => String(id ?? '').replace(/-/g, '').toLowerCase();
+
+// Product is a relation to the Products database (preferred) or still a select/text.
+// pageKeys maps a Products page id (no dashes, lowercase) to its Key.
+function resolveProduct(prop, products, pageKeys) {
+  if (prop?.type !== 'relation') {
+    const raw = plainText(prop);
+    const key = productKeyOf(raw, products);
+    return key ? { key } : { error: `unknown product "${raw}"` };
+  }
+  const pages = prop.relation || [];
+  if (prop.has_more) return { error: 'product relation is cut off (has_more)' };
+  if (pages.length === 0) return { error: 'no product' };
+  if (pages.length > 1) return { error: 'more than one product' };
+  const raw = pageKeys[bare(pages[0].id)];
+  if (raw === undefined) return { error: 'the related product is not in the products database' };
+  const key = productKeyOf(raw, products);
+  return key ? { key } : { error: `unknown product "${raw}"` };
+}
+
 const idOf = (prop) => (prop?.unique_id?.number == null ? null : prop.unique_id.number);
 
-export function kiRecord(page, products, releasesByProduct) {
+export function kiRecord(page, products, releasesByProduct, pageKeys = {}) {
   const p = page.properties || {}, N = PROPS.ki;
   const title = plainText(p[N.title]).trim();
   const id = idOf(p[N.id]);
@@ -61,8 +81,9 @@ export function kiRecord(page, products, releasesByProduct) {
   const skip = (msg) => ({ record: null, warnings: [...warnings, `${tag}: ${msg}, skipped`] });
   if (id == null) return { record: null, warnings: [...warnings, `known issue "${title}" has no ID, skipped`] };
   if (!title) return skip('empty title');
-  const product = productKeyOf(plainText(p[N.product]), products);
-  if (!product) return skip(`unknown product "${plainText(p[N.product])}"`);
+  const resolved = resolveProduct(p[N.product], products, pageKeys);
+  if (resolved.error) return skip(resolved.error);
+  const product = resolved.key;
   const statusName = plainText(p[N.status]).trim();
   const status = STATUSES[statusName.toLowerCase().replace(/[‘’]/g, "'")];
   if (!status) return skip(`unknown status "${statusName}"`);
@@ -74,7 +95,7 @@ export function kiRecord(page, products, releasesByProduct) {
     status: v.status, version: v.version, affects: v.affects, reported, fix: v.fix }, warnings };
 }
 
-export function faqRecord(page, products) {
+export function faqRecord(page, products, pageKeys = {}) {
   const p = page.properties || {}, N = PROPS.faq;
   const question = plainText(p[N.question]).trim();
   const id = idOf(p[N.id]);
@@ -83,8 +104,9 @@ export function faqRecord(page, products) {
   const skip = (msg) => ({ record: null, warnings: [...warnings, `${tag}: ${msg}, skipped`] });
   if (id == null) return { record: null, warnings: [...warnings, `FAQ "${question}" has no ID, skipped`] };
   if (!question) return skip('empty question');
-  const product = productKeyOf(plainText(p[N.product]), products);
-  if (!product) return skip(`unknown product "${plainText(p[N.product])}"`);
+  const resolved = resolveProduct(p[N.product], products, pageKeys);
+  if (resolved.error) return skip(resolved.error);
+  const product = resolved.key;
   return { record: { id, slug: slugOf(question), product, question }, warnings };
 }
 

@@ -144,3 +144,48 @@ test('productLive reads a number price and warns about a missing property', () =
   productLive({ properties: { Key: t('k'), Price: rt('$5'), 'Asset Store URL': { type: 'url', url: null } } }, w2);
   assert.deepEqual(w2, []);
 });
+
+const rel = (...ids) => ({ type: 'relation', relation: ids.map((id) => ({ id })), has_more: false });
+const LINE = '11111111-aaaa-4aaa-8aaa-111111111111', FACT = '22222222-bbbb-4bbb-8bbb-222222222222';
+const pageKeys = { [LINE.replace(/-/g, '')]: 'ui-line-chart', [FACT.replace(/-/g, '')]: 'ui-factory' };
+
+test('a relation product resolves to the key of the related products row', () => {
+  let r = kiRecord(kiPage({ Product: rel(LINE) }), products, rels, pageKeys);
+  assert.equal(r.record.product, 'ui-line-chart');
+  assert.deepEqual(r.warnings, []);
+  r = kiRecord(kiPage({ Product: rel(FACT.toUpperCase().replace(/-/g, '')) }), products, rels, pageKeys);
+  assert.equal(r.record.product, 'ui-factory');
+  const faq = { properties: { Question: t('Q?'), ID: uid('FAQ', 3), Product: rel(FACT) } };
+  r = faqRecord(faq, products, pageKeys);
+  assert.equal(r.record.product, 'ui-factory');
+  assert.deepEqual(r.warnings, []);
+});
+
+test('a relation product that is empty, unknown, double or cut off skips the record with a warning', () => {
+  const faq = (Product) => ({ properties: { Question: t('Q?'), ID: uid('FAQ', 3), Product } });
+  const cases = [
+    [rel(), /no product/],
+    [rel('99999999-cccc-4ccc-8ccc-999999999999'), /not in the products database/],
+    [rel(LINE, FACT), /more than one product/],
+    [{ ...rel(LINE), has_more: true }, /more than 25|has_more|too many/],
+    [rel(LINE, FACT), /more than one product/],
+  ];
+  for (const [prop, re] of cases) {
+    let r = kiRecord(kiPage({ Product: prop }), products, rels, pageKeys);
+    assert.equal(r.record, null);
+    assert.ok(r.warnings.some((w) => w.startsWith('KI-1: ') && re.test(w) && w.endsWith(', skipped')), r.warnings.join('|'));
+    r = faqRecord(faq(prop), products, pageKeys);
+    assert.equal(r.record, null);
+    assert.ok(r.warnings.some((w) => w.startsWith('FAQ-3: ') && re.test(w) && w.endsWith(', skipped')), r.warnings.join('|'));
+  }
+});
+
+test('a relation to a row whose key is not a manual product skips the record', () => {
+  const r = kiRecord(kiPage({ Product: rel(LINE) }), products, rels, { [LINE.replace(/-/g, '')]: 'ui-other' });
+  assert.equal(r.record, null);
+  assert.ok(r.warnings.some((w) => /unknown product "ui-other", skipped$/.test(w)));
+});
+
+test('a select product still works next to a page map', () => {
+  assert.equal(kiRecord(kiPage(), products, rels, pageKeys).record.product, 'ui-line-chart');
+});

@@ -16,6 +16,9 @@ const sampleLive = read('data/live.json');
 const t = (s) => ({ type: 'title', title: [{ plain_text: s }] });
 const rt = (s) => ({ type: 'rich_text', rich_text: s ? [{ plain_text: s }] : [] });
 const sel = (s) => ({ type: 'select', select: { name: s } });
+const PAGE_ID = { 'ui-line-chart': '11111111-aaaa-4aaa-8aaa-111111111111', 'ui-factory': '22222222-bbbb-4bbb-8bbb-222222222222' };
+const rel = (key) => ({ type: 'relation', relation: [{ id: PAGE_ID[key] }], has_more: false });
+const keyOfName = (n) => (/factory/i.test(n) ? 'ui-factory' : 'ui-line-chart');
 const date = (s) => ({ type: 'date', date: { start: s } });
 const uid = (prefix, number) => ({ type: 'unique_id', unique_id: { prefix, number } });
 const run = (plain, ann = {}) => ({ plain_text: plain, href: null, annotations: ann });
@@ -23,7 +26,7 @@ const blk = (type, rich, extra = {}) => ({ id: `${Math.random()}`.replace('.', '
 const para = (s) => blk('paragraph', [run(s)]);
 
 const ki = (n, title, product, status, line, first, fix, reported) => ({ id: `ki-${n}`, properties: {
-  Title: t(title), ID: uid('KI', n), Product: sel(product), Status: sel(status), Workaround: rt(line),
+  Title: t(title), ID: uid('KI', n), Product: rel(keyOfName(product)), Status: sel(status), Workaround: rt(line),
   'First affected version': rt(first), 'Fix version': rt(fix), Reported: date(reported) } });
 
 const kiPages = [
@@ -48,7 +51,7 @@ const kiBodies = {
   'ki-4': [para('After every domain reload the factory kept the previous meshes alive. Update to 7.0.2.')],
 };
 
-const faq = (n, question, product) => ({ id: `faq-${n}`, properties: { Question: t(question), ID: uid('FAQ', n), Product: sel(product) } });
+const faq = (n, question, product) => ({ id: `faq-${n}`, properties: { Question: t(question), ID: uid('FAQ', n), Product: rel(keyOfName(product)) } });
 const faqPages = [
   faq(3, 'Can I use UI Factory in a commercial project?', 'ui-factory'),
   faq(1, 'Which Unity versions are supported?', 'ui-line-chart'),
@@ -57,7 +60,7 @@ const faqPages = [
 ];
 const faqBodies = Object.fromEntries(sampleFaq.items.map((r) => [`faq-${r.id}`, [para(r.answer_html.replace(/^<p>|<\/p>$/g, ''))]]));
 
-const productRow = (key, price, url = null) => ({ id: `p-${key}`, properties: { Key: t(key), Price: rt(price), 'Asset Store URL': { type: 'url', url } } });
+const productRow = (key, price, url = null) => ({ id: PAGE_ID[key], properties: { Key: t(key), Price: rt(price), 'Asset Store URL': { type: 'url', url } } });
 
 const sources = {
   notion: { known_issues: 'db-ki', faq: 'db-faq', products: 'db-products' },
@@ -150,8 +153,10 @@ test('a product without a row keeps empty price and link and warns', async () =>
   assert.equal(live.price, '');
   assert.equal(live.asset_store_url, '');
   assert.equal(live.version, '0.9.14');
-  assert.equal(warnings.length, 1);
-  assert.match(warnings[0], /ui-line-chart/);
+  // records related to the missing row are skipped too, each with its own warning
+  assert.ok(warnings.some((w) => /^ui-line-chart: no row in the products database/.test(w)));
+  assert.ok(warnings.some((w) => /^KI-1: the related product is not in the products database, skipped$/.test(w)));
+  assert.equal(warnings.length, 5);
 });
 
 test('missingSources names every empty value', () => {

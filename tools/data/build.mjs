@@ -56,9 +56,19 @@ export async function buildData({ notion, github, sources, products }) {
     if (versions.length === 0) warnings.push(`${key}: no release tags found`);
   }
 
+  // Products first: Known issues and FAQ point at these pages through their Product relation.
+  const rows = {};
+  const pageKeys = {};
+  for (const page of await notion.queryAll(sources.notion.products)) {
+    const row = productLive(page, warnings);
+    pageKeys[String(page.id ?? '').replace(/-/g, '').toLowerCase()] = row.key;
+    if (products.some((p) => p.key === row.key)) rows[row.key] = row;
+    else warnings.push(`products database: unknown key "${row.key}", skipped`);
+  }
+
   const items = [];
   for (const page of await notion.queryAll(sources.notion.known_issues)) {
-    const { record, warnings: w } = kiRecord(page, products, releasesByProduct);
+    const { record, warnings: w } = kiRecord(page, products, releasesByProduct, pageKeys);
     warnings.push(...w);
     if (!record) continue;
     const body = blocksToHtml(await notion.blocksAll(page.id), { imageDir: IMAGE_DIR });
@@ -70,7 +80,7 @@ export async function buildData({ notion, github, sources, products }) {
 
   const faq = [];
   for (const page of await notion.queryAll(sources.notion.faq)) {
-    const { record, warnings: w } = faqRecord(page, products);
+    const { record, warnings: w } = faqRecord(page, products, pageKeys);
     warnings.push(...w);
     if (!record) continue;
     const body = blocksToHtml(await notion.blocksAll(page.id), { imageDir: IMAGE_DIR });
@@ -79,13 +89,6 @@ export async function buildData({ notion, github, sources, products }) {
     faq.push({ ...record, answer_html: body.html });
   }
   faq.sort(byId);
-
-  const rows = {};
-  for (const page of await notion.queryAll(sources.notion.products)) {
-    const row = productLive(page, warnings);
-    if (products.some((p) => p.key === row.key)) rows[row.key] = row;
-    else warnings.push(`products database: unknown key "${row.key}", skipped`);
-  }
 
   const live = {};
   for (const { key } of products) {
