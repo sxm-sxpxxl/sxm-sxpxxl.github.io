@@ -7,3 +7,6 @@ public/
 
 # Generated tool inputs
 tools/src/
+
+# Local trial runs of the data build
+/.data-live/

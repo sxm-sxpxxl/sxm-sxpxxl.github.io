@@ -1,0 +1,7 @@
+{
+  "notion": { "known_issues": "", "faq": "", "products": "" },
+  "packages": {
+    "ui-line-chart": { "repo": "", "package_json": "" },
+    "ui-factory": { "repo": "", "package_json": "" }
+  }
+}

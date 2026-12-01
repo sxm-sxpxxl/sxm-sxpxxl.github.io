@@ -1,0 +1,193 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, mkdtempSync, readdirSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { buildData, missingSources } from '../tools/data/build.mjs';
+import { parseProducts, downloadImages } from '../tools/data/build-data.mjs';
+import { SourceError } from '../tools/data/sources.mjs';
+
+const read = (p) => JSON.parse(readFileSync(new URL(`../${p}`, import.meta.url), 'utf8'));
+const sampleKi = read('data/known-issues.json');
+const sampleFaq = read('data/faq.json');
+const sampleLive = read('data/live.json');
+
+const t = (s) => ({ type: 'title', title: [{ plain_text: s }] });
+const rt = (s) => ({ type: 'rich_text', rich_text: s ? [{ plain_text: s }] : [] });
+const sel = (s) => ({ type: 'select', select: { name: s } });
+const date = (s) => ({ type: 'date', date: { start: s } });
+const uid = (prefix, number) => ({ type: 'unique_id', unique_id: { prefix, number } });
+const run = (plain, ann = {}) => ({ plain_text: plain, href: null, annotations: ann });
+const blk = (type, rich, extra = {}) => ({ id: `${Math.random()}`.replace('.', 'a'), type, has_children: false, [type]: { rich_text: rich, ...extra } });
+const para = (s) => blk('paragraph', [run(s)]);
+
+const ki = (n, title, product, status, line, first, fix, reported) => ({ id: `ki-${n}`, properties: {
+  Title: t(title), ID: uid('KI', n), Product: sel(product), Status: sel(status), Workaround: rt(line),
+  'First affected version': rt(first), 'Fix version': rt(fix), Reported: date(reported) } });
+
+const kiPages = [
+  ki(4, 'Mesh cache grows after domain reload', 'ui-factory', 'Fixed', 'Fixed in 7.0.2.', '7.0.0', '7.0.2', '2026-07-14'),
+  ki(2, 'CSV import ignores a quoted header row', 'ui-line-chart', 'Planned', 'Workaround: remove the quotes from the header.', '0.9.10', '0.9.15', '2026-10-03'),
+  ki(3, 'No support for Unity 2021', 'UI Factory', "Won't fix", 'The minimum is 2022.3.', '', '', '2026-08-21'),
+  ki(1, 'Tooltip flickers at the chart edge', 'UI Line Chart', 'Investigating', 'Workaround: set the tooltip offset to 4 px or more.', '0.9.12', '', '2026-10-12'),
+];
+const kiBodies = {
+  'ki-1': [
+    para('When the pointer is within a few pixels of the plot edge, the point tooltip switches sides every frame and appears to flicker.'),
+    blk('heading_3', [run('Workaround')]),
+    blk('numbered_list_item', [run('Select the chart in UI Builder and open '), run('Point Tooltip', { bold: true }), run('.')]),
+    blk('numbered_list_item', [run('Set '), run('Offset', { bold: true }), run(' to 4 px or more.')]),
+  ],
+  'ki-2': [
+    blk('paragraph', [run('A CSV dataset whose header row is wrapped in quotes is read as data, so the first point becomes '), run('NaN', { code: true }), run('.')]),
+    blk('heading_3', [run('Workaround')]),
+    blk('code', [run('x,y        ← instead of  "x","y"\n0,6\n2,5')], { language: 'plain text' }),
+  ],
+  'ki-3': [para('UI Factory relies on mesh APIs that appeared in Unity 2022.3. Back-porting would mean a second code path for an old editor, so it is not planned.')],
+  'ki-4': [para('After every domain reload the factory kept the previous meshes alive. Update to 7.0.2.')],
+};
+
+const faq = (n, question, product) => ({ id: `faq-${n}`, properties: { Question: t(question), ID: uid('FAQ', n), Product: sel(product) } });
+const faqPages = [
+  faq(3, 'Can I use UI Factory in a commercial project?', 'ui-factory'),
+  faq(1, 'Which Unity versions are supported?', 'ui-line-chart'),
+  faq(4, 'How do I install it?', 'ui-factory'),
+  faq(2, 'Can I update the chart from my own script while the game runs?', 'ui-line-chart'),
+];
+const faqBodies = Object.fromEntries(sampleFaq.items.map((r) => [`faq-${r.id}`, [para(r.answer_html.replace(/^<p>|<\/p>$/g, ''))]]));
+
+const productRow = (key, price, url = null) => ({ id: `p-${key}`, properties: { Key: t(key), Price: rt(price), 'Asset Store URL': { type: 'url', url } } });
+
+const sources = {
+  notion: { known_issues: 'db-ki', faq: 'db-faq', products: 'db-products' },
+  packages: {
+    'ui-line-chart': { repo: 'sxm/ui-line-chart', package_json: 'Packages/chart/package.json' },
+    'ui-factory': { repo: 'sxm/ui-factory', package_json: 'package.json' },
+  },
+};
+const products = [{ key: 'ui-line-chart', name: 'UI Line Chart' }, { key: 'ui-factory', name: 'UI Factory' }];
+
+function fakes({ price = '$19.99', imageUrl = 'https://s3.example/a.png?sig=1', faqRows = faqPages, productRows } = {}) {
+  const bodies = { ...kiBodies, ...faqBodies };
+  if (imageUrl) bodies['ki-3'] = [...kiBodies['ki-3'], { id: 'abcd-1234', type: 'image', has_children: false, image: { type: 'file', file: { url: imageUrl }, caption: [] } }];
+  const rows = productRows ?? [productRow('ui-line-chart', price), productRow('ui-factory', 'free')];
+  return {
+    notion: {
+      queryAll: async (db) => ({ 'db-ki': kiPages, 'db-faq': faqRows, 'db-products': rows })[db],
+      blocksAll: async (id) => bodies[id] ?? [],
+    },
+    github: {
+      tags: async (repo) => (repo.endsWith('chart')
+        ? ['v0.9.10', 'v0.9.11', 'v0.9.12', 'v0.9.13', 'v0.9.14', 'nightly']
+        : ['7.0.2', '7.0.1', '7.0.0', '6.2.0', '6.1.3']),
+      file: async (repo, path, ref) => {
+        if (repo.endsWith('chart')) assert.equal(ref, 'v0.9.14');
+        else assert.equal(ref, '7.0.2');
+        return JSON.stringify({ name: 'x', unity: repo.endsWith('chart') ? '6000.0' : '2022.3' });
+      },
+    },
+  };
+}
+const build = (opts) => buildData({ ...fakes(opts), sources, products });
+
+test('buildData reproduces the sample files', async () => {
+  const { files, warnings } = await build({ imageUrl: null });
+  assert.deepEqual(JSON.parse(files['known-issues.json']), sampleKi);
+  assert.deepEqual(JSON.parse(files['faq.json']), sampleFaq);
+  assert.deepEqual(JSON.parse(files['live.json']), sampleLive);
+  assert.deepEqual(warnings, []);
+  for (const text of Object.values(files)) assert.ok(text.endsWith('}\n') && text.startsWith('{\n  '));
+});
+
+test('records come out sorted by id', async () => {
+  const { files } = await build({ imageUrl: null });
+  assert.deepEqual(JSON.parse(files['known-issues.json']).items.map((r) => r.id), [1, 2, 3, 4]);
+});
+
+test('hash ignores temporary image urls but follows the data', async () => {
+  const a = await build({ imageUrl: 'https://s3.example/a.png?sig=1' });
+  const b = await build({ imageUrl: 'https://s3.example/a.png?sig=2' });
+  assert.equal(a.images.length, 1);
+  assert.equal(a.hash, b.hash);
+  assert.match(a.hash, /^[0-9a-f]{64}$/);
+  assert.notEqual(a.hash, (await build({ imageUrl: 'https://s3.example/a.png?sig=1', price: '$24.99' })).hash);
+  assert.notEqual(a.hash, (await build({ imageUrl: null })).hash);
+});
+
+test('a source error from notion rejects buildData with the same error', async () => {
+  const f = fakes();
+  const boom = new SourceError('notion: 401', { source: 'notion', status: 401 });
+  f.notion.queryAll = async () => { throw boom; };
+  await assert.rejects(buildData({ ...f, sources, products }), (err) => err === boom);
+});
+
+test('an empty FAQ database gives an empty list without warnings', async () => {
+  const { files, warnings } = await build({ imageUrl: null, faqRows: [] });
+  assert.deepEqual(JSON.parse(files['faq.json']), { items: [] });
+  assert.deepEqual(warnings, []);
+});
+
+test('a product without a row keeps empty price and link and warns', async () => {
+  const { files, warnings } = await build({ imageUrl: null, productRows: [productRow('ui-factory', 'free')] });
+  const live = JSON.parse(files['live.json']).products['ui-line-chart'];
+  assert.equal(live.price, '');
+  assert.equal(live.asset_store_url, '');
+  assert.equal(live.version, '0.9.14');
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /ui-line-chart/);
+});
+
+test('missingSources names every empty value', () => {
+  assert.deepEqual(missingSources(sources, products), []);
+  const empty = JSON.parse(readFileSync(new URL('../tools/data/sources.json', import.meta.url), 'utf8'));
+  assert.deepEqual(missingSources(empty, products), [
+    'notion.known_issues', 'notion.faq', 'notion.products',
+    'packages.ui-line-chart.repo', 'packages.ui-line-chart.package_json',
+    'packages.ui-factory.repo', 'packages.ui-factory.package_json',
+  ]);
+});
+
+test('parseProducts reads key and name from products.toml', () => {
+  const list = parseProducts(readFileSync(new URL('../data/products.toml', import.meta.url), 'utf8'));
+  assert.deepEqual(list, products);
+});
+
+test('downloadImages fetches https only and stays inside the folder', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'img-'));
+  const seen = [];
+  const fetch = async (url) => { seen.push(url); return new Response(new Uint8Array([1, 2, 3])); };
+  const warnings = await downloadImages([
+    { blockId: 'a', url: 'https://s3.example/a.png?sig=1', file: 'a.png' },
+    { blockId: 'b', url: 'http://s3.example/b.png', file: 'b.png' },
+    { blockId: 'c', url: 'file:///etc/passwd', file: 'c.png' },
+    { blockId: 'd', url: 'https://s3.example/d.png', file: '../d.png' },
+  ], dir, { fetch });
+  assert.deepEqual(seen, ['https://s3.example/a.png?sig=1']);
+  assert.deepEqual(readdirSync(dir), ['a.png']);
+  assert.equal(warnings.length, 3);
+  assert.ok(!existsSync(join(dir, '..', 'd.png')));
+});
+
+test('downloadImages turns a failed download into a SourceError', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'img-'));
+  const fetch = async () => new Response('no', { status: 403 });
+  await assert.rejects(downloadImages([{ blockId: 'a', url: 'https://s3.example/a.png', file: 'a.png' }], dir, { fetch, sleep: async () => {} }),
+    (err) => err instanceof SourceError && err.source === 'notion' && err.status === 403);
+});
+
+test('CLI: no --out is exit code 2; empty sources are named; tokens are required', () => {
+  const cli = new URL('../tools/data/build-data.mjs', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+  const env = { ...process.env, NOTION_TOKEN: 'x', GH_DATA_TOKEN: 'x' };
+  let r = spawnSync(process.execPath, [cli], { env, encoding: 'utf8' });
+  assert.equal(r.status, 2);
+  const out = mkdtempSync(join(tmpdir(), 'out-'));
+  r = spawnSync(process.execPath, [cli, '--out', out, '--img', out], { env, encoding: 'utf8' });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /notion\.known_issues/);
+  const noToken = { ...process.env };
+  delete noToken.NOTION_TOKEN;
+  r = spawnSync(process.execPath, [cli, '--out', out, '--img', out], { env: noToken, encoding: 'utf8' });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /NOTION_TOKEN/);
+});
