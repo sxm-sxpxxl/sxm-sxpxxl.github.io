@@ -53,7 +53,7 @@ triggers).
 |---|---|---|---|
 | Known issues | `Title` | title | `title`, `slug` |
 | | `ID` | unique_id, префикс `KI` | `id` |
-| | `Product` | select: имя или ключ продукта | `product` (ключ) |
+| | `Product` | relation на Products (или select: имя или ключ) | `product` (ключ) |
 | | `Status` | select: Investigating / Planned / Fixed / Won't fix | `status` (через правила версий) |
 | | `Workaround` | rich_text | `line` |
 | | `First affected version`, `Fix version` | rich_text или select | правила версий |
@@ -61,7 +61,7 @@ triggers).
 | | тело страницы | блоки | `body_html` |
 | FAQ | `Question` | title | `question`, `slug` |
 | | `ID` | unique_id, префикс `FAQ` | `id` |
-| | `Product` | select | `product` |
+| | `Product` | relation на Products (или select: имя или ключ) | `product` (ключ) |
 | | тело страницы | блоки | `answer_html` |
 | Продукты | `Key` | title | ключ (`ui-line-chart`, `ui-factory`) |
 | | `Price` | rich_text | `price` (`$19.99`, `free`) |
@@ -185,9 +185,9 @@ triggers).
     `"Can I use UI Factory in a commercial project?"` → `"can-i-use-ui-factory-in-a-commercial-project"`;
   - `plainText(prop) → string` — для title, rich_text, select, url, date (`start`), unique_id (`number`);
   - `productKeyOf(value, products: {key, name}[]) → string | null` — совпадение с ключом или именем;
-  - `kiRecord(page, products, releasesByProduct) → { record, warnings }` — поля как в `data/known-issues.json` без
+  - `kiRecord(page, products, releasesByProduct, pageKeys) → { record, warnings }` — поля как в `data/known-issues.json` без
     `body_html` (его добавляет задача 6); `record = null` при пропуске;
-  - `faqRecord(page, products) → { record, warnings }` — без `answer_html`;
+  - `faqRecord(page, products, pageKeys) → { record, warnings }` — без `answer_html`;
   - `productLive(page) → { key, price, asset_store_url }`.
 
 - [ ] **Шаг 1: тесты:**
