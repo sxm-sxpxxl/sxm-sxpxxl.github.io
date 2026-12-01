@@ -32,13 +32,23 @@ export function blocksToHtml(blocks, { imageDir = '/img/notion' } = {}) {
     return out;
   }).join('');
 
+  const IMAGE_EXT = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif']);
+
   const image = (b) => {
     const img = b.image ?? {};
     const url = (img.type === 'external' ? img.external?.url : img.file?.url) ?? '';
+    if (typeof b.id !== 'string' || !/^[0-9a-f-]+$/i.test(b.id)) {
+      warnings.push(`image skipped, bad block id: ${b.id}`);
+      return '';
+    }
+    if (!url) {
+      warnings.push(`image skipped, no url: ${b.id}`);
+      return '';
+    }
     let ext = 'png';
     try {
       const m = /\.([a-z0-9]{1,5})$/i.exec(new URL(url).pathname);
-      if (m) ext = m[1].toLowerCase();
+      if (m && IMAGE_EXT.has(m[1].toLowerCase())) ext = m[1].toLowerCase();
     } catch { /* keep png */ }
     const file = `${b.id.replace(/-/g, '')}.${ext}`;
     images.push({ blockId: b.id, url, file });

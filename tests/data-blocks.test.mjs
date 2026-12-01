@@ -88,3 +88,31 @@ test('external image without extension falls back to png, no caption gives empty
   assert.equal(images[0].file, 'ffee.png');
   assert.equal(html, '<img src="/img/notion/ffee.png" alt="">');
 });
+
+const img = (id, url) => ({ id, type: 'image', has_children: false, image: { type: 'file', file: { url }, caption: [] } });
+
+test('image extension is whitelisted, anything else becomes png', () => {
+  const ext = (url) => blocksToHtml([img('aa-bb', url)], opts).images[0].file;
+  assert.equal(ext('https://s3.example.com/x.html?X-Amz=1'), 'aabb.png');
+  assert.equal(ext('https://s3.example.com/a.png/.html'), 'aabb.png');
+  assert.equal(ext('https://s3.example.com/a.svg'), 'aabb.png');
+  assert.equal(ext('https://s3.example.com/a.js'), 'aabb.png');
+  assert.equal(ext('https://s3.example.com/a.JPG'), 'aabb.jpg');
+  assert.equal(ext('https://s3.example.com/a.webp'), 'aabb.webp');
+});
+
+test('image with a bad or missing block id is skipped with a warning', () => {
+  for (const id of ['../../x', undefined]) {
+    const r = blocksToHtml([img(id, 'https://example.com/a.png')], opts);
+    assert.equal(r.html, '');
+    assert.deepEqual(r.images, []);
+    assert.equal(r.warnings.length, 1);
+  }
+});
+
+test('image without a url is skipped with a warning', () => {
+  const r = blocksToHtml([img('aa-bb', '')], opts);
+  assert.equal(r.html, '');
+  assert.deepEqual(r.images, []);
+  assert.equal(r.warnings.length, 1);
+});
