@@ -11,6 +11,14 @@ export class SourceError extends Error {
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const PAUSES = [1000, 2000, 4000];
 
+async function body(res, read, source) {
+  try {
+    return await res[read]();
+  } catch (err) {
+    throw new SourceError(`${source}: unreadable response body (${err.message})`, { source, status: res.status });
+  }
+}
+
 export async function request(url, init = {}, { fetch = globalThis.fetch, sleep = defaultSleep, source } = {}) {
   for (let attempt = 0; ; attempt++) {
     let res;
@@ -31,7 +39,7 @@ export async function request(url, init = {}, { fetch = globalThis.fetch, sleep 
 
 export function notion({ token, fetch, sleep }) {
   const headers = { Authorization: `Bearer ${token}`, 'Notion-Version': '2022-06-28', 'Content-Type': 'application/json' };
-  const call = (url, init) => request(url, { ...init, headers }, { fetch, sleep, source: 'notion' }).then((r) => r.json());
+  const call = (url, init) => request(url, { ...init, headers }, { fetch, sleep, source: 'notion' }).then((r) => body(r, 'json', 'notion'));
   const LIST = new Set(['numbered_list_item', 'bulleted_list_item']);
 
   async function queryAll(databaseId) {
@@ -73,7 +81,7 @@ export function github({ token, fetch, sleep }) {
     let url = `https://api.github.com/repos/${repo}/tags?per_page=100`;
     while (url) {
       const res = await call(url, { Accept: 'application/vnd.github+json' });
-      out.push(...(await res.json()).map((t) => t.name));
+      out.push(...(await body(res, 'json', 'github')).map((t) => t.name));
       url = /<([^>]+)>;\s*rel="next"/.exec(res.headers.get('Link') ?? '')?.[1];
     }
     return out;
@@ -81,7 +89,7 @@ export function github({ token, fetch, sleep }) {
 
   async function file(repo, path, ref) {
     const res = await call(`https://api.github.com/repos/${repo}/contents/${path}?ref=${encodeURIComponent(ref)}`, { Accept: 'application/vnd.github.raw+json' });
-    return res.text();
+    return body(res, 'text', 'github');
   }
 
   return { tags, file };

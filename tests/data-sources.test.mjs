@@ -92,3 +92,16 @@ test('file asks for the raw contents at a ref', async () => {
   assert.equal(r.calls[0].url, 'https://api.github.com/repos/o/n/contents/Packages/a/package.json?ref=v1');
   assert.equal(r.calls[0].init.headers.Accept, 'application/vnd.github.raw+json');
 });
+
+test('a 200 notion response with invalid JSON is a SourceError', async () => {
+  const r = rig(new Response('<html>oops', { status: 200 }));
+  await assert.rejects(notion({ token: 't', fetch: r.fetch, sleep: r.sleep }).queryAll('db'),
+    (e) => e instanceof SourceError && e.source === 'notion' && e.status === 200);
+});
+
+test('a github body that cannot be read is a SourceError', async () => {
+  const broken = { ok: true, status: 200, headers: new Headers(), text: async () => { throw new TypeError('terminated'); } };
+  const r = rig(broken);
+  await assert.rejects(github({ token: 'g', fetch: r.fetch, sleep: r.sleep }).file('o/n', 'p', 'v1'),
+    (e) => e instanceof SourceError && e.source === 'github' && e.status === 200);
+});
