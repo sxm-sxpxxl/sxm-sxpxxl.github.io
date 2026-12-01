@@ -252,6 +252,8 @@ export function mount(root, ctx) {
   }
 
   // ---------- known issues and FAQ: only the product shown, a row is a button, "#" copies the link ----------
+  // links inside a record body (HTML from Notion) open in a new tab
+  for (const a of root.querySelectorAll('.ki-body a[href^="http"]')) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
   const rows = [...root.querySelectorAll('#ki .ki-r, #faq .ki-r')];
   const kiItems = [...root.querySelectorAll('#ki .ki-r')].map((r) => ({ product: r.dataset.prod, status: r.querySelector('.st').classList[1] }));
   const openSec = root.querySelector('.ki-unfixed'), fixedSec = $('kiFixedSec');

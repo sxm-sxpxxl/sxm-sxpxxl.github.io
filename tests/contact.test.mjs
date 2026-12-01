@@ -101,3 +101,23 @@ test('known issues and FAQ: an open record is one piece, with a branch growing f
   assert.match(css, /\.ki-r\.open:hover td:first-child::after\s*,\s*\.ki-r\.open:hover\s*\+\s*\.ki-d\s*>\s*td::before\s*,\s*\.ki-r\.open:focus-visible td:first-child::after\s*,\s*\.ki-r\.open:focus-visible\s*\+\s*\.ki-d\s*>\s*td::before\s*\{[^}]*background:\s*var\(--ink\)/);
   assert.doesNotMatch(css, /\.ki-d[^{},]*:hover/);
 });
+
+test('a send button that cannot send looks inactive', () => {
+  const css = readOut('main.css');
+  const rule = (re) => (css.match(re) || [''])[0];
+  const dis = rule(/\.neon:disabled[^{]*\{[^}]*\}/);
+  assert.match(dis, /cursor:\s*default/);
+  assert.match(dis, /var\(--mute\)/);
+  assert.doesNotMatch(dis, /box-shadow:\s*0 0/);
+  assert.match(css, /\.neon:hover:not\(:disabled\)|\.neon:not\(:disabled\):hover/);
+  assert.doesNotMatch(css, /(^|[}\s,])\.neon:hover\s*[,{]/);
+});
+
+test('links in known issue bodies look like the site links', () => {
+  const css = readOut('main.css');
+  const m = css.match(/\.ki-body a\s*\{[^}]*\}/);
+  assert.ok(m, '.ki-body a rule');
+  assert.match(m[0], /border-bottom:\s*1px solid var\(--line\)/);
+  assert.match(m[0], /text-decoration:\s*none/);
+  assert.match(css, /\.ki-body a:hover\s*\{[^}]*border-(bottom-)?color:\s*var\(--ink\)/);
+});

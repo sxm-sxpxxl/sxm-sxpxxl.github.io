@@ -159,6 +159,8 @@ table.ki { width: 100%; border-collapse: collapse; font-size: 14.5px; margin-bot
 .ki-r.hide, .ki-r.hide + .ki-d { display: none; }
 
 .ki-body { max-width: 640px; color: #CDD1D9; font-size: 14.5px; }
+.ki-body a { color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--line); }
+.ki-body a:hover { border-bottom-color: var(--ink); }
 .ki-body p { margin: 0 0 10px; }
 .ki-body h4 { margin: 14px 0 6px; font: 500 11.5px var(--f-mono); text-transform: uppercase; letter-spacing: .06em; color: var(--mute); }
 .ki-body ol { margin: 0 0 10px; padding-left: 20px; }

@@ -86,7 +86,8 @@ h1.big { font-weight: 900; font-size: 104px; line-height: .9; letter-spacing: -.
 .lnk:hover { border-color: var(--ink); }
 .neon { display: inline-flex; align-items: center; gap: 10px; padding: 11px 24px; border-radius: 999px; border: 2px solid var(--act); color: var(--ink); text-decoration: none; white-space: nowrap;
   font-weight: 700; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; transition: box-shadow .2s, text-shadow .2s, background .2s; }
-.neon:hover { box-shadow: 0 0 16px color-mix(in srgb, var(--act) 60%, transparent), inset 0 0 10px color-mix(in srgb, var(--act) 35%, transparent); text-shadow: 0 0 8px color-mix(in srgb, var(--act) 80%, transparent); }
+.neon:not(:disabled):hover { box-shadow: 0 0 16px color-mix(in srgb, var(--act) 60%, transparent), inset 0 0 10px color-mix(in srgb, var(--act) 35%, transparent); text-shadow: 0 0 8px color-mix(in srgb, var(--act) 80%, transparent); }
+.neon:disabled { border-color: var(--mute); color: var(--mute); opacity: .6; cursor: default; box-shadow: none; text-shadow: none; }
 
 // the interface is not selectable, the content is; the email stays selectable
 .bar, .mnu-ov, .lbl, .neon, .lnk { -webkit-user-select: none; user-select: none; }
