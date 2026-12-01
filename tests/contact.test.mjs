@@ -154,14 +154,23 @@ test('the empty-list line looks like the section summaries', () => {
   assert.match(css, /\.ki-none[^{]*\{[^}]*user-select:none/);
 });
 
-test('only fixed records: the line says no open issues and the fixed section stays', async () => {
+test('only fixed records: no empty line at all, the fixed section stays', async () => {
   const { buildWith } = await import('./helpers/site.mjs');
   const { readFileSync } = await import('node:fs');
   const { join } = await import('node:path');
   const item = { id: 1, slug: 'a', product: 'ui-line-chart', title: 'A', line: 'l', version: '1.0', status: 'fixed', body_html: '<p>x</p>', affects: 'all versions', reported: '2026-01-01', fix: 'in 1.0' };
   const out = buildWith({ 'data/known-issues.json': JSON.stringify({ items: [item] }) });
   const html = readFileSync(join(out, 'contact', 'index.html'), 'utf8');
-  assert.match(html, /<div class="muted ki-none" id="kiNone">No open issues for this product\.<\/div>/);
+  assert.doesNotMatch(html, /No open issues/);
+  assert.match(html, /<div class="muted ki-none" id="kiNone" hidden>Nothing here for this product\.<\/div>/);
   assert.match(html, /fixed \(1\)/);
   assert.doesNotMatch(html, /not fixed \(/);
+});
+
+test('an open known issues section indents its table and grows a branch from its sign', () => {
+  const css = readOut('main.css');
+  assert.match(css, /\.ki-sec\[open\] table\.ki\{[^}]*margin-left:10px[^}]*width:calc\(100% - 10px\)/);
+  assert.match(css, /\.ki-sec\[open\]\{[^}]*position:relative/);
+  assert.match(css, /\.ki-sec\[open\]::after\{[^}]*left:3\.3px[^}]*top:20\.2px[^}]*bottom:0[^}]*width:1px[^}]*background:#4f5159/);
+  assert.match(css, /\.ki-sec\[open\]:has\(> ?summary:hover\)::after,\.ki-sec\[open\]:has\(> ?summary:focus-visible\)::after\{[^}]*background:var\(--ink\)/);
 });

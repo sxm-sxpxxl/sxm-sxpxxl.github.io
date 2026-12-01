@@ -125,6 +125,13 @@ button.neon { background: none; font-family: inherit; }
 .ki-sec summary::-webkit-details-marker { display: none; }
 .ki-sec summary::before { content: "+"; display: inline-block; width: 18px; }
 .ki-sec[open] summary::before { content: "−"; }
+// an open section is nested: the table steps in 10 px, so the rows' «+» and the header stand under the section's word, and a
+// branch of 1 px runs down from its «−» (the same «┬» as in the records: the centre of the sign is 3.75 px from the summary's
+// left edge, the line begins inside the sign) to the table's last rule; it lights up with the summary
+.ki-sec[open] { position: relative; }
+.ki-sec[open] table.ki { margin-left: 10px; width: calc(100% - 10px); }
+.ki-sec[open]::after { content: ""; position: absolute; left: 3.3px; top: 20.2px; bottom: 0; width: 1px; background: #4f5159; pointer-events: none; transition: background .15s; }
+.ki-sec[open]:has(> summary:hover)::after, .ki-sec[open]:has(> summary:focus-visible)::after { background: var(--ink); }
 .ki-sec summary:hover, .ki-sec summary:focus-visible { outline: none; color: var(--ink); background: color-mix(in srgb, var(--ink) 4%, transparent); }
 .ki-sec table.ki { margin-bottom: 0; }
 
