@@ -93,3 +93,20 @@ test('scheduled: the weekly cron dispatches links, an unknown one nothing', asyn
     assert.equal(calls[0].init.body, '{"event_type":"links"}');
   });
 });
+test('dispatch: a thrown fetch is logged with the type and message, not the token', async () => {
+  const real = globalThis.fetch, logs = [], realLog = console.log;
+  globalThis.fetch = async () => { throw new Error('network down'); };
+  console.log = (...a) => logs.push(a.join(' '));
+  try {
+    const ctx = makeCtx();
+    await worker.scheduled({ cron: '0 4 * * *' }, env, ctx);
+    await Promise.all(ctx.p);
+  } finally { globalThis.fetch = real; console.log = realLog; }
+  assert.deepEqual(logs, ['dispatch timer failed: network down']);
+});
+test('fetch: a body over 1 MB is 413 before parsing', async () => {
+  const big = '{"type":"page.created","x":"' + 'a'.repeat(1024 * 1024) + '"}';
+  assert.equal((await worker.fetch(post(big), env, makeCtx())).status, 413);
+  const small = post('{}', { 'content-length': String(2 * 1024 * 1024) });
+  assert.equal((await worker.fetch(small, env, makeCtx())).status, 413);
+});

@@ -35,8 +35,12 @@ export function dispatchRequest(env, type) {
 
 async function dispatch(env, type) {
   const { url, init } = dispatchRequest(env, type);
-  const res = await fetch(url, init);
-  if (!res.ok) console.log(`dispatch ${type} failed: ${res.status}`);
+  try {
+    const res = await fetch(url, init);
+    if (!res.ok) console.log(`dispatch ${type} failed: ${res.status}`);
+  } catch (e) {
+    console.log(`dispatch ${type} failed: ${e?.message ?? e}`);
+  }
 }
 
 const parse = (text) => { try { return JSON.parse(text); } catch { return null; } };
@@ -45,7 +49,10 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (request.method !== 'POST' || url.pathname !== '/notion') return new Response('not found', { status: 404 });
+    const limit = 1024 * 1024;
+    if (Number(request.headers.get('content-length')) > limit) return new Response('too large', { status: 413 });
     const body = await request.text();
+    if (new TextEncoder().encode(body).length > limit) return new Response('too large', { status: 413 });
     const event = parse(body);
     if (event && typeof event.verification_token === 'string' && !('type' in event)) {
       console.log('notion verification token: ' + event.verification_token);

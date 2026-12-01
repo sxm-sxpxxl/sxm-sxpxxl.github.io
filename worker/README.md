@@ -6,6 +6,10 @@ Cloudflare Worker принимает уведомления Notion и два т�
 
 ## Шаги
 
+Названия кнопок и разделов в панелях Cloudflare, Notion и GitHub приблизительные: интерфейсы меняются.
+
+0. Сначала слей ветку `feature/TASK-4` в `main`. GitHub запускает `repository_dispatch` и показывает кнопку Run
+   workflow только для workflow из ветки по умолчанию, поэтому всё ниже имеет смысл только после слияния.
 1. Заведи аккаунт на cloudflare.com (бесплатного тарифа хватает).
 2. Задеплой Worker одним из способов:
    - в панели: Workers & Pages → Create → Worker, вставь содержимое `worker/index.js`, затем в Settings → Triggers
@@ -13,18 +17,24 @@ Cloudflare Worker принимает уведомления Notion и два т�
      `sxm-sxpxxl/sxm-sxpxxl.github.io`;
    - или из папки `worker/` командой `npx wrangler deploy` (всё берётся из `wrangler.toml`).
 3. Создай fine-grained токен GitHub: только репозиторий сайта, право Contents: read and write (для
-   `repository_dispatch` нужно именно оно). В Worker → Settings → Variables and Secrets добавь секрет `GITHUB_TOKEN`
-   с этим токеном (или `npx wrangler secret put GITHUB_TOKEN`).
-4. В Notion: Settings → Connections → интеграция сайта → вкладка Webhooks → Create a subscription, адрес
+   `repository_dispatch` нужно именно оно), срок жизни запиши себе. В Worker → Settings → Variables and Secrets
+   добавь секрет `GITHUB_TOKEN` с этим токеном (или `npx wrangler secret put GITHUB_TOKEN`).
+4. Открой в Cloudflare живые логи Worker (Observability → Live logs): они показывают только запросы, пришедшие, пока
+   они открыты.
+5. В Notion: notion.so/my-integrations → интеграция сайта → Webhooks → Create a subscription, адрес
    `https://<имя-воркера>.<аккаунт>.workers.dev/notion`, события страниц (page.*).
-5. Notion сразу присылает одноразовый токен проверки. Его нет в интерфейсе Cloudflare в виде настройки: открой
-   Worker → Logs (Observability → Live logs) и найди строку `notion verification token: …`. Вставь токен в Notion
+6. Notion сразу присылает одноразовый токен проверки; в живых логах найди строку `notion verification token: …`.
+   Если пропустил, запроси проверку заново (resend verification) в настройках подписки. Вставь токен в Notion
    (Verify) и сохрани его же в Worker как секрет `NOTION_WEBHOOK_SECRET` (`npx wrangler secret put
    NOTION_WEBHOOK_SECRET`). Пока секрета нет, Worker отвечает 503 на все уведомления, кроме этого рукопожатия.
-6. В каждом репозитории пакета положи `worker/notify-site.yml` в `.github/workflows/notify-site.yml` и добавь секрет
-   `SITE_DISPATCH_TOKEN` (токен из шага 3 подойдёт; либо отдельный с теми же правами).
+7. В каждом репозитории пакета положи `worker/notify-site.yml` в `.github/workflows/notify-site.yml` и добавь секрет
+   `SITE_DISPATCH_TOKEN`. Токен для него создай отдельный, не тот, что у Worker: fine-grained, только репозиторий
+   сайта, Contents: read and write, со сроком жизни, который ты запишешь. Когда токен истечёт, это видно по упавшему
+   запуску `notify-site` в репозитории пакета (у Worker: по строке `dispatch … failed: 401` в логах).
 
 ## Как проверить
+
+Проверки работают только после слияния `feature/TASK-4` в `main` (см. шаг 0).
 
 - Поправь цену в Notion: в Actions репозитория сайта появится запуск `site` по событию `notion`. Две правки подряд:
   первый запуск отменяется вторым.
