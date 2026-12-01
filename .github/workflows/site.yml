@@ -13,6 +13,7 @@ concurrency:
 
 permissions:
   contents: read
+  issues: write
 
 jobs:
   build:
@@ -42,7 +43,7 @@ jobs:
         env:
           NOW: ${{ github.sha }} ${{ steps.data.outputs.hash }}
         run: |
-          if [ -f .site-last ] && [ "$(cat .site-last)" = "$NOW" ]; then
+          if [ -f .site-last/marker ] && [ "$(cat .site-last/marker)" = "$NOW" ]; then
             echo "same=true" >> "$GITHUB_OUTPUT"
           else
             echo "same=false" >> "$GITHUB_OUTPUT"
@@ -53,11 +54,22 @@ jobs:
       - name: Build the site
         if: steps.seen.outputs.same != 'true' || github.event_name == 'workflow_dispatch'
         run: zola build
+      - name: Notify about the rebuild
+        if: steps.seen.outputs.same != 'true' || github.event_name == 'workflow_dispatch'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_ACTION: ${{ github.event.action }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node tools/data/notify.mjs --prev .site-last/data --next data
       - name: Remember the built state
         if: steps.seen.outputs.same != 'true' || github.event_name == 'workflow_dispatch'
         env:
           NOW: ${{ github.sha }} ${{ steps.data.outputs.hash }}
-        run: echo "$NOW" > .site-last
+        run: |
+          [ -f .site-last ] && rm .site-last
+          mkdir -p .site-last/data
+          echo "$NOW" > .site-last/marker
+          cp data/known-issues.json data/faq.json data/live.json .site-last/data/
       - name: Save the built state
         if: steps.seen.outputs.same != 'true' || github.event_name == 'workflow_dispatch'
         uses: actions/cache/save@v4

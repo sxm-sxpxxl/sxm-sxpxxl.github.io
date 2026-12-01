@@ -23,6 +23,17 @@ test('site.yml triggers, concurrency and the unchanged-data stop', () => {
   assert.match(site, /--out data --img static\/img\/notion/);
 });
 
+test('site.yml notifies through one issue only after a real build', () => {
+  assert.match(site, /permissions:\s*\n\s*contents: read\s*\n\s*issues: write/);
+  const step = site.slice(site.indexOf('- name: Notify'));
+  assert.match(step, /if: steps\.seen\.outputs\.same != 'true' \|\| github\.event_name == 'workflow_dispatch'/);
+  assert.match(step, /notify\.mjs --prev \.site-last\/data --next data/);
+  assert.match(step, /GITHUB_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}/);
+  assert.ok(site.indexOf('- name: Notify') > site.indexOf('zola build'));
+  assert.match(site, /\.site-last\/marker/);
+  assert.match(site, /cp data\/known-issues\.json data\/faq\.json data\/live\.json \.site-last\/data\//);
+});
+
 test('links.yml runs the check on the links event', () => {
   assert.match(links, /types: \[links\]/);
   assert.match(links, /check-links\.mjs/);
