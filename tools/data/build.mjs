@@ -1,7 +1,7 @@
 // Joins Notion and GitHub into the three data files. No file or network access of its own:
 // readers come in as `notion` and `github`, results go out as strings.
 import { createHash } from 'node:crypto';
-import { releases, parseTag, unityLabel } from './versions.mjs';
+import { releases, parseTag, unityLabel, cmpVersion } from './versions.mjs';
 import { kiRecord, faqRecord, productLive } from './records.mjs';
 import { blocksToHtml } from './blocks.mjs';
 
@@ -43,20 +43,23 @@ export async function buildData({ notion, github, sources, products }) {
 
   const releasesByProduct = {};
   const tagOf = {};
+  const newestTag = {};
   for (const { key } of products) {
     const repo = sources.packages?.[key]?.repo;
     const tags = repo ? await github.tags(repo) : [];
     const versions = releases(tags);
     releasesByProduct[key] = versions;
     tagOf[key] = {};
-    const plainSeen = new Set();
+    // newest tag of any kind (a pre-release stands in for the unity label while nothing is released) and the tag of each release
+    let newest = null;
     for (const t of tags) {
       const p = parseTag(t);
       if (!p) continue;
-      if (p.plain ? !plainSeen.has(p.version) : !(p.version in tagOf[key])) tagOf[key][p.version] = t;
-      if (p.plain) plainSeen.add(p.version);
+      if (p.plain && !(p.version in tagOf[key])) tagOf[key][p.version] = t;
+      if (!newest || cmpVersion(p.version, newest.version) > 0 || (p.version === newest.version && p.plain && !newest.plain)) newest = { ...p, tag: t };
     }
-    if (versions.length === 0) warnings.push(`${key}: no release tags found`);
+    newestTag[key] = newest?.tag ?? '';
+    if (!newest) warnings.push(`${key}: no release tags found`);
   }
 
   // Products first: Known issues and FAQ point at these pages through their Product relation.
@@ -98,8 +101,8 @@ export async function buildData({ notion, github, sources, products }) {
     const versions = releasesByProduct[key];
     const version = versions[0] ?? '';
     let unity = '';
-    if (version) {
-      const tag = tagOf[key][version];
+    const tag = version ? tagOf[key][version] : newestTag[key];
+    if (tag) {
       const text = await github.file(sources.packages[key].repo, sources.packages[key].package_json, tag);
       try {
         unity = unityLabel(JSON.parse(text).unity);

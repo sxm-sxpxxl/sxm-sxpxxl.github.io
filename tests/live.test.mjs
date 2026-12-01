@@ -27,3 +27,19 @@ test('the pages take version, unity, price and the store link from data/live.jso
   assert.match(contact, /<select id="cfPkg">[\s\S]*?<option value="0\.9\.99" selected>0\.9\.99<span class="cf-tag"><i> · <\/i>latest<\/span>/);
   assert.ok(contact.includes('"versions":["0.9.99","0.9.14"]'));
 });
+
+test('a product without releases: no version badge, "not released yet" in the Contact form, no versions in the data', () => {
+  const none = { ...live, products: { ...live.products, 'ui-line-chart': { version: '', versions: [], unity: '6.0+', price: '$19.99', asset_store_url: '' } } };
+  const out = buildWith({ 'data/live.json': JSON.stringify(none) });
+  const read = (p) => readFileSync(`${out}${p}index.html`, 'utf8');
+  const home = read('/');
+  const chart = home.slice(home.indexOf('data-key="ui-line-chart"'), home.indexOf('data-key="ui-factory"'));
+  assert.ok(!chart.includes('<i>version</i>'));
+  assert.ok(chart.includes('<i>unity</i>') && /<i>(store|price)<\/i>/.test(chart));
+  const factory = home.slice(home.indexOf('data-key="ui-factory"'));
+  assert.ok(factory.includes('<i>version</i>'));
+  const contact = read('/contact/');
+  assert.doesNotMatch(contact, /<select id="cfPkg"/);
+  assert.match(contact, /<span class="cf-nov" id="cfPkg">not released yet<\/span>/);
+  assert.ok(contact.includes('"key":"ui-line-chart","name":"UI Line Chart","versions":[]'));
+});

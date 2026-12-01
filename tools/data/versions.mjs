@@ -1,25 +1,27 @@
 // Package releases, the Unity label and the Known issues version rules, all worked out from plain strings.
 const parse = (v) => v.split('.').map(Number);
-const cmp = (a, b) => {
+export const cmpVersion = (a, b) => {
   const x = parse(a), y = parse(b);
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i];
   return 0;
 };
 const DASH = ' – ';
 
-// A tag is `v?X.Y.Z` with an optional pre-release suffix (-alpha, -beta, -rc.1); anything else is not a release.
+// A tag is `v?X.Y.Z` with an optional pre-release suffix (-alpha, -beta, -rc.1); anything else is not a tag of ours.
+// Only a plain tag (no suffix) is a release.
 export function parseTag(tag) {
   const m = /^v?(\d+\.\d+\.\d+)(-[0-9A-Za-z.]+)?$/.exec(String(tag).trim());
   return m ? { version: m[1], plain: !m[2] } : null;
 }
 
+// the plain versions, newest first; pre-release tags are never releases
 export function releases(tagNames) {
   const out = [];
   for (const t of tagNames || []) {
     const p = parseTag(t);
-    if (p && !out.includes(p.version)) out.push(p.version);
+    if (p && p.plain && !out.includes(p.version)) out.push(p.version);
   }
-  return out.sort((a, b) => cmp(b, a));
+  return out.sort((a, b) => cmpVersion(b, a));
 }
 
 export function unityLabel(unity) {
@@ -31,7 +33,7 @@ export function unityLabel(unity) {
 
 export function kiVersions({ status, first, fix }, rels) {
   const warnings = [];
-  const list = [...(rels || [])].sort((a, b) => cmp(b, a));
+  const list = [...(rels || [])].sort((a, b) => cmpVersion(b, a));
   const latest = list[0] || '—';
   first = (first || '').trim().replace(/^v/, ''); fix = (fix || '').trim().replace(/^v/, '');
   const released = fix && list.includes(fix);
@@ -43,9 +45,9 @@ export function kiVersions({ status, first, fix }, rels) {
       if (status === 'fixed') warnings.push('status is Fixed but no fix version is set');
     } else if (status === 'fixed' && released) {
       fixText = `in ${fix}`;
-      version = list.find((r) => cmp(r, fix) < 0) || '—';
-      if (!list.some((r) => cmp(r, fix) < 0)) warnings.push(`no release lies below the fix version ${fix}`);
-      if (first && cmp(first, fix) >= 0) {
+      version = list.find((r) => cmpVersion(r, fix) < 0) || '—';
+      if (!list.some((r) => cmpVersion(r, fix) < 0)) warnings.push(`no release lies below the fix version ${fix}`);
+      if (first && cmpVersion(first, fix) >= 0) {
         warnings.push(`first affected version ${first} is not older than the fix version ${fix}`);
         version = first;
       }
@@ -59,7 +61,7 @@ export function kiVersions({ status, first, fix }, rels) {
   if (!first) { affects = 'all versions'; if (status === 'wontfix') version = '—'; }
   else {
     if (!list.includes(first)) warnings.push(`first affected version ${first} has no release tag`);
-    affects = version !== '—' && cmp(first, version) < 0 ? `${first}${DASH}${version}` : first;
+    affects = version !== '—' && cmpVersion(first, version) < 0 ? `${first}${DASH}${version}` : first;
     if (version === '—') version = first;
   }
   return { status: out, version, affects, fix: fixText, warnings };

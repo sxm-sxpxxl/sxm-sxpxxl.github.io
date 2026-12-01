@@ -5,15 +5,21 @@ import { releases, unityLabel, kiVersions } from '../tools/data/versions.mjs';
 const R = ['0.9.14', '0.9.13', '0.9.12', '0.9.11', '0.9.10'];
 const F = ['7.0.2', '7.0.1', '7.0.0'];
 
-test('releases keeps x.y.z tags with an optional suffix, strips v and suffix and sorts descending', () => {
+test('releases keeps plain x.y.z tags only, strips v and sorts descending', () => {
   assert.deepEqual(releases(['v0.9.10', '0.9.14', 'latest', '1.0', '0.9.9']), ['0.9.14', '0.9.10', '0.9.9']);
   assert.deepEqual(releases(['0.9.9', '0.10.0', 'v0.9.10']), ['0.10.0', '0.9.10', '0.9.9']);
-  assert.deepEqual(releases(['v0.9.15-beta', 'v0.9.14-beta', 'v0.8.5-alpha', 'v0.9.10-beta', 'latest']), ['0.9.15', '0.9.14', '0.9.10', '0.8.5']);
-  assert.deepEqual(releases(['v1.0.0-rc.1', 'v1.0.0-']), ['1.0.0']);
 });
-test('a plain tag and a suffixed tag of one version collapse into one release', () => {
+test('tags with a pre-release suffix are not releases', () => {
+  assert.deepEqual(releases(['v0.9.15-beta', 'v0.9.14-beta', 'v0.8.5-alpha', 'v0.9.10-beta', 'latest']), []);
+  assert.deepEqual(releases(['v1.0.0-rc.1', 'v1.0.0-', 'v1.0.0']), ['1.0.0']);
   assert.deepEqual(releases(['v0.9.14-beta', 'v0.9.14', '0.9.13']), ['0.9.14', '0.9.13']);
   assert.deepEqual(releases(['v0.9.14', 'v0.9.14-beta']), ['0.9.14']);
+});
+test('a product without releases: no version, affects all versions, nothing to warn about', () => {
+  let r = kiVersions({ status: 'investigating', first: '', fix: '' }, []);
+  assert.deepEqual(r, { status: 'investigating', version: '—', affects: 'all versions', fix: '—', warnings: [] });
+  r = kiVersions({ status: 'planned', first: '', fix: '1.0.0' }, []);
+  assert.deepEqual(r, { status: 'planned', version: '—', affects: 'all versions', fix: 'planned for 1.0.0', warnings: [] });
 });
 test('investigating grows to the last tag', () => {
   const r = kiVersions({ status: 'investigating', first: '0.9.12', fix: '' }, R);

@@ -24,6 +24,7 @@ const TYPES = {
   },
 };
 
+export const NOT_RELEASED = 'not released yet';
 export const MAX_BYTES = 5 * 1048576;
 // .log is accepted quietly (Unity's Editor.log and Player.log); it is not named in the caption or the error
 const EXTENSIONS = ['png', 'jpg', 'jpeg', 'txt', 'log'];
@@ -41,8 +42,19 @@ export function validateFile(f) {
   return { ok: true, size: `${mb < 0.1 ? '< 0.1' : mb.toFixed(1)} MB` };
 }
 
+// a bug report needs a release to name: while the product has none (`versions: []`), only Question and Suggestion can be sent
+export const blocksBug = (s) => s.type === 'bug' && Array.isArray(s.versions) && s.versions.length === 0;
+
 export function canSend(s) {
-  return s.message.trim().length > 0;
+  return s.message.trim().length > 0 && !blocksBug(s);
+}
+
+// the line under the type switch: the type's own hint, or for a bug on a product without releases the reason it is closed
+export function hintFor(type, product) {
+  if (blocksBug({ type, versions: product.versions })) {
+    return `${product.name} isn't released yet — bug reports open with its first release. Questions and suggestions are welcome.`;
+  }
+  return formState(type).hint;
 }
 
 export function productFromQuery(search, keys) {

@@ -47,6 +47,9 @@ button.neon { background: none; font-family: inherit; }
 // the latest version's tag reads « · latest» in the system list
 .cf .cf-tag { font: 500 11px/1 var(--f-mono); letter-spacing: .03em; color: var(--mute); }
 
+// a product without releases: plain muted text in the shell mono instead of the select, not a control
+.cf .cf-nov { font: 400 14px/1.5 var(--f-mono); color: var(--mute); padding: 10px 0; }
+
 // optional fields: dashed outline while empty; required ones stay solid, as bright as the dashes, so only the line style differs
 .cf .opt input, .cf .opt textarea { border-style: dashed; border-color: #3a3d46; }
 .cf #cfMsg { border-color: #34363e; }
@@ -100,7 +103,7 @@ button.neon { background: none; font-family: inherit; }
 .cf-sent .cf-done { display: block; }
 
 // the interface is not selectable, the thanks and the email are
-.cf-l, .cf-hint, .cf-err, .cf-ferr, .cf-note, .cf-drop, .cf-pick, .cf-seg, .cf-said, .cf-done > div { -webkit-user-select: none; user-select: none; }
+.cf-l, .cf-nov, .cf-hint, .cf-err, .cf-ferr, .cf-note, .cf-drop, .cf-pick, .cf-seg, .cf-said, .cf-done > div { -webkit-user-select: none; user-select: none; }
 
 // phones: two fields side by side become one column
 @media (max-width: 700px) { .cf-2 { grid-template-columns: 1fr; } }
