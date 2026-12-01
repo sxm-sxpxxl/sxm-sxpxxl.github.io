@@ -50,3 +50,13 @@ test('unityLabel', () => {
   assert.equal(unityLabel('6000.0'), '6.0+'); assert.equal(unityLabel('6000.3'), '6.3+');
   assert.equal(unityLabel('2022.3'), '2022.3+'); assert.equal(unityLabel(''), '');
 });
+test('fixed whose first version is not before the fix warns and shows only the first version', () => {
+  const r = kiVersions({ status: 'fixed', first: '0.9.14', fix: '0.9.13' }, R);
+  assert.equal(r.warnings.length, 1); assert.match(r.warnings[0], /not older/);
+  assert.equal(r.affects, '0.9.14'); assert.equal(r.version, '0.9.14'); assert.equal(r.fix, 'in 0.9.13');
+});
+test('fixed with no release below the fix version warns', () => {
+  const r = kiVersions({ status: 'fixed', first: '', fix: '0.9.10' }, R);
+  assert.equal(r.warnings.length, 1); assert.match(r.warnings[0], /no release lies below/);
+  assert.equal(r.version, '—'); assert.equal(r.fix, 'in 0.9.10');
+});

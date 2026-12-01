@@ -38,6 +38,11 @@ export function kiVersions({ status, first, fix }, rels) {
     } else if (status === 'fixed' && released) {
       fixText = `in ${fix}`;
       version = list.find((r) => cmp(r, fix) < 0) || '—';
+      if (!list.some((r) => cmp(r, fix) < 0)) warnings.push(`no release lies below the fix version ${fix}`);
+      if (first && cmp(first, fix) >= 0) {
+        warnings.push(`first affected version ${first} is not older than the fix version ${fix}`);
+        version = first;
+      }
     } else {
       out = 'planned'; fixText = `planned for ${fix}`;
       if (released) warnings.push(`planned for ${fix}, but that version is already released`);
