@@ -10,9 +10,9 @@ test('site.yml triggers, concurrency and the unchanged-data stop', () => {
   for (const t of ['notion', 'package-tag', 'timer']) assert.ok(site.includes(t));
   assert.match(site, /repository_dispatch:\s*\n\s*types: \[notion, package-tag, timer\]/);
   assert.doesNotMatch(site, /lookup-only/);
-  assert.match(site, /actions\/cache\/restore@v4/);
+  assert.match(site, /actions\/cache\/restore@v6/);
   assert.match(site, /key: site-last-\$\{\{ github\.run_id \}\}\s+restore-keys: site-last-\s/);
-  assert.match(site, /actions\/cache\/save@v4/);
+  assert.match(site, /actions\/cache\/save@v6/);
   assert.match(site, /NOW: \$\{\{ github\.sha \}\} \$\{\{ steps\.data\.outputs\.hash \}\}/);
   assert.match(site, /same != 'true' \|\| github\.event_name == 'workflow_dispatch'/);
   assert.doesNotMatch(site, /data-\$\{\{ github\.sha/);
