@@ -316,6 +316,8 @@
   Пока в данных продукта нет ссылки на Asset Store, карточка показывает состояние «скоро»: главная кнопка —
   `Docs →`, вместо плашки цены — приглушённая `store | coming soon`, второй ссылки нет. Как только ссылка появится,
   после ближайшей сборки карточка сама становится обычной.
+- **Продукт без релизов** (у UI Line Chart до `v1.0.0` только пре-релизные теги): плашки `version` на карточке нет,
+  `unity` и плашки стора и цены остаются.
 
 ### Карусель кадров
 
@@ -354,6 +356,8 @@
   - Bug: «Before reporting a bug, check the known issues ↓ — it may already have a workaround.»
   - Question: «It may already be answered — check the FAQ ↓.»
   - Suggestion: нет.
+  - Bug у продукта без релизов: «<Product name> isn't released yet — bug reports open with its first release.
+    Questions and suggestions are welcome.»; пока выбран Bug, `Send →` недоступна. Question и Suggestion — как обычно.
 - **Сообщение** — обязательное, подпись по типу: `what happened and how to reproduce it` / `your question` /
   `your suggestion`. Пример в поле у бага: «The tooltip disappears when I hover the last point. ⏎⏎ 1. Add a LineChart
   in UI Builder ⏎ 2. Hover the last point…»; у вопроса — «Can I update the chart from my own script while the game
@@ -361,7 +365,8 @@
   Пустое при отправке — инлайн-ошибка: «Write a few words here — I can't help without them.»
 - Только у бага:
   - **package version** — обязательный выпадающий список выпущенных версий, последняя выбрана по умолчанию и
-    помечена `latest` (видна и в закрытом поле). Свободного ввода нет.
+    помечена `latest` (видна и в закрытом поле). Свободного ввода нет. У продукта без релизов вместо списка текст
+    `not released yet` (моноширинный, приглушённый, не поле и не выделяется); без JavaScript решает первый продукт.
   - **unity version** `optional` — текстовое поле, пример `e.g. 6000.0.84f1`.
   - **screenshot or log** `optional` — `+ attach a file`, подпись `png, jpg, txt · up to 5 MB`, кликом или
     перетаскиванием; ошибки размера и типа — инлайн; у выбранного файла `remove`. Лимит — 5 МиБ на файл (API Notion
@@ -683,9 +688,12 @@
 ### Откуда что берётся
 
 - **Живые — забираются при каждой сборке:**
-  - версии пакетов — теги репозиториев пакетов (API GitHub): плашка `version` и список версий в форме бага (тег
-    ставится, когда версия вышла, поэтому фильтр не нужен; для закрытого репозитория — токен в секретах);
-  - минимальная версия Unity — поле `unity` из `package.json` на последнем теге (`6000.0` → `6.0+`);
+  - версии пакетов — теги репозиториев пакетов (API GitHub): плашка `version` и список версий в форме бага.
+    Релиз — только тег без суффикса (`v1.0.0`, `7.0.3`); теги с суффиксом (`-alpha`, `-beta`, `-rc`) — пре-релизы,
+    на сайте не показываются (первый релиз UI Line Chart — `v1.0.0`). Тег ставится, когда версия вышла, поэтому
+    фильтр не нужен; для закрытого репозитория — токен в секретах;
+  - минимальная версия Unity — поле `unity` из `package.json` на последнем релизном теге (`6000.0` → `6.0+`);
+    пока релизов нет — на самом новом теге любого вида (пре-релиз);
   - Known issues и FAQ — базы Notion;
   - цена и ссылка на Asset Store — база продуктов в Notion: строка на продукт с ключом `ui-line-chart` / `ui-factory`,
     свойства Price и Asset Store URL. Меняются без коммита. Пока ссылки нет — состояние «скоро» (см. «SXM Tools»).

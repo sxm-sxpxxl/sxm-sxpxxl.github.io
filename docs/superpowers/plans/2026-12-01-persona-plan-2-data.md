@@ -148,14 +148,15 @@ triggers).
 
 **Interfaces:**
 - Produces:
-  - `releases(tagNames: string[]) → string[]` — теги `x.y.z` (с `v` или без) и с суффиксом пре-релиза (`-alpha`, `-beta`, `-rc.1`), без префикса и суффикса, по убыванию semver; `v0.9.14` и `v0.9.14-beta` — одна версия, остальные теги («latest», «1.0») пропускаются;
+  - `releases(tagNames: string[]) → string[]` — только теги `x.y.z` без суффикса (с `v` или без), без префикса, по убыванию semver; теги с суффиксом пре-релиза (`-alpha`, `-beta`, `-rc.1`) релизами не считаются, остальные («latest», «1.0») пропускаются; `parseTag` по-прежнему разбирает и суффиксные теги (`plain`); без релизов — `[]`;
   - `unityLabel(unity: string) → string` — `"6000.0"` → `"6.0+"`, `"6000.3"` → `"6.3+"`, `"2022.3"` → `"2022.3+"`;
     пусто → `""`;
   - `kiVersions({ status, first, fix }, releases) → { status, version, affects, fix, warnings: string[] }`
     (`status` на входе и выходе: `investigating | planned | fixed | wontfix`).
 
 - [ ] **Шаг 1: тесты** (`R = ['0.9.14','0.9.13','0.9.12','0.9.11','0.9.10']`, `F = ['7.0.2','7.0.1','7.0.0']`):
-  - `releases(['v0.9.10','0.9.14','latest','1.0.0-preview','0.9.9'])` → `['0.9.14','0.9.10','0.9.9']`;
+  - `releases(['v0.9.10','0.9.14','latest','1.0.0-preview','0.9.9'])` → `['0.9.14','0.9.10','0.9.9']`; только суффиксные теги (`v0.9.15-beta`, `v0.8.5-alpha`) → `[]`;
+  - без релизов (`[]`): `version '—'`, `affects 'all versions'`, `fix 'planned for 1.0.0'` и без предупреждения «уже вышла»;
   - investigating, first `0.9.12` → `{ version: '0.9.14', affects: '0.9.12 – 0.9.14', fix: '—' }`;
   - planned, first `0.9.10`, fix `0.9.15` → `affects '0.9.10 – 0.9.14'`, `fix 'planned for 0.9.15'`;
   - planned, fix `0.9.13` (уже вышла) → то же оформление и одно предупреждение;
