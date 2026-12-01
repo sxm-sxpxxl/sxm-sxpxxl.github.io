@@ -63,6 +63,10 @@ async function main() {
     console.error('usage: node tools/data/build-data.mjs --out <dir> --img <dir>');
     return 2;
   }
+  if (process.env.CI !== 'true' && resolve(out) === fileURLToPath(new URL('data', root))) {
+    console.error('refusing --out data outside CI: it would overwrite the committed samples (use --out .data-live)');
+    return 2;
+  }
   const { NOTION_TOKEN, GH_DATA_TOKEN } = process.env;
   for (const [name, value] of [['NOTION_TOKEN', NOTION_TOKEN], ['GH_DATA_TOKEN', GH_DATA_TOKEN]]) {
     if (!value) { console.error(`${name} is not set`); return 2; }

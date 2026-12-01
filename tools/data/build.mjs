@@ -82,7 +82,7 @@ export async function buildData({ notion, github, sources, products }) {
 
   const rows = {};
   for (const page of await notion.queryAll(sources.notion.products)) {
-    const row = productLive(page);
+    const row = productLive(page, warnings);
     if (products.some((p) => p.key === row.key)) rows[row.key] = row;
     else warnings.push(`products database: unknown key "${row.key}", skipped`);
   }

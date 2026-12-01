@@ -74,6 +74,7 @@ export function blocksToHtml(blocks, { imageDir = '/img/notion' } = {}) {
         out += `<${tag}>${items}</${tag}>`;
         continue;
       }
+      if (b.has_children && !b.children) warnings.push(`content nested under ${b.type} is not shown`);
       switch (b.type) {
         case 'paragraph': {
           const inner = inline(b.paragraph?.rich_text);

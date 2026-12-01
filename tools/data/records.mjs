@@ -21,11 +21,26 @@ export function plainText(prop) {
     case 'title': return join(prop.title);
     case 'rich_text': return join(prop.rich_text);
     case 'select': return prop.select?.name ?? '';
+    case 'status': return prop.status?.name ?? '';
+    case 'number': return prop.number == null ? '' : String(prop.number);
     case 'url': return prop.url ?? '';
     case 'date': return prop.date?.start ?? '';
     case 'unique_id': return prop.unique_id?.number == null ? '' : String(prop.unique_id.number);
     default: return '';
   }
+}
+
+const READABLE = new Set(['title', 'rich_text', 'select', 'status', 'number', 'url', 'date', 'unique_id']);
+
+// One warning per property that is absent on the page or has a type plainText cannot read.
+function checkProps(properties, names, label) {
+  const warnings = [];
+  for (const name of Object.values(names)) {
+    const prop = properties[name];
+    if (!prop) warnings.push(`${label}: property "${name}" is missing`);
+    else if (!READABLE.has(prop.type)) warnings.push(`${label}: property "${name}" has type "${prop.type}", which is not supported`);
+  }
+  return warnings;
 }
 
 export function productKeyOf(value, products) {
@@ -41,14 +56,16 @@ export function kiRecord(page, products, releasesByProduct) {
   const p = page.properties || {}, N = PROPS.ki;
   const title = plainText(p[N.title]).trim();
   const id = idOf(p[N.id]);
-  if (id == null) return { record: null, warnings: [`known issue "${title}" has no ID, skipped`] };
-  const tag = `KI-${id}`;
+  const tag = id == null ? `known issue "${title}"` : `KI-${id}`;
+  const warnings = checkProps(p, N, tag);
+  const skip = (msg) => ({ record: null, warnings: [...warnings, `${tag}: ${msg}, skipped`] });
+  if (id == null) return { record: null, warnings: [...warnings, `known issue "${title}" has no ID, skipped`] };
+  if (!title) return skip('empty title');
   const product = productKeyOf(plainText(p[N.product]), products);
-  if (!product) return { record: null, warnings: [`${tag}: unknown product "${plainText(p[N.product])}", skipped`] };
+  if (!product) return skip(`unknown product "${plainText(p[N.product])}"`);
   const statusName = plainText(p[N.status]).trim();
-  const status = STATUSES[statusName.toLowerCase()];
-  if (!status) return { record: null, warnings: [`${tag}: unknown status "${statusName}", skipped`] };
-  const warnings = [];
+  const status = STATUSES[statusName.toLowerCase().replace(/[‘’]/g, "'")];
+  if (!status) return skip(`unknown status "${statusName}"`);
   const v = kiVersions({ status, first: plainText(p[N.first]), fix: plainText(p[N.fix]) }, releasesByProduct[product] || []);
   for (const w of v.warnings) warnings.push(`${tag}: ${w}`);
   let reported = plainText(p[N.reported]).slice(0, 10);
@@ -61,13 +78,18 @@ export function faqRecord(page, products) {
   const p = page.properties || {}, N = PROPS.faq;
   const question = plainText(p[N.question]).trim();
   const id = idOf(p[N.id]);
-  if (id == null) return { record: null, warnings: [`FAQ "${question}" has no ID, skipped`] };
+  const tag = id == null ? `FAQ "${question}"` : `FAQ-${id}`;
+  const warnings = checkProps(p, N, tag);
+  const skip = (msg) => ({ record: null, warnings: [...warnings, `${tag}: ${msg}, skipped`] });
+  if (id == null) return { record: null, warnings: [...warnings, `FAQ "${question}" has no ID, skipped`] };
+  if (!question) return skip('empty question');
   const product = productKeyOf(plainText(p[N.product]), products);
-  if (!product) return { record: null, warnings: [`FAQ-${id}: unknown product "${plainText(p[N.product])}", skipped`] };
-  return { record: { id, slug: slugOf(question), product, question }, warnings: [] };
+  if (!product) return skip(`unknown product "${plainText(p[N.product])}"`);
+  return { record: { id, slug: slugOf(question), product, question }, warnings };
 }
 
-export function productLive(page) {
+export function productLive(page, warnings = []) {
   const p = page.properties || {}, N = PROPS.product;
+  warnings.push(...checkProps(p, N, `product "${plainText(p[N.key]).trim()}"`));
   return { key: plainText(p[N.key]).trim(), price: plainText(p[N.price]).trim(), asset_store_url: plainText(p[N.store]).trim() };
 }

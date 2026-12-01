@@ -10,3 +10,6 @@ tools/src/
 
 # Local trial runs of the data build
 /.data-live/
+
+# Pictures downloaded by the data build
+/static/img/notion/

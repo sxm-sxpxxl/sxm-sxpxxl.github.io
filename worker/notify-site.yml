@@ -2,7 +2,7 @@ name: notify-site
 
 on:
   push:
-    tags: ['*']
+    tags: ['**']
 
 permissions: {}
 

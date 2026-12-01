@@ -8,8 +8,13 @@ Cloudflare Worker принимает уведомления Notion и два т�
 
 Названия кнопок и разделов в панелях Cloudflare, Notion и GitHub приблизительные: интерфейсы меняются.
 
-0. Сначала слей ветку `feature/TASK-4` в `main`. GitHub запускает `repository_dispatch` и показывает кнопку Run
-   workflow только для workflow из ветки по умолчанию, поэтому всё ниже имеет смысл только после слияния.
+0. До слияния ветки `feature/TASK-4` в `main`: добавь в репозиторий сайта секреты `NOTION_TOKEN` и `GH_DATA_TOKEN`
+   (секреты репозитория не зависят от ветки), заполни `tools/data/sources.json` (исполнитель закоммитит его в ветку) и
+   запусти локально `node tools/data/build-data.mjs --out .data-live --img .data-live/img` со своими токенами. Затем
+   слей ветку: пуш в `main` станет первым настоящим запуском `site.yml`. Без секретов и без заполненного
+   `sources.json` этот запуск упадёт (`NOTION_TOKEN is not set`) и `main` покраснеет. GitHub запускает
+   `repository_dispatch` и показывает кнопку Run workflow только для workflow из ветки по умолчанию, поэтому шаги
+   1-7 ниже делай уже после слияния.
 1. Заведи аккаунт на cloudflare.com (бесплатного тарифа хватает).
 2. Задеплой Worker одним из способов:
    - в панели: Workers & Pages → Create → Worker, вставь содержимое `worker/index.js`, затем в Settings → Triggers

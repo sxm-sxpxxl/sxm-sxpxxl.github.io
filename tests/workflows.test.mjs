@@ -9,7 +9,13 @@ test('site.yml triggers, concurrency and the unchanged-data stop', () => {
   assert.match(site, /cancel-in-progress: true/);
   for (const t of ['notion', 'package-tag', 'timer']) assert.ok(site.includes(t));
   assert.match(site, /repository_dispatch:\s*\n\s*types: \[notion, package-tag, timer\]/);
-  assert.match(site, /lookup-only: true/);
+  assert.doesNotMatch(site, /lookup-only/);
+  assert.match(site, /actions\/cache\/restore@v4/);
+  assert.match(site, /key: site-last-\$\{\{ github\.run_id \}\}\s+restore-keys: site-last-\s/);
+  assert.match(site, /actions\/cache\/save@v4/);
+  assert.match(site, /NOW: \$\{\{ github\.sha \}\} \$\{\{ steps\.data\.outputs\.hash \}\}/);
+  assert.match(site, /same != 'true' \|\| github\.event_name == 'workflow_dispatch'/);
+  assert.doesNotMatch(site, /data-\$\{\{ github\.sha/);
   assert.match(site, /workflow_dispatch/);
   assert.match(site, /push:\s*\n\s*branches: \[main\]/);
   assert.doesNotMatch(site, /pages|deploy/i);
@@ -31,4 +37,8 @@ test('both workflows are read-only and time-boxed', () => {
     assert.ok(jobs >= 1);
     assert.equal(limits, jobs);
   }
+});
+
+test('notify-site.yml fires for tags that contain a slash', () => {
+  assert.match(readFileSync('worker/notify-site.yml', 'utf8'), /tags: \['\*\*'\]/);
 });

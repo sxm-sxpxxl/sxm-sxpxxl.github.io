@@ -91,3 +91,56 @@ test('productLive', () => {
   const page = { properties: { Key: t('ui-line-chart'), Price: rt('$19.99'), 'Asset Store URL': { type: 'url', url: null } } };
   assert.deepEqual(productLive(page), { key: 'ui-line-chart', price: '$19.99', asset_store_url: '' });
 });
+
+const num = (n) => ({ type: 'number', number: n });
+const status = (s) => ({ type: 'status', status: s ? { name: s } : null });
+
+test('plainText reads status and number', () => {
+  assert.equal(plainText(status('Fixed')), 'Fixed');
+  assert.equal(plainText(status(null)), '');
+  assert.equal(plainText(num(19.99)), '19.99');
+  assert.equal(plainText(num(null)), '');
+});
+
+test('kiRecord accepts a Notion status property and a curly apostrophe', () => {
+  let r = kiRecord(kiPage({ Status: status('Investigating') }), products, rels);
+  assert.equal(r.record.status, 'investigating');
+  assert.deepEqual(r.warnings, []);
+  r = kiRecord(kiPage({ Status: sel('Won\u2019t fix') }), products, rels);
+  assert.equal(r.record.status, 'wontfix');
+});
+
+test('kiRecord and faqRecord warn about a missing property, an unsupported type and an empty title', () => {
+  const noStatus = kiPage();
+  delete noStatus.properties.Status;
+  let r = kiRecord(noStatus, products, rels);
+  assert.ok(r.warnings.includes('KI-1: property "Status" is missing'));
+  r = kiRecord(kiPage({ Status: { type: 'formula', formula: {} } }), products, rels);
+  assert.ok(r.warnings.includes('KI-1: property "Status" has type "formula", which is not supported'));
+  r = kiRecord(kiPage({ Title: t('') }), products, rels);
+  assert.equal(r.record, null);
+  assert.ok(r.warnings.some((w) => /^KI-1: empty title, skipped/.test(w)));
+  // a database that keeps Notion's default title column "Name"
+  const named = kiPage();
+  named.properties.Name = named.properties.Title;
+  delete named.properties.Title;
+  r = kiRecord(named, products, rels);
+  assert.equal(r.record, null);
+  assert.ok(r.warnings.includes('KI-1: property "Title" is missing'));
+
+  const faq = { properties: { Name: t('Q?'), ID: uid('FAQ', 3), Product: sel('ui-factory') } };
+  r = faqRecord(faq, products);
+  assert.equal(r.record, null);
+  assert.ok(r.warnings.includes('FAQ-3: property "Question" is missing'));
+  assert.ok(r.warnings.includes('FAQ-3: empty question, skipped'));
+});
+
+test('productLive reads a number price and warns about a missing property', () => {
+  const warnings = [];
+  const row = productLive({ properties: { Key: t('ui-line-chart'), Price: num(19.99) } }, warnings);
+  assert.equal(row.price, '19.99');
+  assert.deepEqual(warnings, ['product "ui-line-chart": property "Asset Store URL" is missing']);
+  const w2 = [];
+  productLive({ properties: { Key: t('k'), Price: rt('$5'), 'Asset Store URL': { type: 'url', url: null } } }, w2);
+  assert.deepEqual(w2, []);
+});

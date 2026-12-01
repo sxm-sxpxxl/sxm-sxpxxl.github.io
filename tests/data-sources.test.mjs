@@ -105,3 +105,12 @@ test('a github body that cannot be read is a SourceError', async () => {
   await assert.rejects(github({ token: 'g', fetch: r.fetch, sleep: r.sleep }).file('o/n', 'p', 'v1'),
     (e) => e instanceof SourceError && e.source === 'github' && e.status === 200);
 });
+
+test('a failed request puts a short part of the body in the message, never the headers', async () => {
+  const r = rig(json({ object: 'error', message: 'Could not find database. Share it with the integration.' }, 404, { 'X-Secret': 'hunter2' }));
+  await assert.rejects(request('https://x/y', {}, { fetch: r.fetch, sleep: r.sleep, source: 'notion' }),
+    (e) => e.status === 404 && /404 for https:\/\/x\/y: Could not find database\. Share it/.test(e.message) && !/hunter2/.test(e.message));
+  const r2 = rig(new Response('x'.repeat(500), { status: 403 }));
+  await assert.rejects(request('https://x/y', {}, { fetch: r2.fetch, sleep: r2.sleep, source: 'github' }),
+    (e) => e.message.endsWith(': ' + 'x'.repeat(200)));
+});

@@ -31,25 +31,36 @@ jobs:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           GH_DATA_TOKEN: ${{ secrets.GH_DATA_TOKEN }}
         run: node tools/data/build-data.mjs --out data --img static/img/notion
-      - name: Look for an already built state
-        id: seen
+      - name: Restore the last built state
         uses: actions/cache/restore@v4
         with:
-          path: .data-hash
-          key: data-${{ github.sha }}-${{ steps.data.outputs.hash }}
-          lookup-only: true
+          path: .site-last
+          key: site-last-${{ github.run_id }}
+          restore-keys: site-last-
+      - name: Compare with the last build
+        id: seen
+        env:
+          NOW: ${{ github.sha }} ${{ steps.data.outputs.hash }}
+        run: |
+          if [ -f .site-last ] && [ "$(cat .site-last)" = "$NOW" ]; then
+            echo "same=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "same=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Nothing changed
-        if: steps.seen.outputs.cache-hit == 'true' && github.event_name != 'workflow_dispatch'
+        if: steps.seen.outputs.same == 'true' && github.event_name != 'workflow_dispatch'
         run: echo "nothing changed" >> "$GITHUB_STEP_SUMMARY"
       - name: Build the site
-        if: steps.seen.outputs.cache-hit != 'true' || github.event_name == 'workflow_dispatch'
+        if: steps.seen.outputs.same != 'true' || github.event_name == 'workflow_dispatch'
         run: zola build
       - name: Remember the built state
-        if: steps.seen.outputs.cache-hit != 'true' || github.event_name == 'workflow_dispatch'
-        run: echo "${{ steps.data.outputs.hash }}" > .data-hash
+        if: steps.seen.outputs.same != 'true' || github.event_name == 'workflow_dispatch'
+        env:
+          NOW: ${{ github.sha }} ${{ steps.data.outputs.hash }}
+        run: echo "$NOW" > .site-last
       - name: Save the built state
-        if: steps.seen.outputs.cache-hit != 'true'
+        if: steps.seen.outputs.same != 'true' || github.event_name == 'workflow_dispatch'
         uses: actions/cache/save@v4
         with:
-          path: .data-hash
-          key: data-${{ github.sha }}-${{ steps.data.outputs.hash }}
+          path: .site-last
+          key: site-last-${{ github.run_id }}

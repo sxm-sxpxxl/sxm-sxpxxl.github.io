@@ -19,6 +19,22 @@ async function body(res, read, source) {
   }
 }
 
+// A short part of the error body (the API's own `message`), never headers.
+async function errorDetail(res) {
+  try {
+    const text = await res.text();
+    let msg = text;
+    try {
+      const m = JSON.parse(text)?.message;
+      if (typeof m === 'string') msg = m;
+    } catch { /* not JSON, use the text */ }
+    msg = msg.replace(/\s+/g, ' ').trim().slice(0, 200);
+    return msg ? `: ${msg}` : '';
+  } catch {
+    return '';
+  }
+}
+
 export async function request(url, init = {}, { fetch = globalThis.fetch, sleep = defaultSleep, source } = {}) {
   for (let attempt = 0; ; attempt++) {
     let res;
@@ -30,7 +46,7 @@ export async function request(url, init = {}, { fetch = globalThis.fetch, sleep 
     if (res.ok) return res;
     const retryable = res.status === 429 || res.status >= 500;
     if (!retryable || attempt >= PAUSES.length) {
-      throw new SourceError(`${source}: ${res.status} for ${url}`, { source, status: res.status });
+      throw new SourceError(`${source}: ${res.status} for ${url}${await errorDetail(res)}`, { source, status: res.status });
     }
     const after = Number(res.headers.get('Retry-After'));
     await sleep(after > 0 ? after * 1000 : PAUSES[attempt]);

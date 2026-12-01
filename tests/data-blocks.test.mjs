@@ -116,3 +116,13 @@ test('image without a url is skipped with a warning', () => {
   assert.deepEqual(r.images, []);
   assert.equal(r.warnings.length, 1);
 });
+
+test('children that were not fetched for a non-list block give a warning', () => {
+  const nested = p(rt('outer'));
+  nested.has_children = true;
+  const h = block('heading_2', [rt('Toggle')]);
+  h.has_children = true;
+  const { html, warnings } = blocksToHtml([nested, h], opts);
+  assert.equal(html, '<p>outer</p><h4>Toggle</h4>');
+  assert.deepEqual(warnings, ['content nested under paragraph is not shown', 'content nested under heading_2 is not shown']);
+});

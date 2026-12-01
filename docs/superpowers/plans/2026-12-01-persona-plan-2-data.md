@@ -278,10 +278,11 @@ triggers).
     проверяет только `ci.yml`; в плане 8 к этому запуску добавится публикация);
     `concurrency: { group: site-data, cancel-in-progress: true }`; `permissions: contents: read`; шаги: checkout,
     Zola 0.23.6 и Node 24 как в `ci.yml`, `build-data.mjs --out data --img static/img/notion` с секретами
-    `NOTION_TOKEN`, `GH_DATA_TOKEN`; `actions/cache/restore@v4` с `lookup-only: true` и ключом
-    `data-${{ github.sha }}-${{ steps.data.outputs.hash }}`; при попадании и событии не `workflow_dispatch` —
-    строка `nothing changed` в сводку и остальные шаги пропускаются; иначе `zola build`, затем
-    `actions/cache/save@v4` с тем же ключом (путь — маленький файл с хэшем);
+    `NOTION_TOKEN`, `GH_DATA_TOKEN`; `actions/cache/restore@v4` с ключом
+    `site-last-${{ github.run_id }}` (такого нет) и `restore-keys: site-last-` (берёт последнюю сохранённую метку);
+    метка `.site-last` хранит `<github.sha> <hash>`; если она равна текущей и событие не `workflow_dispatch` —
+    строка `nothing changed` в сводку и остальные шаги пропускаются; иначе `zola build`, затем запись текущей метки и
+    `actions/cache/save@v4` с ключом `site-last-${{ github.run_id }}`;
   - `links.yml`: `workflow_dispatch` и `repository_dispatch: types: [links]`; запускает `check-links.mjs`;
   - `collectLinks({ products, live, etudes, credits }) → [{ url, where }]` — непустые `docs_url`, `github_url`,
     `openupm_url`, `asset_store_url`, `repo` этюдов, ссылки автора;
@@ -293,7 +294,7 @@ triggers).
   - `collectLinks` на образцах плюс один `repo` этюда → только непустые адреса, у каждого `where`;
   - `checkLink`: 200 → ok; HEAD 405, GET 200 → ok; 404 → broken; 403 → unknown; `fetch` бросает → broken;
   - `tests/workflows.test.mjs` читает yml как текст: в `site.yml` есть `cancel-in-progress: true`, все три типа
-    `repository_dispatch`, `lookup-only: true`, `workflow_dispatch`, `push` только с `branches: [main]`, нет
+    `repository_dispatch`, `restore-keys: site-last-`, нет `lookup-only`, `workflow_dispatch`, `push` только с `branches: [main]`, нет
     `pages`/`deploy`; в `links.yml` тип `links`;
     в обоих `permissions:` с `contents: read`.
 - [ ] **Шаг 2:** тесты падают.
@@ -346,23 +347,28 @@ triggers).
 
 Делают автор и исполнитель вместе; секреты и токены вводит только автор.
 
-- [ ] **Шаг 1 (автор):** свойства баз по таблице «Свойства Notion»; интеграция Notion подключена к трём базам;
-  `tools/data/sources.json` заполнен id баз и репозиториями пакетов (исполнитель коммитит его, id не секрет).
-- [ ] **Шаг 2 (автор):** fine-grained токен GitHub на чтение содержимого репозиториев пакетов → секрет
-  `GH_DATA_TOKEN` репозитория сайта; токен интеграции Notion → `NOTION_TOKEN`.
-- [ ] **Шаг 3:** пуш ветки (с разрешения автора), запуск `site.yml` кнопкой: данные собраны, Zola собрала, в сводке
-  предупреждения (если есть) понятны автору; повторный запуск по `repository_dispatch` с теми же данными — `nothing
-  changed`.
-- [ ] **Шаг 4 (автор):** Cloudflare — Worker из `worker/` (через панель или `npx wrangler deploy` с разрешения
-  автора на скачивание), секрет `GITHUB_TOKEN` — fine-grained токен на репозиторий сайта с правом Contents:
-  write; подписка на уведомления в настройках интеграции Notion на адрес `…/notion`, токен проверки из логов Worker
-  → в Notion и в секрет `NOTION_WEBHOOK_SECRET`.
-- [ ] **Шаг 5:** правка цены в Notion → в Actions появляется запуск `notion` и доходит до сборки; две правки подряд
-  → первый запуск отменён вторым.
-- [ ] **Шаг 6 (автор):** `notify-site.yml` в репозитории пакетов с секретом `SITE_DISPATCH_TOKEN`; проверочный тег
+- [ ] **Шаг 1 (автор, до слияния):** свойства баз по таблице «Свойства Notion»; интеграция Notion подключена к трём
+  базам; `tools/data/sources.json` заполнен id баз и репозиториями пакетов (исполнитель коммитит его в ветку, id не
+  секрет). Теги в репозиториях пакетов должны быть вида `vX.Y.Z` или `X.Y.Z`.
+- [ ] **Шаг 2 (автор, до слияния):** fine-grained токен GitHub на чтение содержимого репозиториев пакетов → секрет
+  `GH_DATA_TOKEN` репозитория сайта; токен интеграции Notion → `NOTION_TOKEN`. Секреты репозитория не зависят от
+  ветки, поэтому слияние для них не нужно.
+- [ ] **Шаг 3 (до слияния):** локальный запуск с токенами автора: `build-data.mjs --out .data-live --img
+  .data-live/img` (токены в окружении, файлы-образцы в `data/` не трогать). Предупреждения читаем вместе с автором и
+  правим базы или код, пока они не станут понятными. Просмотр сайта с этими данными: файлы и картинки кладутся во
+  временную копию сайта, как делает `buildWith`, и она открывается через `zola serve`; проверить Known issues, FAQ,
+  плашки версий и цены, список версий в форме.
+- [ ] **Шаг 4:** итоговое ревью ветки, слияние автором (с разрешения автора); пуш в `main` — первый настоящий запуск
+  `site.yml`: данные собраны, Zola собрала, в сводке предупреждения понятны автору. Повторный запуск по
+  `repository_dispatch` или таймеру с теми же данными и тем же коммитом — `nothing changed`; запуск кнопкой
+  собирает всегда.
+- [ ] **Шаг 5 (автор, после слияния):** Cloudflare — Worker из `worker/` (через панель или `npx wrangler deploy` с
+  разрешения автора на скачивание), секрет `GITHUB_TOKEN` — fine-grained токен на репозиторий сайта с правом
+  Contents: write; подписка на уведомления в настройках интеграции Notion на адрес `…/notion`, токен проверки из
+  логов Worker → в Notion и в секрет `NOTION_WEBHOOK_SECRET`.
+- [ ] **Шаг 6:** правка цены в Notion → в Actions появляется запуск `notion` и доходит до сборки; две правки подряд
+  → первый запуск отменён вторым; правка и её откат → вторая сборка идёт (метка последней сборки, а не «собирали
+  когда-то»).
+- [ ] **Шаг 7 (автор):** `notify-site.yml` в репозитории пакетов с секретом `SITE_DISPATCH_TOKEN`; проверочный тег
   (по выбору автора) → запуск `package-tag`.
-- [ ] **Шаг 7:** просмотр сайта в браузере с настоящими данными: файлы и картинки из сборки шага 3 или 5 (артефакт
-  не нужен — достаточно запустить `build-data.mjs --out .data-live --img .data-live/img` локально с токенами
-  автора) кладутся во временную копию сайта, как делает `buildWith`, и она открывается через `zola serve`. Проверить
-  Known issues, FAQ, плашки версий и цены, список версий в форме. Файлы-образцы в `data/` не трогать.
-- [ ] **Шаг 8:** итоговое ревью ветки, слияние автором, тег `v0.2.0-alpha`.
+- [ ] **Шаг 8:** тег `v0.2.0-alpha`.

@@ -220,3 +220,13 @@ test('CLI: usage, sources file and token problems all exit 2 without touching th
   assert.equal(r.status, 2);
   assert.match(r.stderr, /NOTION_TOKEN/);
 });
+
+test('CLI refuses --out data outside CI and does not touch the samples', () => {
+  const cli = new URL('../tools/data/build-data.mjs', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+  const env = { ...process.env, NOTION_TOKEN: 'x', GH_DATA_TOKEN: 'x' };
+  delete env.CI;
+  const r = spawnSync(process.execPath, [cli, '--out', 'data', '--img', mkdtempSync(join(tmpdir(), 'img-'))], { env, encoding: 'utf8' });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /overwrite the committed samples/);
+  assert.match(r.stderr, /\.data-live/);
+});
