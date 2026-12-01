@@ -64,7 +64,7 @@ triggers).
 | | `Product` | relation на Products (или select: имя или ключ) | `product` (ключ) |
 | | тело страницы | блоки | `answer_html` |
 | Продукты | `Key` | title | ключ (`ui-line-chart`, `ui-factory`) |
-| | `Price` | rich_text | `price` (`$19.99`, `free`) |
+| | `Price` | number (в Notion — доллары): 19.99 → `$19.99`, 20 → `$20`, 0 или пусто → `free`; или текст как есть | `price` (отрицательное число — пусто и предупреждение) |
 | | `Asset Store URL` | url | `asset_store_url` (пусто — «coming soon») |
 
 `Note` в Known issues — внутренняя заметка, на сайт не идёт. Запись без `ID`, с неизвестным продуктом или статусом —
