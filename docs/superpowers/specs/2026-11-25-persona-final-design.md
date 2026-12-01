@@ -398,8 +398,9 @@
   for details.»
 - Два сворачиваемых раздела-таблицы: `not fixed (n)` (раскрыт; Investigating, Planned, Won't fix) и `fixed (n)`
   (свёрнут). Счётчики — по выбранному продукту. Пустой список — не раздел: если открытых записей нет, нет ни
-  `not fixed (0)`, ни шапки Issue / Version / Status, только строка «Nothing here for this product.» под лидом
-  (`fixed` ниже, если в нём есть записи, иначе скрыт). Колонки Issue / Version / Status одинаковой ширины в обеих
+  `not fixed (0)`, ни шапки Issue / Version / Status, только строка под лидом: моно, как заголовки разделов, с
+  «—» впереди. Есть только исправленные — «No open issues for this product.» (`fixed (n)` ниже), нет вообще
+  ничего — «Nothing here for this product.» (`fixed` скрыт). Колонки Issue / Version / Status одинаковой ширины в обеих
   таблицах.
 - Строка: `+` / `−`, название, под ним строка обхода (например «Workaround: set the tooltip offset to 4 px or
   more.»), последняя затронутая версия, статус. Строка — кнопка: подсвечивается, по клику раскрывается и
@@ -423,7 +424,7 @@
 
 - Лид: «Questions people ask most about **<продукт>**. Click one for the answer.» Таблица Question; строка
   раскрывается в ответ, `#` — как у Known issues. Пусто — без шапки Question, одна строка «No questions for this
-  product yet.»
+  product yet.» (моно, с «—» впереди, как у Known issues).
 - Suggestion не публикуются: остаются во «Входящих», вошедшие в выпуск автор упоминает в списке изменений.
 
 ## About (01)
