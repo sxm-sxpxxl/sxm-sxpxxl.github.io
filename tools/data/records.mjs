@@ -110,8 +110,18 @@ export function faqRecord(page, products, pageKeys = {}) {
   return { record: { id, slug: slugOf(question), product, question }, warnings };
 }
 
+// A number Price (Notion shows it in dollars) becomes "$19.99", "$20" or "free"; a text Price stays as typed.
+function priceOf(prop, name, warnings) {
+  if (prop?.type !== 'number') return plainText(prop).trim();
+  const n = prop.number;
+  if (n == null || n === 0) return 'free';
+  if (n < 0) { warnings.push(`${name}: negative price, left empty`); return ''; }
+  return '$' + (Number.isInteger(n) ? String(n) : n.toFixed(2));
+}
+
 export function productLive(page, warnings = []) {
   const p = page.properties || {}, N = PROPS.product;
-  warnings.push(...checkProps(p, N, `product "${plainText(p[N.key]).trim()}"`));
-  return { key: plainText(p[N.key]).trim(), price: plainText(p[N.price]).trim(), asset_store_url: plainText(p[N.store]).trim() };
+  const key = plainText(p[N.key]).trim(), name = `product "${key}"`;
+  warnings.push(...checkProps(p, N, name));
+  return { key, price: priceOf(p[N.price], name, warnings), asset_store_url: plainText(p[N.store]).trim() };
 }

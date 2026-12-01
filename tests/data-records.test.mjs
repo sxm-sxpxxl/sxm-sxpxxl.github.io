@@ -135,10 +135,34 @@ test('kiRecord and faqRecord warn about a missing property, an unsupported type 
   assert.ok(r.warnings.includes('FAQ-3: empty question, skipped'));
 });
 
+test('productLive formats a number price as dollars and zero or empty as free', () => {
+  const price = (n, w = []) => productLive({ properties: { Key: t('ui-line-chart'), Price: num(n), 'Asset Store URL': { type: 'url', url: null } } }, w).price;
+  assert.equal(price(19.99), '$19.99');
+  assert.equal(price(20), '$20');
+  assert.equal(price(19.5), '$19.50');
+  assert.equal(price(0), 'free');
+  const w = [];
+  assert.equal(price(null, w), 'free');
+  assert.deepEqual(w, []);
+});
+
+test('productLive leaves a negative number price empty and warns naming the product', () => {
+  const w = [];
+  const row = productLive({ properties: { Key: t('ui-line-chart'), Price: num(-5), 'Asset Store URL': { type: 'url', url: null } } }, w);
+  assert.equal(row.price, '');
+  assert.deepEqual(w, ['product "ui-line-chart": negative price, left empty']);
+});
+
+test('productLive keeps a text price as typed and plainText keeps plain numbers', () => {
+  const page = { properties: { Key: t('k'), Price: rt(' from $5 '), 'Asset Store URL': { type: 'url', url: null } } };
+  assert.equal(productLive(page).price, 'from $5');
+  assert.equal(plainText(num(20)), '20');
+});
+
 test('productLive reads a number price and warns about a missing property', () => {
   const warnings = [];
   const row = productLive({ properties: { Key: t('ui-line-chart'), Price: num(19.99) } }, warnings);
-  assert.equal(row.price, '19.99');
+  assert.equal(row.price, '$19.99');
   assert.deepEqual(warnings, ['product "ui-line-chart": property "Asset Store URL" is missing']);
   const w2 = [];
   productLive({ properties: { Key: t('k'), Price: rt('$5'), 'Asset Store URL': { type: 'url', url: null } } }, w2);

@@ -60,7 +60,7 @@ const faqPages = [
 ];
 const faqBodies = Object.fromEntries(sampleFaq.items.map((r) => [`faq-${r.id}`, [para(r.answer_html.replace(/^<p>|<\/p>$/g, ''))]]));
 
-const productRow = (key, price, url = null) => ({ id: PAGE_ID[key], properties: { Key: t(key), Price: rt(price), 'Asset Store URL': { type: 'url', url } } });
+const productRow = (key, price, url = null) => ({ id: PAGE_ID[key], properties: { Key: t(key), Price: typeof price === 'number' ? { type: 'number', number: price } : rt(price), 'Asset Store URL': { type: 'url', url } } });
 
 const sources = {
   notion: { known_issues: 'db-ki', faq: 'db-faq', products: 'db-products' },
@@ -71,10 +71,10 @@ const sources = {
 };
 const products = [{ key: 'ui-line-chart', name: 'UI Line Chart' }, { key: 'ui-factory', name: 'UI Factory' }];
 
-function fakes({ price = '$19.99', edited, imageUrl = 'https://s3.example/a.png?sig=1', faqRows = faqPages, productRows } = {}) {
+function fakes({ price = 19.99, edited, imageUrl = 'https://s3.example/a.png?sig=1', faqRows = faqPages, productRows } = {}) {
   const bodies = { ...kiBodies, ...faqBodies };
   if (imageUrl) bodies['ki-3'] = [...kiBodies['ki-3'], { id: 'abcd-1234', type: 'image', has_children: false, ...(edited ? { last_edited_time: edited } : {}), image: { type: 'file', file: { url: imageUrl }, caption: [] } }];
-  const rows = productRows ?? [productRow('ui-line-chart', price), productRow('ui-factory', 'free')];
+  const rows = productRows ?? [productRow('ui-line-chart', price), productRow('ui-factory', 0)];
   return {
     notion: {
       queryAll: async (db) => ({ 'db-ki': kiPages, 'db-faq': faqRows, 'db-products': rows })[db],
@@ -114,7 +114,7 @@ test('hash ignores temporary image urls but follows the data', async () => {
   assert.equal(a.images.length, 1);
   assert.equal(a.hash, b.hash);
   assert.match(a.hash, /^[0-9a-f]{64}$/);
-  assert.notEqual(a.hash, (await build({ imageUrl: 'https://s3.example/a.png?sig=1', price: '$24.99' })).hash);
+  assert.notEqual(a.hash, (await build({ imageUrl: 'https://s3.example/a.png?sig=1', price: 24.99 })).hash);
   assert.notEqual(a.hash, (await build({ imageUrl: null })).hash);
 });
 
