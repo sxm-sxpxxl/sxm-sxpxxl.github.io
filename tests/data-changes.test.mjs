@@ -65,8 +65,8 @@ test('products', () => {
 
 test('mentions and references in Notion text are neutralised', () => {
   const out = d(data(), data({ ki: { items: [ki({ title: 'ping @bob see o/r#12' })] } }));
-  assert.ok(out[0].includes('@‍bob') && out[0].includes('‍#12'));
-  assert.ok(!/@(?!‍)/.test(out[0]) && !/(?<!‍)#/.test(out[0]));
+  assert.ok(out[0].includes('@\u200dbob') && out[0].includes('\u200d#12'));
+  assert.ok(!/@(?!\u200d)/.test(out[0]) && !/(?<!\u200d)#/.test(out[0]));
 });
 
 test('a record moved to another product and a versions list that only changed', () => {

@@ -4,7 +4,7 @@ const STATUS = { investigating: 'Investigating', planned: 'Planned', fixed: 'Fix
 const status = (s) => STATUS[s] || s;
 
 // a zero-width joiner stops @name from pinging and owner/repo#N from cross-referencing
-const safe = (t) => String(t).replace(/@/g, '@‍').replace(/#/g, '‍#');
+const safe = (t) => String(t).replace(/@/g, '@\u200d').replace(/#/g, '\u200d#');
 
 const byId = (list) => new Map((list || []).map((r) => [r.id, r]));
 
