@@ -10,9 +10,11 @@
 .cf-l i { font-style: normal; opacity: .65; margin-left: 6px; }
 .cf-seg { display: flex; flex-wrap: wrap; gap: 8px; }
 .cf-seg span { font: 500 13px var(--f-mono); padding: 6px 13px; border: 1px solid var(--line); border-radius: 6px; color: var(--mute); cursor: pointer; transition: color .15s, border-color .15s, background .15s; }
-.cf-seg span:not(.on):hover { color: var(--ink); border-color: color-mix(in srgb, var(--ink) 45%, transparent); background: color-mix(in srgb, var(--ink) 4%, transparent); }
-.cf-seg span:focus-visible { outline: 1px solid var(--ink); outline-offset: 2px; }
+.cf-seg span:not(.on):hover, .cf-seg span:not(.on):focus-visible { color: var(--ink); border-color: color-mix(in srgb, var(--ink) 45%, transparent); background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.cf-seg span:focus-visible { outline: none; }
 .cf-seg span.on { color: var(--ground); background: var(--ink); border-color: var(--ink); }
+// the picked one is already as bright as it gets: on focus it burns with a soft glow
+.cf-seg span.on:focus-visible { box-shadow: 0 0 12px color-mix(in srgb, var(--ink) 45%, transparent); }
 .cf input, .cf textarea { font: 400 15px/1.5 var(--f-shell); color: var(--ink); background: #17181c; border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; resize: vertical; outline: none; transition: border-color .15s, box-shadow .15s; }
 .cf input::placeholder, .cf textarea::placeholder { color: #5d616c; }
 .cf input:focus, .cf textarea:focus { border-color: color-mix(in srgb, var(--ink) 55%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 8%, transparent); }
@@ -21,6 +23,7 @@
 .cf-bug.off { display: none; }
 .cf-hint { font-size: 13.5px; color: var(--mute); margin-top: 2px; }   // part of the type field: where to look first for this type
 .cf-hint a { color: var(--ink); border-bottom: 1px solid var(--line); text-decoration: none; cursor: pointer; }
+.cf-hint a:hover, .cf-hint a:focus-visible { border-bottom-color: var(--ink); outline: none; }
 .cf-hint.off { display: none; }
 .cf-err { display: none; font: 500 12.5px var(--f-mono); color: #F26B6B; }
 .cf.bad #cfMsg { border-color: #F26B6B; }
@@ -118,7 +121,7 @@ button.neon { background: none; font-family: inherit; }
 .ki-sec summary::-webkit-details-marker { display: none; }
 .ki-sec summary::before { content: "+"; display: inline-block; width: 18px; }
 .ki-sec[open] summary::before { content: "−"; }
-.ki-sec summary:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.ki-sec summary:hover, .ki-sec summary:focus-visible { outline: none; color: var(--ink); background: color-mix(in srgb, var(--ink) 4%, transparent); }
 .ki-sec table.ki { margin-bottom: 0; }
 
 table.ki { width: 100%; border-collapse: collapse; font-size: 14.5px; margin-bottom: 60px; }
@@ -133,10 +136,10 @@ table.ki { width: 100%; border-collapse: collapse; font-size: 14.5px; margin-bot
 
 // a row is a button: the hand, nothing selected; what opens under it (description, steps, code) is selectable
 .ki-r { scroll-margin-top: 90px; cursor: pointer; -webkit-user-select: none; user-select: none; }
-.ki-r:focus-visible { outline: 1px solid var(--lit); outline-offset: -1px; }
+.ki-r:focus-visible { outline: none; }
 .ki-r td { transition: background .15s; }
-.ki-r:hover td { background: color-mix(in srgb, var(--ink) 4%, transparent); }
-.ki-r:hover td:first-child::before { color: var(--ink); }
+.ki-r:hover td, .ki-r:focus-visible td { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.ki-r:hover td:first-child::before, .ki-r:focus-visible td:first-child::before { color: var(--ink); }
 // the sign hangs left of the title: a long title wraps under itself, not under the sign (and the branch under it)
 .ki-r td:first-child { padding-left: 26px; text-indent: -18px; }
 .ki-r td:last-child { padding-right: 8px; }
@@ -160,7 +163,7 @@ table.ki { width: 100%; border-collapse: collapse; font-size: 14.5px; margin-bot
 
 .ki-body { max-width: 640px; color: #CDD1D9; font-size: 14.5px; }
 .ki-body a { color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--line); }
-.ki-body a:hover { border-bottom-color: var(--ink); }
+.ki-body a:hover, .ki-body a:focus-visible { border-bottom-color: var(--ink); outline: none; }
 .ki-body p { margin: 0 0 10px; }
 .ki-body h4 { margin: 14px 0 6px; font: 500 11.5px var(--f-mono); text-transform: uppercase; letter-spacing: .06em; color: var(--mute); }
 .ki-body ol { margin: 0 0 10px; padding-left: 20px; }
@@ -182,7 +185,7 @@ dl.ki-meta { margin: 12px 0 0; display: flex; flex-wrap: wrap; column-gap: 8px; 
 
 // "#" after the title copies the link: shown on hover and on an open row
 .ki-anchor { display: none; margin-left: 10px; font: 500 12.5px var(--f-mono); color: var(--mute); cursor: pointer; transition: color .15s; }
-.ki-anchor:hover { color: var(--ink); }
+.ki-anchor:hover, .ki-anchor:focus-visible { color: var(--ink); outline: none; }
 .ki-r:hover .ki-anchor, .ki-r.open .ki-anchor, .ki-anchor:focus-visible { display: inline; }
 .ki-anchor.ok { color: var(--ok); }
 

@@ -119,5 +119,5 @@ test('links in known issue bodies look like the site links', () => {
   assert.ok(m, '.ki-body a rule');
   assert.match(m[0], /border-bottom:\s*1px solid var\(--line\)/);
   assert.match(m[0], /text-decoration:\s*none/);
-  assert.match(css, /\.ki-body a:hover\s*\{[^}]*border-(bottom-)?color:\s*var\(--ink\)/);
+  assert.match(css, /\.ki-body a:hover(?:,\.ki-body a:focus-visible)?\s*\{[^}]*border-(bottom-)?color:\s*var\(--ink\)/);
 });
