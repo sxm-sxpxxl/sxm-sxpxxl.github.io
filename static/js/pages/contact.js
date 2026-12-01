@@ -9,7 +9,7 @@
 import { formState, validateFile, canSend, blocksBug, hintFor, NOT_RELEASED, productFromQuery, doneLine } from '../contact/form-state.js';
 import { sendReport } from '../contact/send.js';
 import { copyText, copySay } from '../copy.js';
-import { parseDeepLink, countsFor } from '../contact/issues.js';
+import { parseDeepLink, countsFor, listParts } from '../contact/issues.js';
 
 // the words of a type's hint that are a link, and the section each one scrolls to
 const HINT_LINKS = [['known issues ↓', '#ki'], ['FAQ ↓', '#faq']];
@@ -256,17 +256,20 @@ export function mount(root, ctx) {
   for (const a of root.querySelectorAll('.ki-body a[href^="http"]')) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
   const rows = [...root.querySelectorAll('#ki .ki-r, #faq .ki-r')];
   const kiItems = [...root.querySelectorAll('#ki .ki-r')].map((r) => ({ product: r.dataset.prod, status: r.querySelector('.st').classList[1] }));
-  const openSec = root.querySelector('.ki-unfixed'), fixedSec = $('kiFixedSec');
-  const emptyOpen = $('kiOpen').querySelector('.ki-empty'), emptyFaq = $('faqList').querySelector('.ki-empty');
+  const openSec = root.querySelector('.ki-unfixed'), fixedSec = root.querySelector('#kiFixedSec'), faqTable = root.querySelector('#faqList'); // absent when the whole list is empty
   const showRecords = ({ product: key, name }) => {
     for (const r of rows) r.classList.toggle('hide', r.dataset.prod !== key);
     for (const b of root.querySelectorAll('.cur-prod')) b.textContent = name;
     const { open, fixed } = countsFor(kiItems, key);
-    openSec.querySelector('summary').textContent = `not fixed (${open})`;
-    fixedSec.querySelector('summary').textContent = `fixed (${fixed})`;
-    emptyOpen.hidden = open > 0;
-    fixedSec.hidden = fixed === 0;
-    emptyFaq.hidden = rows.some((r) => r.dataset.prod === key && r.closest('#faq'));
+    if (openSec) openSec.querySelector('summary').textContent = `not fixed (${open})`;
+    if (fixedSec) fixedSec.querySelector('summary').textContent = `fixed (${fixed})`;
+    const faq = rows.filter((r) => r.dataset.prod === key && r.closest('#faq')).length;
+    const show = listParts({ open, fixed }, faq);
+    if (openSec) openSec.hidden = !show.openSec;
+    $('kiNone').hidden = !show.openNone;
+    if (fixedSec) fixedSec.hidden = !show.fixedSec;
+    if (faqTable) faqTable.hidden = !show.faqTable;
+    $('faqNone').hidden = !show.faqNone;
   };
   on(page, 'productchange', (e) => showRecords(e.detail));
   showRecords({ product, name: products.find((p) => p.key === product).name });

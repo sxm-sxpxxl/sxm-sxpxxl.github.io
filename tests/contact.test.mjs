@@ -127,3 +127,22 @@ test('collapsed known issue sections stand together like one list', () => {
   assert.match(css, /\.ki-unfixed\{[^}]*margin:0 0 20px/);
   assert.match(css, /\.ki-unfixed:not\(\[open\]\)\{[^}]*margin-bottom:4px/);
 });
+
+test('empty known issues and faq lists are one line: no not-fixed section, no table header', async () => {
+  const { buildWith } = await import('./helpers/site.mjs');
+  const { readFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const out = buildWith({ 'data/known-issues.json': '{ "items": [] }', 'data/faq.json': '{ "items": [] }' });
+  const html = readFileSync(join(out, 'contact', 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /not fixed \(/);
+  assert.doesNotMatch(html, /<th>(Issue|Question)<\/th>/);
+  assert.match(html, /<div class="muted ki-none" id="kiNone">Nothing here for this product\.<\/div>/);
+  assert.match(html, /<div class="muted ki-none" id="faqNone">No questions for this product yet\.<\/div>/);
+});
+
+test('with records the lines are hidden and the sections and headers stay', () => {
+  const html = readPage('/contact');
+  assert.match(html, /<div class="muted ki-none" id="kiNone" hidden>/);
+  assert.match(html, /not fixed \(\d+\)/);
+  assert.match(html, /<th>Question<\/th>/);
+});
