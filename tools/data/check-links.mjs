@@ -37,7 +37,7 @@ async function status(url, method, f) {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       code = (await f(url, opts(method))).status;
-      if (code < 500) return code;
+      if (code < 500 || code > 599) return code;
     } catch {
       code = null;
     }
@@ -48,9 +48,8 @@ async function status(url, method, f) {
 export async function checkLink(url, { fetch: f = fetch } = {}) {
   let code = await status(url, 'HEAD', f);
   if (code === 405) code = await status(url, 'GET', f);
-  if (code === null || code >= 500 || code === 404 || code === 410) return 'broken';
-  if (code === 401 || code === 403 || code === 429) return 'unknown';
-  return code < 400 ? 'ok' : 'unknown';
+  if (code === null || (code >= 500 && code <= 599) || code === 404 || code === 410) return 'broken';
+  return code < 400 ? 'ok' : 'unknown'; // 401, 403, 429 and odd codes such as 999 stay unknown
 }
 
 async function main() {

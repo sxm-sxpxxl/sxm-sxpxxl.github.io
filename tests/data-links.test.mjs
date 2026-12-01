@@ -60,3 +60,14 @@ test('checkLink sends the follow-redirect and user-agent options', async () => {
   assert.equal(seen.redirect, 'follow');
   assert.equal(seen.headers['User-Agent'], 'persona-links');
 });
+
+test('checkLink leaves non-standard statuses unknown and only 500-599 broken', async () => {
+  let calls = 0;
+  assert.equal(await checkLink('u', { fetch: async () => { calls++; return { status: 999 }; } }), 'unknown');
+  assert.equal(calls, 1);
+  calls = 0;
+  assert.equal(await checkLink('u', { fetch: async () => { calls++; return { status: 503 }; } }), 'broken');
+  assert.equal(calls, 2);
+  let n = 0;
+  assert.equal(await checkLink('u', { fetch: async () => ({ status: ++n === 1 ? 503 : 200 }) }), 'ok');
+});
