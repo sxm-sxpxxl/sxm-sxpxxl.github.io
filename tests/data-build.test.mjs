@@ -159,6 +159,31 @@ test('a product without a row keeps empty price and link and warns', async () =>
   assert.equal(warnings.length, 5);
 });
 
+test('suffixed tags give plain versions and package.json is read at the original tag', async () => {
+  const seen = [];
+  const f = fakes({ imageUrl: null });
+  f.github = {
+    tags: async (repo) => (repo.endsWith('chart') ? ['v0.9.15-beta', 'v0.9.14-beta'] : ['7.0.2', '7.0.1']),
+    file: async (repo, path, ref) => { seen.push(ref); return JSON.stringify({ unity: '6000.0' }); },
+  };
+  const { files } = await buildData({ ...f, sources, products });
+  assert.deepEqual(seen, ['v0.9.15-beta', '7.0.2']);
+  const live = JSON.parse(files['live.json']).products['ui-line-chart'];
+  assert.equal(live.version, '0.9.15');
+  assert.deepEqual(live.versions, ['0.9.15', '0.9.14']);
+});
+
+test('when a plain and a suffixed tag collapse, package.json is read at the plain tag', async () => {
+  const seen = [];
+  const f = fakes({ imageUrl: null });
+  f.github = {
+    tags: async (repo) => (repo.endsWith('chart') ? ['v0.9.14-beta', 'v0.9.14'] : ['7.0.2']),
+    file: async (repo, path, ref) => { seen.push(ref); return JSON.stringify({ unity: '6000.0' }); },
+  };
+  await buildData({ ...f, sources, products });
+  assert.deepEqual(seen, ['v0.9.14', '7.0.2']);
+});
+
 test('missingSources names every empty value', () => {
   assert.deepEqual(missingSources(sources, products), []);
   const empty = { notion: { known_issues: '', faq: '', products: '' },

@@ -1,7 +1,7 @@
 // Joins Notion and GitHub into the three data files. No file or network access of its own:
 // readers come in as `notion` and `github`, results go out as strings.
 import { createHash } from 'node:crypto';
-import { releases, unityLabel } from './versions.mjs';
+import { releases, parseTag, unityLabel } from './versions.mjs';
 import { kiRecord, faqRecord, productLive } from './records.mjs';
 import { blocksToHtml } from './blocks.mjs';
 
@@ -49,9 +49,12 @@ export async function buildData({ notion, github, sources, products }) {
     const versions = releases(tags);
     releasesByProduct[key] = versions;
     tagOf[key] = {};
+    const plainSeen = new Set();
     for (const t of tags) {
-      const m = /^v?(\d+\.\d+\.\d+)$/.exec(String(t).trim());
-      if (m && !(m[1] in tagOf[key])) tagOf[key][m[1]] = t;
+      const p = parseTag(t);
+      if (!p) continue;
+      if (p.plain ? !plainSeen.has(p.version) : !(p.version in tagOf[key])) tagOf[key][p.version] = t;
+      if (p.plain) plainSeen.add(p.version);
     }
     if (versions.length === 0) warnings.push(`${key}: no release tags found`);
   }

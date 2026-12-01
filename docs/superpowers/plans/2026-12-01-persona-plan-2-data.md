@@ -148,7 +148,7 @@ triggers).
 
 **Interfaces:**
 - Produces:
-  - `releases(tagNames: string[]) → string[]` — только `x.y.z` (с `v` или без), без префикса, по убыванию semver;
+  - `releases(tagNames: string[]) → string[]` — теги `x.y.z` (с `v` или без) и с суффиксом пре-релиза (`-alpha`, `-beta`, `-rc.1`), без префикса и суффикса, по убыванию semver; `v0.9.14` и `v0.9.14-beta` — одна версия, остальные теги («latest», «1.0») пропускаются;
   - `unityLabel(unity: string) → string` — `"6000.0"` → `"6.0+"`, `"6000.3"` → `"6.3+"`, `"2022.3"` → `"2022.3+"`;
     пусто → `""`;
   - `kiVersions({ status, first, fix }, releases) → { status, version, affects, fix, warnings: string[] }`

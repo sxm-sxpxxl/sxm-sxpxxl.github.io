@@ -7,11 +7,17 @@ const cmp = (a, b) => {
 };
 const DASH = ' – ';
 
+// A tag is `v?X.Y.Z` with an optional pre-release suffix (-alpha, -beta, -rc.1); anything else is not a release.
+export function parseTag(tag) {
+  const m = /^v?(\d+\.\d+\.\d+)(-[0-9A-Za-z.]+)?$/.exec(String(tag).trim());
+  return m ? { version: m[1], plain: !m[2] } : null;
+}
+
 export function releases(tagNames) {
   const out = [];
   for (const t of tagNames || []) {
-    const m = /^v?(\d+\.\d+\.\d+)$/.exec(String(t).trim());
-    if (m && !out.includes(m[1])) out.push(m[1]);
+    const p = parseTag(t);
+    if (p && !out.includes(p.version)) out.push(p.version);
   }
   return out.sort((a, b) => cmp(b, a));
 }
