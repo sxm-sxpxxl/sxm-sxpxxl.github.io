@@ -72,3 +72,12 @@ test('fixed with no release below the fix version warns', () => {
   assert.equal(r.warnings.length, 1); assert.match(r.warnings[0], /no release lies below/);
   assert.equal(r.version, '—'); assert.equal(r.fix, 'in 0.9.10');
 });
+
+test('a product without releases treats a first affected version as unversioned and does not warn', () => {
+  let r = kiVersions({ status: 'investigating', first: '0.9.12', fix: '' }, []);
+  assert.deepEqual(r, { status: 'investigating', version: '—', affects: 'all versions', fix: '—', warnings: [] });
+  r = kiVersions({ status: 'fixed', first: '0.9.12', fix: '1.0.0' }, []);
+  assert.deepEqual(r, { status: 'planned', version: '—', affects: 'all versions', fix: 'planned for 1.0.0', warnings: [] });
+  r = kiVersions({ status: 'wontfix', first: '0.9.12', fix: '' }, []);
+  assert.deepEqual(r, { status: 'wontfix', version: '—', affects: 'all versions', fix: 'not planned', warnings: [] });
+});

@@ -36,6 +36,7 @@ export function kiVersions({ status, first, fix }, rels) {
   const list = [...(rels || [])].sort((a, b) => cmpVersion(b, a));
   const latest = list[0] || '—';
   first = (first || '').trim().replace(/^v/, ''); fix = (fix || '').trim().replace(/^v/, '');
+  if (!list.length) first = ''; // nothing is released: every issue affects all versions
   const released = fix && list.includes(fix);
   let out = status, version = latest, fixText = '—';
 

@@ -59,6 +59,8 @@ export function mount(root, ctx) {
     const { versions } = products.find((p) => p.key === product);
     const shown = versions.length ? pkg : noRelease, other = versions.length ? noRelease : pkg;
     if (!shown.isConnected) { other.replaceWith(shown); shown.id = 'cfPkg'; other.removeAttribute('id'); }
+    const label = shown.closest('.cf-f').querySelector('label');
+    if (versions.length) label.htmlFor = 'cfPkg'; else label.removeAttribute('for'); // a label next to plain text has nothing to point at
     if (!versions.length) return;
     const list = versions.map((v, k) => {
       const o = document.createElement('option');
@@ -203,7 +205,7 @@ export function mount(root, ctx) {
     const t = type();
     if (blocksBug({ type: t, versions: current().versions })) return;
     if (!canSend({ message: msg.value })) { cf.classList.add('bad'); msg.focus(); return; }
-    const s = { type: t, product, version: pkg.value, attached: !!attached };
+    const s = { type: t, product, version: current().versions.length ? pkg.value : '', attached: !!attached };
     sending = true;
     refreshSend();
     try {
