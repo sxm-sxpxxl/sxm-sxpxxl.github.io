@@ -15,7 +15,8 @@ export function parseDeepLink(hash) {
 
 // what the lists show for one product: an empty list is one line, with no section and no table header
 export function listParts({ open, fixed }, faq) {
-  return { openSec: open > 0, openNone: open === 0, fixedSec: fixed > 0, faqTable: faq > 0, faqNone: faq === 0 };
+  const openText = fixed > 0 ? 'No open issues for this product.' : 'Nothing here for this product.';
+  return { openSec: open > 0, openNone: open === 0, openText, fixedSec: fixed > 0, faqTable: faq > 0, faqNone: faq === 0 };
 }
 
 // the two counters of one product: not fixed (investigating, planned, won't fix) and fixed

@@ -146,3 +146,22 @@ test('with records the lines are hidden and the sections and headers stay', () =
   assert.match(html, /not fixed \(\d+\)/);
   assert.match(html, /<th>Question<\/th>/);
 });
+
+test('the empty-list line looks like the section summaries', () => {
+  const css = readOut('main.css');
+  assert.match(css, /\.ki-none\{[^}]*font:400 12\.5px var\(--f-mono\)[^}]*color:var\(--mute\)[^}]*padding:10px 8px[^}]*margin:6px -8px 0/);
+  assert.match(css, /\.ki-none::before\{[^}]*content:"— "/);
+  assert.match(css, /\.ki-none[^{]*\{[^}]*user-select:none/);
+});
+
+test('only fixed records: the line says no open issues and the fixed section stays', async () => {
+  const { buildWith } = await import('./helpers/site.mjs');
+  const { readFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const item = { id: 1, slug: 'a', product: 'ui-line-chart', title: 'A', line: 'l', version: '1.0', status: 'fixed', body_html: '<p>x</p>', affects: 'all versions', reported: '2026-01-01', fix: 'in 1.0' };
+  const out = buildWith({ 'data/known-issues.json': JSON.stringify({ items: [item] }) });
+  const html = readFileSync(join(out, 'contact', 'index.html'), 'utf8');
+  assert.match(html, /<div class="muted ki-none" id="kiNone">No open issues for this product\.<\/div>/);
+  assert.match(html, /fixed \(1\)/);
+  assert.doesNotMatch(html, /not fixed \(/);
+});

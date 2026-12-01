@@ -24,8 +24,8 @@ test('counts per product', () => {
 
 test('listParts: the empty list is one line, no section and no header', async () => {
   const { listParts } = await import('../static/js/contact/issues.js');
-  assert.deepEqual(listParts({ open: 2, fixed: 1 }, 3), { openSec: true, openNone: false, fixedSec: true, faqTable: true, faqNone: false });
-  assert.deepEqual(listParts({ open: 0, fixed: 1 }, 0), { openSec: false, openNone: true, fixedSec: true, faqTable: false, faqNone: true });
-  assert.deepEqual(listParts({ open: 0, fixed: 0 }, 1), { openSec: false, openNone: true, fixedSec: false, faqTable: true, faqNone: false });
-  assert.deepEqual(listParts({ open: 1, fixed: 0 }, 0), { openSec: true, openNone: false, fixedSec: false, faqTable: false, faqNone: true });
+  assert.deepEqual(listParts({ open: 2, fixed: 1 }, 3), { openSec: true, openNone: false, openText: 'No open issues for this product.', fixedSec: true, faqTable: true, faqNone: false });
+  assert.deepEqual(listParts({ open: 0, fixed: 1 }, 0), { openSec: false, openNone: true, openText: 'No open issues for this product.', fixedSec: true, faqTable: false, faqNone: true });
+  assert.deepEqual(listParts({ open: 0, fixed: 0 }, 1), { openSec: false, openNone: true, openText: 'Nothing here for this product.', fixedSec: false, faqTable: true, faqNone: false });
+  assert.deepEqual(listParts({ open: 1, fixed: 0 }, 0), { openSec: true, openNone: false, openText: 'Nothing here for this product.', fixedSec: false, faqTable: false, faqNone: true });
 });

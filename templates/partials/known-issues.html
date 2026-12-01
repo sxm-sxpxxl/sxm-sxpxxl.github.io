@@ -6,7 +6,7 @@
 {{< label nn="05" name="known issues" />}}
 <div>
 <div class="muted ki-lead" id="kiLead">Known issues in <b class="cur-prod">{{ first_name }}</b>. Check here first — your problem may already have a workaround. Click an issue for details.</div>
-<div class="muted ki-none" id="kiNone"{% if n_open > 0 %} hidden{% endif %}>Nothing here for this product.</div>
+<div class="muted ki-none" id="kiNone"{% if n_open > 0 %} hidden{% endif %}>{% if n_open == 0 and n_fixed > 0 %}No open issues for this product.{% else %}Nothing here for this product.{% endif %}</div>
 {% if n_open > 0 %}<details class="ki-sec ki-unfixed" open><summary class="mono">not fixed ({{ n_open }})</summary>
 <table class="ki ki-iss" id="kiOpen">
 <tr><th>Issue</th><th>Version</th><th>Status</th></tr>

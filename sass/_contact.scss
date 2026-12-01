@@ -115,6 +115,9 @@ button.neon { background: none; font-family: inherit; }
 // the leads name the product now shown
 .ki-lead { margin-bottom: 8px; }
 .ki-lead b { color: var(--ink); font-weight: 500; }
+// the empty-list line is a terminal line like the section summaries (same 8 px in and out, so it stands flush with them)
+.ki-none { font: 400 12.5px var(--f-mono); color: var(--mute); padding: 10px 8px; margin: 6px -8px 0; }
+.ki-none::before { content: "— "; }
 .ki-unfixed { margin: 0 0 20px; }
 .ki-unfixed:not([open]) { margin-bottom: 4px; }   // collapsed, the two section lines stand together like one list
 .ki-fixed { margin: 0 0 60px; }
@@ -191,7 +194,7 @@ dl.ki-meta { margin: 12px 0 0; display: flex; flex-wrap: wrap; column-gap: 8px; 
 .ki-anchor.ok { color: var(--ok); }
 
 // the interface is not selectable
-.ki-sec > summary, .ki th, .ki-meta dt, .ki-anchor { -webkit-user-select: none; user-select: none; }
+.ki-sec > summary, .ki-none, .ki th, .ki-meta dt, .ki-anchor { -webkit-user-select: none; user-select: none; }
 
 // phones: the Version column goes, the code wraps, the facts become a column
 @media (max-width: 700px) {

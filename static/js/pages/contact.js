@@ -267,6 +267,7 @@ export function mount(root, ctx) {
     const show = listParts({ open, fixed }, faq);
     if (openSec) openSec.hidden = !show.openSec;
     $('kiNone').hidden = !show.openNone;
+    $('kiNone').textContent = show.openText;
     if (fixedSec) fixedSec.hidden = !show.fixedSec;
     if (faqTable) faqTable.hidden = !show.faqTable;
     $('faqNone').hidden = !show.faqNone;
