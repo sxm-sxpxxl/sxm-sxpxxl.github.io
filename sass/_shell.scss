@@ -2,6 +2,12 @@
 
 body { margin: 0; background: var(--ground); }
 
+// keyboard focus looks like hover, without rectangles (only :focus-visible: a mouse click shows nothing). Each control adds
+// :focus-visible to its own hover rule; this thin ring is the net for anything that has none, and sits before them so they win
+:focus-visible { outline: 1px solid color-mix(in srgb, var(--ink) 35%, transparent); outline-offset: 3px; border-radius: 3px; }
+// a container the script focuses by hand (the page, the thanks) is not a control
+[tabindex="-1"]:focus-visible { outline: none; }
+
 .px {
   --lit: var(--ink); --act: var(--ink);
   position: relative; isolation: isolate; overflow: hidden; min-height: 100vh;
@@ -21,7 +27,7 @@ body[data-tab="sxm"] .px { --lit: var(--cy); --act: var(--or); }
 
 .tabs { display: flex; align-items: center; gap: 28px; }
 .tab { font-weight: 600; font-size: 13.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--mute); text-decoration: none; cursor: pointer; transition: color .15s, text-shadow .15s; }
-.tab:hover { color: var(--ink); }
+.tab:hover, .tab:focus-visible { color: var(--ink); outline: none; }
 .tab.on { color: var(--lit); text-shadow: 0 0 10px color-mix(in srgb, var(--lit) 60%, transparent), 0 0 24px color-mix(in srgb, var(--lit) 25%, transparent); }
 
 // the project tabs read as a metro line: a dot before each name (done filled, in progress half, seed an empty ring)
@@ -45,20 +51,23 @@ body[data-tab="sxm"] .px { --lit: var(--cy); --act: var(--or); }
 .tab[data-p="sxm"]:not(.on) { --c: color-mix(in srgb, var(--cy) 78%, var(--ground)); }
 .tab[data-p="sxm"]:not(.on) .tl { color: color-mix(in srgb, var(--cy) 78%, var(--ground)); }
 .tab[data-p="sxm"]:not(.on) .t-o { color: color-mix(in srgb, var(--or) 78%, var(--ground)); }
-.tab[data-p="sxm"]:not(.on):hover { --c: var(--cy); }
-.tab[data-p="sxm"]:not(.on):hover .tl { color: var(--cy); text-shadow: 0 0 10px color-mix(in srgb, var(--cy) 60%, transparent), 0 0 24px color-mix(in srgb, var(--cy) 25%, transparent); }
-.tab[data-p="sxm"]:not(.on):hover .t-o { color: var(--or); text-shadow: 0 0 10px color-mix(in srgb, var(--or) 60%, transparent), 0 0 24px color-mix(in srgb, var(--or) 25%, transparent); }
+.tab[data-p="sxm"]:not(.on):is(:hover, :focus-visible) { --c: var(--cy); }
+.tab[data-p="sxm"]:not(.on):is(:hover, :focus-visible) .tl { color: var(--cy); text-shadow: 0 0 10px color-mix(in srgb, var(--cy) 60%, transparent), 0 0 24px color-mix(in srgb, var(--cy) 25%, transparent); }
+.tab[data-p="sxm"]:not(.on):is(:hover, :focus-visible) .t-o { color: var(--or); text-shadow: 0 0 10px color-mix(in srgb, var(--or) 60%, transparent), 0 0 24px color-mix(in srgb, var(--or) 25%, transparent); }
 
 // Etudes is graphite, Metta Corpse is ash: no glow, the dot of the open tab does not glow either
 .tab[data-p="etudes"] { --c: #9AA0A8; color: #9AA0A8; }
-.tab[data-p="etudes"]:is(:hover, .on) { --c: #E2E5EA; color: #E2E5EA; text-shadow: none; }
+.tab[data-p="etudes"]:is(:hover, :focus-visible, .on) { --c: #E2E5EA; color: #E2E5EA; text-shadow: none; }
 .tab[data-p="metta"] { --c: #8E887F; color: #8E887F; }
-.tab[data-p="metta"]:is(:hover, .on) { --c: #D6D1C8; color: #D6D1C8; text-shadow: none; }
+.tab[data-p="metta"]:is(:hover, :focus-visible, .on) { --c: #D6D1C8; color: #D6D1C8; text-shadow: none; }
 .tab[data-p="etudes"].on::before, .tab[data-p="metta"].on::before { box-shadow: none; }
 
 // the room of "off" either way, so switching to "on" does not shift the header
 .snd { font: 500 13px var(--f-mono); cursor: pointer; padding: 0 0 0 22px; border: 0; border-left: 1px solid var(--line); background: none; color: inherit;
   display: inline-flex; align-items: center; }
+// no hover look of its own before: now a soft glow on the label, for the mouse and the keyboard alike
+.snd { transition: text-shadow .15s; }
+.snd:hover, .snd:focus-visible { outline: none; text-shadow: 0 0 10px color-mix(in srgb, var(--ink) 55%, transparent); }
 .snd b { font-weight: 500; color: var(--ink); width: 3ch; white-space: nowrap; text-align: left; }
 
 // shared utilities
@@ -83,10 +92,12 @@ h1.big { font-weight: 900; font-size: 104px; line-height: .9; letter-spacing: -.
 
 // secondary link and action button (a neon tube)
 .lnk { font-family: var(--f-mono); font-size: 13px; color: var(--ink); text-decoration: none; cursor: pointer; border-bottom: 1px solid var(--line); white-space: nowrap; }
-.lnk:hover { border-color: var(--ink); }
+.lnk:hover, .lnk:focus-visible { border-color: var(--ink); outline: none; }
 .neon { display: inline-flex; align-items: center; gap: 10px; padding: 11px 24px; border-radius: 999px; border: 2px solid var(--act); color: var(--ink); text-decoration: none; white-space: nowrap;
   font-weight: 700; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; transition: box-shadow .2s, text-shadow .2s, background .2s; }
-.neon:hover { box-shadow: 0 0 16px color-mix(in srgb, var(--act) 60%, transparent), inset 0 0 10px color-mix(in srgb, var(--act) 35%, transparent); text-shadow: 0 0 8px color-mix(in srgb, var(--act) 80%, transparent); }
+.neon:focus-visible { outline: none; }
+.neon:not(:disabled):hover, .neon:not(:disabled):focus-visible { box-shadow: 0 0 16px color-mix(in srgb, var(--act) 60%, transparent), inset 0 0 10px color-mix(in srgb, var(--act) 35%, transparent); text-shadow: 0 0 8px color-mix(in srgb, var(--act) 80%, transparent); }
+.neon:disabled { border-color: var(--mute); color: var(--mute); opacity: .6; cursor: default; box-shadow: none; text-shadow: none; }
 
 // the interface is not selectable, the content is; the email stays selectable
 .bar, .mnu-ov, .lbl, .neon, .lnk { -webkit-user-select: none; user-select: none; }

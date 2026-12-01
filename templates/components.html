@@ -1,12 +1,12 @@
 {% component label(nn, name) %}<div class="lbl"><b>{{ nn }}</b> / {{ name }}</div>{% endcomponent %}
 {% component badge(k, v, accent = false) %}<span><i>{{ k }}</i><b{% if accent %} class="pr"{% endif %}>{{ v }}</b></span>{% endcomponent %}
 {% component link_or_nothing(url, text, class) %}{% if url %}<a class="{{ class }}" href="{{ url }}">{{ text }}</a>{% endif %}{% endcomponent %}
-{% component product(p, n, first = false) %}<div class="prod{% if first %} open{% endif %}" data-key="{{ p.key }}">
+{% component product(p, l, n, first = false) %}<div class="prod{% if first %} open{% endif %}" data-key="{{ p.key }}">
 <div class="ph"><span class="i">{% if n < 10 %}0{% endif %}{{ n }}</span><img class="pthumb" src="/img/sxm/{{ p.thumb }}" alt=""><span class="t">{{ p.name }}<small>{{ p.line }}</small></span><span class="pm"><span class="pm-l"></span><span class="pm-c"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg></span></span></div>
 <div class="pb">
-<div class="badges">{{< badge k="version" v={p.version} />}}{{< badge k="unity" v={p.unity} />}}{% if p.store and p.asset_store_url == "" %}{{< badge k="store" v="coming soon" />}}{% else %}{{< badge k="price" v={p.price} accent={true} />}}{% endif %}{% if p.license %}{{< badge k="license" v={p.license} />}}{% endif %}</div>
+<div class="badges">{% if l.version != "" %}{{< badge k="version" v={l.version} />}}{% endif %}{{< badge k="unity" v={l.unity} />}}{% if p.store and l.asset_store_url == "" %}{{< badge k="store" v="coming soon" />}}{% else %}{{< badge k="price" v={l.price} accent={true} />}}{% endif %}{% if p.license %}{{< badge k="license" v={p.license} />}}{% endif %}</div>
 <div class="muted desc">{{ p.description }}</div>
-<div class="acts">{% if p.store %}{% if p.asset_store_url == "" %}{{< link_or_nothing url={p.docs_url} text="Docs →" class="neon" />}}{% else %}{{< link_or_nothing url={p.asset_store_url} text="Asset Store →" class="neon" />}}{{< link_or_nothing url={p.docs_url} text="Docs ↗" class="lnk" />}}{% endif %}{% else %}{{< link_or_nothing url={p.github_url} text="GitHub →" class="neon" />}}{{< link_or_nothing url={p.openupm_url} text="OpenUPM ↗" class="lnk" />}}{% endif %}</div>
+<div class="acts">{% if p.store %}{% if l.asset_store_url == "" %}{{< link_or_nothing url={p.docs_url} text="Docs →" class="neon" />}}{% else %}{{< link_or_nothing url={l.asset_store_url} text="Asset Store →" class="neon" />}}{{< link_or_nothing url={p.docs_url} text="Docs ↗" class="lnk" />}}{% endif %}{% else %}{{< link_or_nothing url={p.github_url} text="GitHub →" class="neon" />}}{{< link_or_nothing url={p.openupm_url} text="OpenUPM ↗" class="lnk" />}}{% endif %}</div>
 <div class="gal" data-i="0" data-frames="{% for f in p.frames %}/img/sxm/{{ f }}{% if not loop.last %} {% endif %}{% endfor %}">
 <div class="shot"><div class="view"><img src="/img/sxm/{{ p.frames | first }}" alt=""></div>
 <span class="arr l"><span class="c"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6 8.5 12l6 6"/></svg></span></span>

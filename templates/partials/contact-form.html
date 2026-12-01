@@ -3,7 +3,7 @@
 <div class="cf-f">
 <div class="cf-l">type</div>
 <div class="cf-seg" id="cfType"><span class="on" data-t="bug" role="button" tabindex="0">Bug</span><span data-t="question" role="button" tabindex="0">Question</span><span data-t="suggestion" role="button" tabindex="0">Suggestion</span></div>
-<div class="cf-hint" id="cfHint">Before reporting a bug, check the <a href="#ki">known issues ↓</a> — it may already have a workaround.</div>
+<div class="cf-hint" id="cfHint" aria-live="polite">Before reporting a bug, check the <a href="#ki">known issues ↓</a> — it may already have a workaround.</div>
 </div>
 <div class="cf-f">
 <label class="cf-l" for="cfMsg" id="cfMsgL">what happened and how to reproduce it</label>
@@ -12,7 +12,7 @@
 </div>
 <div class="cf-bug" id="cfBug">
 <div class="cf-2">
-<div class="cf-f"><label class="cf-l" for="cfPkg">package version</label><select id="cfPkg"><button type="button"><selectedcontent></selectedcontent></button>{% for v in first.versions %}<option value="{{ v }}"{% if loop.first %} selected{% endif %}>{{ v }}{% if loop.first %}<span class="cf-tag"><i> · </i>latest</span>{% endif %}</option>{% endfor %}</select></div>
+<div class="cf-f">{% if first_live.versions | length == 0 %}<label class="cf-l">package version</label><span class="cf-nov" id="cfPkg">not released yet</span>{% else %}<label class="cf-l" for="cfPkg">package version</label><select id="cfPkg"><button type="button"><selectedcontent></selectedcontent></button>{% for v in first_live.versions %}<option value="{{ v }}"{% if loop.first %} selected{% endif %}>{{ v }}{% if loop.first %}<span class="cf-tag"><i> · </i>latest</span>{% endif %}</option>{% endfor %}</select>{% endif %}</div>
 <div class="cf-f opt"><label class="cf-l" for="cfUnity">unity version <i>optional</i></label><input id="cfUnity" placeholder="e.g. 6000.0.84f1"></div>
 </div>
 <div class="cf-f opt">
@@ -27,7 +27,7 @@
 <div class="cf-note" id="cfNote">Without an email I can't ask you for details.</div>
 </div>
 <div class="cf-send">
-<button class="neon" id="cfSend" type="submit">Send →</button>
+<button class="neon" id="cfSend" type="submit" aria-describedby="cfHint">Send →</button>
 <span class="muted cf-or">or skip the form and email me at <span class="cf-mail"><a class="lnk mail" href="mailto:sxm.sxpxxl.dev@gmail.com">sxm.sxpxxl.dev@gmail.com</a><span class="cf-said" aria-live="polite"></span></span></span>
 </div>
 </form>

@@ -8,7 +8,7 @@
 .two p { margin: 0 0 14px; color: #CDD1D9; }
 // the project names in the text are links to their tabs
 .two p a { color: var(--ink); font-weight: 600; text-decoration: none; border-bottom: 1px solid var(--line); transition: border-color .15s; }
-.two p a:hover { border-color: var(--ink); }
+.two p a:hover, .two p a:focus-visible { border-color: var(--ink); outline: none; }
 
 // the photo: the whole 3:4 frame; its own border is none, four viewfinder corners stand just outside it
 .portrait { align-self: start; aspect-ratio: 3 / 4; position: relative; isolation: isolate; }
@@ -42,7 +42,7 @@
 .cr .use { color: var(--mute); }
 .cr .m { margin-top: 6px; font: 400 12px/1.5 var(--f-mono); color: var(--mute); }
 .cr a { color: inherit; text-decoration: none; border-bottom: 1px solid var(--line); }
-.cr a:hover { color: var(--ink); border-color: var(--ink); }
+.cr a:hover, .cr a:focus-visible { color: var(--ink); border-color: var(--ink); outline: none; }
 .cr a[href*="creativecommons"] { white-space: nowrap; }
 
 // a group longer than six people folds: the note above it names everyone, the details open on a click and slide down
@@ -50,7 +50,7 @@
 .cr-more > summary { display: inline-block; margin-top: 12px; list-style: none; cursor: pointer;
   font: 400 12.5px/1.5 var(--f-mono); color: var(--mute); border-bottom: 1px solid var(--line); }
 .cr-more > summary::-webkit-details-marker { display: none; }
-.cr-more > summary:hover { color: var(--ink); border-color: var(--ink); }
+.cr-more > summary:hover, .cr-more > summary:focus-visible { outline: none; color: var(--ink); border-color: var(--ink); }
 .cr-more > summary .cl, .cr-more[open] > summary .op { display: none; }
 .cr-more[open] > summary .cl { display: inline; }
 .cr-more::details-content { block-size: 0; overflow: hidden; opacity: 0;

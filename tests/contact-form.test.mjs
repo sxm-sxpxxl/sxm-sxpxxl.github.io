@@ -48,3 +48,18 @@ test('the stub send resolves after a short wait', async () => {
   await sendReport({});
   assert.ok(Date.now() - t >= 250);
 });
+
+test('a product without releases: Bug cannot be sent, the hint says why, other types are untouched', async () => {
+  const { NOT_RELEASED, hintFor } = await import('../static/js/contact/form-state.js');
+  assert.equal(NOT_RELEASED, 'not released yet');
+  const chart = { name: 'UI Line Chart', versions: [] }, factory = { name: 'UI Factory', versions: ['7.0.2'] };
+  assert.equal(canSend({ message: 'x', type: 'bug', versions: [] }), false);
+  assert.equal(canSend({ message: 'x', type: 'question', versions: [] }), true);
+  assert.equal(canSend({ message: 'x', type: 'suggestion', versions: [] }), true);
+  assert.equal(canSend({ message: 'x', type: 'bug', versions: ['7.0.2'] }), true);
+  assert.equal(canSend({ message: ' ', type: 'question', versions: [] }), false);
+  assert.equal(hintFor('bug', chart), "UI Line Chart isn't released yet — bug reports open with its first release. Questions and suggestions are welcome.");
+  assert.equal(hintFor('bug', factory), formState('bug').hint);
+  assert.equal(hintFor('question', chart), formState('question').hint);
+  assert.equal(hintFor('suggestion', chart), '');
+});

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 {% set products = load_data(path="data/products.toml") %}
+{% set live = load_data(path="data/live.json") %}
 <div class="page on" id="p-sxm">
 <div class="row sec">
 {{< label nn="02" name="sxm tools" />}}
@@ -19,7 +20,7 @@
 <div class="row sec">
 {{< label nn="02" name="tools" />}}
 <div class="prods">
-{% for p in products.product %}{{< product p={p} n={loop.index} first={loop.first} />}}{% endfor %}
+{% for p in products.product %}{{< product p={p} l={live.products[p.key]} n={loop.index} first={loop.first} />}}{% endfor %}
 </div>
 </div>
 <div class="row sec">

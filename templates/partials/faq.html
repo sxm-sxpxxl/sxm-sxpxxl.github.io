@@ -3,10 +3,10 @@
 {{< label nn="05" name="faq" />}}
 <div>
 <div class="muted ki-lead" id="faqLead">Questions people ask most about <b class="cur-prod">{{ first_name }}</b>. Click one for the answer.</div>
-<table class="ki" id="faqList">
+<div class="muted ki-none" id="faqNone"{% if faq.items | length > 0 %} hidden{% endif %}>No questions for this product yet.</div>
+{% if faq.items | length > 0 %}<table class="ki" id="faqList">
 <tr><th>Question</th></tr>
-<tr class="ki-empty" hidden><td class="muted">No questions for this product yet.</td></tr>
 {% for i in faq.items %}{{< faq_row i={i} />}}
-{% endfor %}</table>
+{% endfor %}</table>{% endif %}
 </div>
 </div>

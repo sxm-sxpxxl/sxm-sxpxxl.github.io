@@ -24,8 +24,8 @@ test('UI Line Chart before the store: Docs → and «store | coming soon»', () 
   assert.doesNotMatch(card, /Asset Store →/); assert.doesNotMatch(card, /\$19\.99/);
 });
 test('UI Line Chart in the store: Asset Store → with the price and Docs ↗', () => {
-  const toml = withDocs().replace('asset_store_url = ""', 'asset_store_url = "https://assetstore.unity.com/x"');
-  const card = cardOf(buildWith({ 'data/products.toml': toml }));
+  const live = readFileSync('data/live.json', 'utf8').replace('"asset_store_url": ""', '"asset_store_url": "https://assetstore.unity.com/x"');
+  const card = cardOf(buildWith({ 'data/products.toml': withDocs(), 'data/live.json': live }));
   assert.match(card, /href="https:\/\/assetstore\.unity\.com\/x"[^>]*>Asset Store →/); assert.match(card, /\$19\.99/);
   assert.match(card, /href="https:\/\/example\.com\/docs"[^>]*>Docs ↗/);
 });

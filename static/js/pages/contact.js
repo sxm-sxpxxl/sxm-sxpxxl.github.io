@@ -6,10 +6,10 @@
 //   'productchange' event       bubbles from #p-contact on every switch; event.detail = { product: key, name }
 // A link to a record (#ki-3-… / #faq-2-…) picks its product, opens it and scrolls to it, on mount and, when the router
 // only changes the hash on the open page, through the 'samepage' event app.js dispatches on #page (preventDefault = handled).
-import { formState, validateFile, canSend, productFromQuery, doneLine } from '../contact/form-state.js';
+import { formState, validateFile, canSend, blocksBug, hintFor, NOT_RELEASED, productFromQuery, doneLine } from '../contact/form-state.js';
 import { sendReport } from '../contact/send.js';
 import { copyText, copySay } from '../copy.js';
-import { parseDeepLink, countsFor } from '../contact/issues.js';
+import { parseDeepLink, countsFor, listParts } from '../contact/issues.js';
 
 // the words of a type's hint that are a link, and the section each one scrolls to
 const HINT_LINKS = [['known issues ↓', '#ki'], ['FAQ ↓', '#faq']];
@@ -34,7 +34,14 @@ export function mount(root, ctx) {
   };
   const $ = (id) => root.querySelector(`#${id}`);
   const page = root.querySelector('#p-contact');
-  const cf = $('cf'), wrap = $('cfWrap'), msg = $('cfMsg'), mail = $('cfMail'), unity = $('cfUnity'), pkg = $('cfPkg');
+  const cf = $('cf'), wrap = $('cfWrap'), msg = $('cfMsg'), mail = $('cfMail'), unity = $('cfUnity');
+  // the package version is a <select>, or the text «not released yet» for a product without releases; one of them is in the page
+  const pkgNow = $('cfPkg');
+  const pkg = pkgNow.tagName === 'SELECT' ? pkgNow : document.createElement('select');
+  const noRelease = pkgNow.tagName === 'SELECT' ? document.createElement('span') : pkgNow;
+  pkg.id = 'cfPkg';
+  noRelease.className = 'cf-nov';
+  noRelease.textContent = NOT_RELEASED;
   const hint = $('cfHint'), note = $('cfNote');
   const products = JSON.parse($('contact-data').textContent);
   const rich = typeof CSS !== 'undefined' && CSS.supports('appearance', 'base-select');
@@ -49,7 +56,13 @@ export function mount(root, ctx) {
   // the latest version comes first, is preselected and carries a "latest" tag (" · latest" in the system list; where the
   // select can be customized, a <button><selectedcontent> shows the picked option in the closed field, tag and all)
   const fillVersions = () => {
-    const list = products.find((p) => p.key === product).versions.map((v, k) => {
+    const { versions } = products.find((p) => p.key === product);
+    const shown = versions.length ? pkg : noRelease, other = versions.length ? noRelease : pkg;
+    if (!shown.isConnected) { other.replaceWith(shown); shown.id = 'cfPkg'; other.removeAttribute('id'); }
+    const label = shown.closest('.cf-f').querySelector('label');
+    if (versions.length) label.htmlFor = 'cfPkg'; else label.removeAttribute('for'); // a label next to plain text has nothing to point at
+    if (!versions.length) return;
+    const list = versions.map((v, k) => {
       const o = document.createElement('option');
       o.value = v;
       o.append(v);
@@ -80,11 +93,13 @@ export function mount(root, ctx) {
   }));
   showProduct();
   if (product !== keys[0]) fillVersions();
+  let refreshType = () => {}; // set below, once the type switch exists: the hint and Send depend on the product too
   const switchTo = (key) => {
     if (key === product) return;
     product = key;
     showProduct();
     fillVersions();
+    refreshType();
     const url = new URL(location.href);
     url.searchParams.set('product', product);
     history.replaceState(history.state, '', url); // the router is not involved: same page, same tab
@@ -95,6 +110,11 @@ export function mount(root, ctx) {
   // ---------- type ----------
   const typeSpans = [...root.querySelectorAll('#cfType [data-t]')];
   const type = () => typeSpans.find((s) => s.classList.contains('on')).dataset.t;
+  const sendBtn = $('cfSend');
+  let sending = false;
+  const current = () => products.find((p) => p.key === product);
+  // a bug on a product without releases cannot be sent
+  const refreshSend = () => { sendBtn.disabled = sending || blocksBug({ type: type(), versions: current().versions }); };
   const refreshNote = () => {
     const n = formState(type()).note;
     note.textContent = n;
@@ -117,9 +137,12 @@ export function mount(root, ctx) {
     $('cfBug').classList.toggle('off', !s.bugFields);
     $('cfMsgL').textContent = s.label;
     msg.placeholder = s.placeholder;
-    renderHint(s.hint);
+    renderHint(hintFor(t, current()));
     refreshNote();
+    refreshSend();
   };
+  refreshType = () => applyType(type());
+  if (blocksBug({ type: type(), versions: current().versions })) refreshType();
   for (const s of typeSpans) press(s, () => applyType(s.dataset.t));
   // the hint's link scrolls smoothly to its section (the sections are on this page; if one is missing the link is left alone)
   on(hint, 'click', (e) => {
@@ -176,21 +199,20 @@ export function mount(root, ctx) {
   });
 
   // ---------- send (nothing leaves the page yet) ----------
-  const sendBtn = $('cfSend');
-  let sending = false;
   on(cf, 'submit', async (e) => {
     e.preventDefault();
     if (sending) return;
-    if (!canSend({ message: msg.value })) { cf.classList.add('bad'); msg.focus(); return; }
     const t = type();
-    const s = { type: t, product, version: pkg.value, attached: !!attached };
+    if (blocksBug({ type: t, versions: current().versions })) return;
+    if (!canSend({ message: msg.value })) { cf.classList.add('bad'); msg.focus(); return; }
+    const s = { type: t, product, version: current().versions.length ? pkg.value : '', attached: !!attached };
     sending = true;
-    sendBtn.disabled = true;
+    refreshSend();
     try {
       await sendReport({ ...s, message: msg.value.trim(), unity: unity.value.trim(), email: mail.value.trim(), file: attached });
     } finally {
       sending = false;
-      sendBtn.disabled = false;
+      refreshSend();
     }
     if (!alive) return;
     const [, cmd, rest] = doneLine(s).match(/^(> send)(.*) ok$/);
@@ -230,19 +252,24 @@ export function mount(root, ctx) {
   }
 
   // ---------- known issues and FAQ: only the product shown, a row is a button, "#" copies the link ----------
+  // links inside a record body (HTML from Notion) open in a new tab
+  for (const a of root.querySelectorAll('.ki-body a[href^="http"]')) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
   const rows = [...root.querySelectorAll('#ki .ki-r, #faq .ki-r')];
   const kiItems = [...root.querySelectorAll('#ki .ki-r')].map((r) => ({ product: r.dataset.prod, status: r.querySelector('.st').classList[1] }));
-  const openSec = root.querySelector('.ki-unfixed'), fixedSec = $('kiFixedSec');
-  const emptyOpen = $('kiOpen').querySelector('.ki-empty'), emptyFaq = $('faqList').querySelector('.ki-empty');
+  const openSec = root.querySelector('.ki-unfixed'), fixedSec = root.querySelector('#kiFixedSec'), faqTable = root.querySelector('#faqList'); // absent when the whole list is empty
   const showRecords = ({ product: key, name }) => {
     for (const r of rows) r.classList.toggle('hide', r.dataset.prod !== key);
     for (const b of root.querySelectorAll('.cur-prod')) b.textContent = name;
     const { open, fixed } = countsFor(kiItems, key);
-    openSec.querySelector('summary').textContent = `not fixed (${open})`;
-    fixedSec.querySelector('summary').textContent = `fixed (${fixed})`;
-    emptyOpen.hidden = open > 0;
-    fixedSec.hidden = fixed === 0;
-    emptyFaq.hidden = rows.some((r) => r.dataset.prod === key && r.closest('#faq'));
+    if (openSec) openSec.querySelector('summary').textContent = `not fixed (${open})`;
+    if (fixedSec) fixedSec.querySelector('summary').textContent = `fixed (${fixed})`;
+    const faq = rows.filter((r) => r.dataset.prod === key && r.closest('#faq')).length;
+    const show = listParts({ open, fixed }, faq);
+    if (openSec) openSec.hidden = !show.openSec;
+    $('kiNone').hidden = !show.openNone;
+    if (fixedSec) fixedSec.hidden = !show.fixedSec;
+    if (faqTable) faqTable.hidden = !show.faqTable;
+    $('faqNone').hidden = !show.faqNone;
   };
   on(page, 'productchange', (e) => showRecords(e.detail));
   showRecords({ product, name: products.find((p) => p.key === product).name });

@@ -1,0 +1,7 @@
+{
+  "notion": { "known_issues": "429594be831180c29644faba89a16ead", "faq": "429594be831180b69739f665b098e035", "products": "429594be8311809bb38ae3225a8b6aae" },
+  "packages": {
+    "ui-line-chart": { "repo": "sxm-sxpxxl/ui-line-chart", "package_json": "package.json" },
+    "ui-factory": { "repo": "sxm-sxpxxl/ui-factory", "package_json": "package.json" }
+  }
+}

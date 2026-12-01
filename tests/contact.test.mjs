@@ -101,3 +101,76 @@ test('known issues and FAQ: an open record is one piece, with a branch growing f
   assert.match(css, /\.ki-r\.open:hover td:first-child::after\s*,\s*\.ki-r\.open:hover\s*\+\s*\.ki-d\s*>\s*td::before\s*,\s*\.ki-r\.open:focus-visible td:first-child::after\s*,\s*\.ki-r\.open:focus-visible\s*\+\s*\.ki-d\s*>\s*td::before\s*\{[^}]*background:\s*var\(--ink\)/);
   assert.doesNotMatch(css, /\.ki-d[^{},]*:hover/);
 });
+
+test('a send button that cannot send looks inactive', () => {
+  const css = readOut('main.css');
+  const rule = (re) => (css.match(re) || [''])[0];
+  const dis = rule(/\.neon:disabled[^{]*\{[^}]*\}/);
+  assert.match(dis, /cursor:\s*default/);
+  assert.match(dis, /var\(--mute\)/);
+  assert.doesNotMatch(dis, /box-shadow:\s*0 0/);
+  assert.match(css, /\.neon:hover:not\(:disabled\)|\.neon:not\(:disabled\):hover/);
+  assert.doesNotMatch(css, /(^|[}\s,])\.neon:hover\s*[,{]/);
+});
+
+test('links in known issue bodies look like the site links', () => {
+  const css = readOut('main.css');
+  const m = css.match(/\.ki-body a\s*\{[^}]*\}/);
+  assert.ok(m, '.ki-body a rule');
+  assert.match(m[0], /border-bottom:\s*1px solid var\(--line\)/);
+  assert.match(m[0], /text-decoration:\s*none/);
+  assert.match(css, /\.ki-body a:hover(?:,\.ki-body a:focus-visible)?\s*\{[^}]*border-(bottom-)?color:\s*var\(--ink\)/);
+});
+
+test('collapsed known issue sections stand together like one list', () => {
+  const css = readOut('main.css');
+  assert.match(css, /\.ki-unfixed\{[^}]*margin:0 0 20px/);
+  assert.match(css, /\.ki-unfixed:not\(\[open\]\)\{[^}]*margin-bottom:4px/);
+});
+
+test('empty known issues and faq lists are one line: no not-fixed section, no table header', async () => {
+  const { buildWith } = await import('./helpers/site.mjs');
+  const { readFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const out = buildWith({ 'data/known-issues.json': '{ "items": [] }', 'data/faq.json': '{ "items": [] }' });
+  const html = readFileSync(join(out, 'contact', 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /not fixed \(/);
+  assert.doesNotMatch(html, /<th>(Issue|Question)<\/th>/);
+  assert.match(html, /<div class="muted ki-none" id="kiNone">Nothing here for this product\.<\/div>/);
+  assert.match(html, /<div class="muted ki-none" id="faqNone">No questions for this product yet\.<\/div>/);
+});
+
+test('with records the lines are hidden and the sections and headers stay', () => {
+  const html = readPage('/contact');
+  assert.match(html, /<div class="muted ki-none" id="kiNone" hidden>/);
+  assert.match(html, /not fixed \(\d+\)/);
+  assert.match(html, /<th>Question<\/th>/);
+});
+
+test('the empty-list line looks like the section summaries', () => {
+  const css = readOut('main.css');
+  assert.match(css, /\.ki-none\{[^}]*font:400 12\.5px var\(--f-mono\)[^}]*color:var\(--mute\)[^}]*padding:10px 8px[^}]*margin:6px -8px 0/);
+  assert.match(css, /\.ki-none::before\{[^}]*content:"— "/);
+  assert.match(css, /\.ki-none[^{]*\{[^}]*user-select:none/);
+});
+
+test('only fixed records: no empty line at all, the fixed section stays', async () => {
+  const { buildWith } = await import('./helpers/site.mjs');
+  const { readFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const item = { id: 1, slug: 'a', product: 'ui-line-chart', title: 'A', line: 'l', version: '1.0', status: 'fixed', body_html: '<p>x</p>', affects: 'all versions', reported: '2026-01-01', fix: 'in 1.0' };
+  const out = buildWith({ 'data/known-issues.json': JSON.stringify({ items: [item] }) });
+  const html = readFileSync(join(out, 'contact', 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /No open issues/);
+  assert.match(html, /<div class="muted ki-none" id="kiNone" hidden>Nothing here for this product\.<\/div>/);
+  assert.match(html, /fixed \(1\)/);
+  assert.doesNotMatch(html, /not fixed \(/);
+});
+
+test('an open known issues section indents its table and grows a branch from its sign', () => {
+  const css = readOut('main.css');
+  assert.match(css, /\.ki-sec\[open\] table\.ki\{[^}]*margin-left:10px[^}]*width:calc\(100% - 10px\)/);
+  assert.match(css, /\.ki-sec\[open\]\{[^}]*position:relative/);
+  assert.match(css, /\.ki-sec\[open\]::after\{[^}]*left:3\.3px[^}]*top:20\.2px[^}]*bottom:0[^}]*width:1px[^}]*background:#4f5159/);
+  assert.match(css, /\.ki-sec\[open\]:has\(> ?summary:hover\)::after,\.ki-sec\[open\]:has\(> ?summary:focus-visible\)::after\{[^}]*background:var\(--ink\)/);
+});
