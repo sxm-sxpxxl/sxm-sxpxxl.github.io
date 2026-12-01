@@ -1,0 +1,55 @@
+name: site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  repository_dispatch:
+    types: [notion, package-tag, timer]
+
+concurrency:
+  group: site-data
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Zola
+        run: curl -sL https://github.com/getzola/zola/releases/download/v0.23.6/zola-v0.23.6-x86_64-unknown-linux-gnu.tar.gz | sudo tar xz -C /usr/local/bin
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build the data
+        id: data
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          GH_DATA_TOKEN: ${{ secrets.GH_DATA_TOKEN }}
+        run: node tools/data/build-data.mjs --out data --img static/img/notion
+      - name: Look for an already built state
+        id: seen
+        uses: actions/cache/restore@v4
+        with:
+          path: .data-hash
+          key: data-${{ github.sha }}-${{ steps.data.outputs.hash }}
+          lookup-only: true
+      - name: Nothing changed
+        if: steps.seen.outputs.cache-hit == 'true' && github.event_name != 'workflow_dispatch'
+        run: echo "nothing changed" >> "$GITHUB_STEP_SUMMARY"
+      - name: Build the site
+        if: steps.seen.outputs.cache-hit != 'true' || github.event_name == 'workflow_dispatch'
+        run: zola build
+      - name: Remember the built state
+        if: steps.seen.outputs.cache-hit != 'true' || github.event_name == 'workflow_dispatch'
+        run: echo "${{ steps.data.outputs.hash }}" > .data-hash
+      - name: Save the built state
+        if: steps.seen.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .data-hash
+          key: data-${{ github.sha }}-${{ steps.data.outputs.hash }}

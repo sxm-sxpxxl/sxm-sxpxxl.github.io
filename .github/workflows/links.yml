@@ -1,0 +1,26 @@
+name: links
+
+on:
+  workflow_dispatch:
+  repository_dispatch:
+    types: [links]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build the data
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          GH_DATA_TOKEN: ${{ secrets.GH_DATA_TOKEN }}
+        run: node tools/data/build-data.mjs --out data --img static/img/notion
+      - name: Check the links
+        run: node tools/data/check-links.mjs
