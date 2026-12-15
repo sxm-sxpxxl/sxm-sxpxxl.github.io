@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formState, validateFile, canSend, productFromQuery, doneLine, messageError, MAX_MESSAGE, NO_PERSONAL, REASONS, sendError, reasonFor } from '../static/js/contact/form-state.js';
+import { formState, validateFile, canSend, productFromQuery, doneLine, messageError, bugExtras, MAX_MESSAGE, NO_PERSONAL, REASONS, sendError, reasonFor } from '../static/js/contact/form-state.js';
 import { sendReport } from '../static/js/contact/send.js';
 
 test('form copy follows the type', () => {
@@ -37,6 +37,17 @@ test('attachment edges: exactly 5 MB passes, a name without an extension fails, 
   assert.equal(validateFile({ name: 'a.png', size: 5 * 1048576 + 1 }).ok, false);
   assert.equal(validateFile({ name: 'noext', size: 1 }).ok, false);
   assert.equal(validateFile({ name: 'huge.gif', size: 9 * 1048576 }).error, 'huge.gif — only png, jpg or txt, please.');
+});
+
+test('an empty file is refused', () => {
+  assert.deepEqual(validateFile({ name: 'a.png', size: 0 }), { ok: false, error: 'a.png — the file is empty.' });
+  assert.equal(validateFile({ name: 'a.gif', size: 0 }).error, 'a.gif — only png, jpg or txt, please.');
+});
+
+test('a file and a Unity version go with a bug only', () => {
+  const f = { name: 'a.png' };
+  assert.deepEqual(bugExtras('bug', { file: f, unity: '6000' }), { file: f, unity: '6000' });
+  for (const t of ['question', 'suggestion']) assert.deepEqual(bugExtras(t, { file: f, unity: '6000' }), { file: null, unity: '' });
 });
 
 test('sending needs words; the product falls back to the first', () => {
@@ -153,4 +164,17 @@ test('turnstile: renders once the script is there, resets and removes by id, ign
   w.reset(); w.remove(); opts.callback('late');
   assert.deepEqual(calls.slice(1), [['reset', 'w1'], ['remove', 'w1']]);
   assert.equal(seen.length, 3);
+});
+
+test('turnstile: a script that cannot load calls onFail, unless the form is already gone', async () => {
+  const { mountTurnstile } = await import('../static/js/contact/turnstile.js');
+  const failing = () => ({ document: { head: { append(s) { queueMicrotask(() => s.onerror()); } }, createElement: () => ({}) } });
+  let failed = 0;
+  const a = mountTurnstile({}, 'key', { onToken() {}, onReset() {}, onFail: () => failed++ }, failing());
+  await a.ready;
+  assert.equal(failed, 1);
+  const b = mountTurnstile({}, 'key', { onToken() {}, onReset() {}, onFail: () => failed++ }, failing());
+  b.remove();
+  await b.ready;
+  assert.equal(failed, 1);
 });

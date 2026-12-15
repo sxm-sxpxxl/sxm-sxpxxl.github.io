@@ -18,8 +18,9 @@ export function loadTurnstile(win = window) {
   return loading;
 }
 
-// onToken(token): a fresh token; onReset(): the token is gone (expired, or the check failed), wait for a new one
-export function mountTurnstile(el, sitekey, { onToken, onReset }, win = window) {
+// onToken(token): a fresh token; onReset(): the token is gone (expired, or the check failed), wait for a new one;
+// onFail(): the script could not be loaded (blocked or offline), no token will come
+export function mountTurnstile(el, sitekey, { onToken, onReset, onFail }, win = window) {
   let id = null, gone = false;
   const ready = loadTurnstile(win).then((ts) => {
     if (gone) return;
@@ -29,7 +30,7 @@ export function mountTurnstile(el, sitekey, { onToken, onReset }, win = window) 
       'expired-callback': () => { if (!gone) onReset(); },
       'error-callback': () => { if (!gone) onReset(); },
     });
-  }).catch(() => { /* blocked or offline: Send stays on «checking…» */ });
+  }).catch(() => { if (!gone) onFail?.(); });
   return {
     reset() {
       if (id !== null) win.turnstile.reset(id);

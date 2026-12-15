@@ -38,9 +38,13 @@ export function validateFile(f) {
   if (!EXTENSIONS.includes(ext)) return { ok: false, error: `${f.name} — only png, jpg or txt, please.` };
   // rounded up to a tenth of a MB, so a file over the limit never reads as exactly 5.0 MB
   const mb = Math.ceil(f.size / 1048576 * 10) / 10;
+  if (f.size === 0) return { ok: false, error: `${f.name} — the file is empty.` };
   if (f.size > MAX_BYTES) return { ok: false, error: `${f.name} is ${mb.toFixed(1)} MB — the limit is 5 MB. Try a cropped screenshot or a shorter log.` };
   return { ok: true, size: `${f.size / 1048576 < 0.1 ? '< 0.1' : mb.toFixed(1)} MB` };
 }
+
+// the file and the Unity version belong to a bug only: another type sends neither
+export const bugExtras = (type, { file, unity }) => (type === 'bug' ? { file, unity } : { file: null, unity: '' });
 
 // a bug report needs a release to name: while the product has none (`versions: []`), only Question and Suggestion can be sent
 export const blocksBug = (s) => s.type === 'bug' && Array.isArray(s.versions) && s.versions.length === 0;

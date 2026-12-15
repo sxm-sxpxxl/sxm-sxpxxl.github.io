@@ -6,7 +6,7 @@
 //   'productchange' event       bubbles from #p-contact on every switch; event.detail = { product: key, name }
 // A link to a record (#ki-3-… / #faq-2-…) picks its product, opens it and scrolls to it, on mount and, when the router
 // only changes the hash on the open page, through the 'samepage' event app.js dispatches on #page (preventDefault = handled).
-import { formState, validateFile, canSend, messageError, sendError, blocksBug, hintFor, NOT_RELEASED, productFromQuery, doneLine } from '../contact/form-state.js';
+import { formState, validateFile, canSend, messageError, sendError, blocksBug, bugExtras, hintFor, NOT_RELEASED, productFromQuery, doneLine } from '../contact/form-state.js';
 import { sendReport } from '../contact/send.js';
 import { mountTurnstile } from '../contact/turnstile.js';
 import { copyText, copySay } from '../copy.js';
@@ -200,6 +200,7 @@ export function mount(root, ctx) {
   const ts = mountTurnstile($('cfTs'), cf.dataset.sitekey, {
     onToken: (t) => { token = t; refreshSend(); },
     onReset: () => { token = null; refreshSend(); },
+    onFail: () => { if (alive) sendErr.textContent = sendError('offline'); }, // the check cannot load: Send would wait for ever
   });
   off.push(() => ts.remove());
   refreshSend();
@@ -212,12 +213,13 @@ export function mount(root, ctx) {
     if (blocksBug({ type: t, versions: current().versions })) return;
     const bad = messageError(msg.value);
     if (bad) { err.textContent = bad; cf.classList.add('bad'); msg.focus(); return; }
-    const s = { type: t, product, version: current().versions.length ? pkg.value : '', attached: !!attached };
+    const extras = bugExtras(t, { file: attached, unity: unity.value.trim() }); // a file and a Unity version go with a bug only
+    const s = { type: t, product, version: current().versions.length ? pkg.value : '', attached: !!extras.file };
     sending = true;
     sendErr.textContent = '';
     refreshSend();
     const used = token;
-    const r = await sendReport({ ...s, message: msg.value.trim(), unity: unity.value.trim(), file: attached, token: used },
+    const r = await sendReport({ ...s, message: msg.value.trim(), unity: extras.unity, file: extras.file, token: used },
       { endpoint: cf.dataset.endpoint });
     if (!alive) return; // left the page while sending: the form is gone, leave it alone
     sending = false;
