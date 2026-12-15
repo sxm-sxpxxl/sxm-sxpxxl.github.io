@@ -21,7 +21,7 @@ export function loadNames(file = 'data/products.toml') {
   return Object.fromEntries(list.map((p) => [p.key, p.name]));
 }
 
-async function api(fetch, env, path, method = 'GET', body) {
+export async function api(fetch, env, path, method = 'GET', body) {
   const res = await fetch(`${API}${path}`, {
     method,
     headers: {
@@ -36,6 +36,14 @@ async function api(fetch, env, path, method = 'GET', body) {
   return res.json();
 }
 
+// the journal issue may be closed and locked; the oldest one with the exact title wins
+export async function findOrCreateIssue({ fetch: f = fetch, env, repo, title, body }) {
+  const issues = await api(f, env, `/repos/${repo}/issues?state=all&sort=created&direction=asc&per_page=100`);
+  const found = issues.filter((i) => !i.pull_request && i.title === title).sort((a, b) => a.number - b.number)[0];
+  if (found) return found;
+  return api(f, env, `/repos/${repo}/issues`, 'POST', { title, body });
+}
+
 export async function run({ prev, next, env = process.env, fetch: f = fetch, load = loadData, log = console.log, names } = {}) {
   try {
     const event = env.GITHUB_EVENT_NAME === 'repository_dispatch' ? env.EVENT_ACTION : env.GITHUB_EVENT_NAME;
@@ -45,14 +53,9 @@ export async function run({ prev, next, env = process.env, fetch: f = fetch, loa
       return 0;
     }
     const repo = env.GITHUB_REPOSITORY;
-    const issues = await api(f, env, `/repos/${repo}/issues?state=all&sort=created&direction=asc&per_page=100`);
-    // the journal issue may be closed and locked; the oldest one with the exact title wins
-    let issue = issues.filter((i) => !i.pull_request && i.title === TITLE).sort((a, b) => a.number - b.number)[0];
-    if (!issue) {
-      issue = await api(f, env, `/repos/${repo}/issues`, 'POST', {
-        title: TITLE, body: 'Notes about every site rebuild that changed something.',
-      });
-    }
+    const issue = await findOrCreateIssue({
+      fetch: f, env, repo, title: TITLE, body: 'Notes about every site rebuild that changed something.',
+    });
     await api(f, env, `/repos/${repo}/issues/${issue.number}/comments`, 'POST',
       { body: commentBody({ lines, event, sha: env.GITHUB_SHA || '', runUrl: env.RUN_URL }) });
     log(`notify: commented on #${issue.number}`);

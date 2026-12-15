@@ -1,0 +1,26 @@
+name: inbox
+
+on:
+  repository_dispatch:
+    types: [inbox]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  note:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Comment in the Inbox issue
+        env:
+          INBOX_TYPE: ${{ github.event.client_payload.type }}
+          INBOX_PRODUCT: ${{ github.event.client_payload.product }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: node tools/data/inbox-note.mjs
