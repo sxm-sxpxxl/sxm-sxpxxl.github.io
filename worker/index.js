@@ -61,7 +61,7 @@ const TYPES = ['bug', 'question', 'suggestion'];
 const VERSION = /^[0-9A-Za-z.+-]{1,32}$/;
 
 export function validateFields({ type, product, version, unity, message }) {
-  // multipart turns every \n into \r\n; the page counts \n, so the Worker does too
+  // the page counts a line break as one character; a pasted \r\n is normalised to \n so it counts the same here
   const text = (v) => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').trim() : '');
   const msg = text(message);
   if (!TYPES.includes(type) || !Object.hasOwn(PRODUCTS, product)) return { ok: false };
@@ -99,31 +99,33 @@ const SNIFF = 4096;
 // Reads the request body from `reader` until the head line and the first bytes of the file are in memory.
 // The body is `JSON head`, "\n", then the file; `length` is the declared content-length.
 export async function readHead(reader, length) {
-  let buf = new Uint8Array(0);
+  const parts = [];
+  let total = 0;
   let nl = -1;
-  let scanned = 0;
   let need = Infinity;
   try {
-    while (buf.byteLength < need) {
+    while (total < need) {
       const { done, value } = await reader.read();
       if (done) return { ok: false };
-      const next = new Uint8Array(buf.byteLength + value.byteLength);
-      next.set(buf);
-      next.set(value, buf.byteLength);
-      buf = next;
       if (nl < 0) {
-        const end = Math.min(buf.byteLength, LIMITS.head);
-        const at = buf.subarray(scanned, end).indexOf(0x0a);
-        if (at < 0) {
-          scanned = end;
-          if (end >= LIMITS.head) return { ok: false };
-          continue;
+        // only the new chunk is scanned, and only inside the first LIMITS.head bytes
+        const room = LIMITS.head - total;
+        const at = value.subarray(0, Math.max(0, room)).indexOf(0x0a);
+        if (at >= 0) {
+          nl = total + at;
+          need = nl + 1 + Math.min(SNIFF, Math.max(0, length - (nl + 1)));
+        } else if (total + value.byteLength >= LIMITS.head) {
+          return { ok: false };
         }
-        nl = scanned + at;
-        need = nl + 1 + Math.min(SNIFF, Math.max(0, length - (nl + 1)));
       }
+      parts.push(value);
+      total += value.byteLength;
     }
     const fileSize = length - (nl + 1);
+    if (fileSize < 0) return { ok: false };
+    const buf = new Uint8Array(total);
+    let at = 0;
+    for (const part of parts) { buf.set(part, at); at += part.byteLength; }
     const head = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buf.subarray(0, nl)));
     if (head === null || typeof head !== 'object' || Array.isArray(head)) return { ok: false };
     return { ok: true, head, fileSize, buffered: buf.subarray(nl + 1) };

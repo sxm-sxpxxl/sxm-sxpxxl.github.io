@@ -536,3 +536,8 @@ test('form: OPTIONS and other methods', async () => {
   const get = await run(formRequest({ method: 'GET' }));
   assert.equal(get.res.status, 404);
 });
+
+test('readHead refuses a content-length shorter than the head line', async () => {
+  const bytes = enc('{"a":1}\nabc');
+  assert.deepEqual(await readHead(bodyStream(bytes, 3).getReader(), 5), { ok: false });
+});
