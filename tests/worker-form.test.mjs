@@ -541,3 +541,28 @@ test('readHead refuses a content-length shorter than the head line', async () =>
   const bytes = enc('{"a":1}\nabc');
   assert.deepEqual(await readHead(bodyStream(bytes, 3).getReader(), 5), { ok: false });
 });
+
+test('form: a type or product that is not a string is 400, however deeply nested', async () => {
+  let nested = ['ui-factory'];
+  for (let i = 0; i < 5000; i++) nested = [nested];
+  const head = (over) => ({ type: 'question', product: 'ui-factory', version: '', unity: '', message: 'Hello', token: 'tok', file: null, ...over });
+  for (const over of [{ product: ['ui-factory'] }, { type: ['question'] }, { product: nested }]) {
+    assert.equal(validateFields(head(over)).ok, false);
+  }
+  const deep = '{"type":"question","product":' + '['.repeat(5000) + '"x"' + ']'.repeat(5000) + ',"message":"Hi","file":null}\n';
+  const r = await run(rawRequest(enc(deep)));
+  assert.equal(r.res.status, 400);
+  assert.equal(r.res.headers.get('Access-Control-Allow-Origin'), ORIGIN);
+  const arr = await run(rawRequest(enc('{"type":"question","product":["ui-factory"],"message":"Hi","token":"t","file":null}\n')));
+  assert.equal(arr.res.status, 400);
+  assert.equal(arr.calls.length, 0);
+});
+
+test('checkFile does not cut a surrogate pair when it shortens a long name', () => {
+  const name = 'a' + '😀'.repeat(80) + '.png';
+  const got = check(name, u8(PNG_BYTES), 12);
+  assert.equal(got.ok, true);
+  assert.ok(got.file.name.length <= 100);
+  assert.equal(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(got.file.name), false);
+  assert.ok(got.file.name.endsWith('.png'));
+});

@@ -64,6 +64,7 @@ export function validateFields({ type, product, version, unity, message }) {
   // the page counts a line break as one character; a pasted \r\n is normalised to \n so it counts the same here
   const text = (v) => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').trim() : '');
   const msg = text(message);
+  if (typeof type !== 'string' || typeof product !== 'string') return { ok: false };
   if (!TYPES.includes(type) || !Object.hasOwn(PRODUCTS, product)) return { ok: false };
   if (msg.length < 1 || msg.length > LIMITS.message) return { ok: false };
   const ver = type === 'bug' ? text(version) : '';
@@ -91,7 +92,13 @@ function noteName(file, ext) {
   const base = file.name.split(/[\\/]/).pop();
   const stem = base.slice(0, base.length - ext.length - 1);
   const suffix = ext === 'log' ? '.log.txt' : `.${ext}`;
-  return stem.slice(0, 100 - suffix.length) + (ext === 'log' ? suffix : base.slice(stem.length));
+  // cut by code points so a surrogate pair is never split; the result stays within 100 UTF-16 units
+  let cut = '';
+  for (const ch of stem) {
+    if (cut.length + ch.length > 100 - suffix.length) break;
+    cut += ch;
+  }
+  return cut + (ext === 'log' ? suffix : base.slice(stem.length));
 }
 
 const SNIFF = 4096;
@@ -254,6 +261,16 @@ export async function handleForm(request, env, ctx) {
     res.headers.set('Access-Control-Allow-Methods', 'POST');
     return res;
   }
+  // backstop: whatever slips through must still end in a JSON answer with CORS, not in Cloudflare's 1101 page
+  try {
+    return await processForm(request, env, ctx, out, allowed);
+  } catch {
+    console.log('form: failed');
+    return out(502, { error: 'server' });
+  }
+}
+
+async function processForm(request, env, ctx, out, allowed) {
   if (!env.TURNSTILE_SECRET || !env.NOTION_INBOX_TOKEN || !env.NOTION_INBOX_DB) return out(503, { error: 'server' });
 
   if (env.FORM_LIMIT) {

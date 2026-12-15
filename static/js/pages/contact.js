@@ -253,6 +253,7 @@ export function mount(root, ctx) {
     clear();
     ferr.classList.remove('on');
     sendErr.textContent = '';
+    token = null; // the widget may have refreshed an expired token while the thanks screen was up
     ts.reset(); // a new token comes; Send stays on «checking…» until then
     refreshSend();
     msg.focus();
