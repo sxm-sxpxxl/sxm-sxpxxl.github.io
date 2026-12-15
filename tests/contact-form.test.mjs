@@ -48,10 +48,50 @@ test('sending needs words; the product falls back to the first', () => {
   assert.equal(doneLine({ type: 'question', product: 'ui-factory', version: '7.0.2', attached: false }), '> send question · ui-factory ok');
 });
 
-test('the stub send resolves after a short wait', async () => {
-  const t = Date.now();
-  await sendReport({});
-  assert.ok(Date.now() - t >= 250);
+const fakeFetch = (respond) => {
+  const calls = [];
+  const fn = async (url, init) => { calls.push({ url, init }); return respond(); };
+  fn.calls = calls;
+  return fn;
+};
+const json = (status, body) => () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const report = { type: 'bug', product: 'ui-factory', version: '7.0.2', unity: '6000.0.1f1', message: 'It breaks', token: 'tok' };
+
+test('sendReport posts the fields as FormData, without a file when there is none', async () => {
+  const f = fakeFetch(json(200, { ok: true }));
+  assert.deepEqual(await sendReport(report, { endpoint: 'https://w.example/form', fetch: f }), { ok: true });
+  const { url, init } = f.calls[0];
+  assert.equal(url, 'https://w.example/form');
+  assert.equal(init.method, 'POST');
+  assert.equal(init.credentials, 'omit');
+  assert.equal('headers' in init, false);
+  assert.ok(init.body instanceof FormData);
+  assert.deepEqual([...init.body.keys()].sort(), ['message', 'product', 'token', 'type', 'unity', 'version']);
+  assert.equal(init.body.get('message'), 'It breaks');
+  assert.equal(init.body.get('token'), 'tok');
+  assert.equal(init.body.get('version'), '7.0.2');
+});
+
+test('sendReport appends the file only when there is one', async () => {
+  const f = fakeFetch(json(200, { ok: true }));
+  const file = new File(['abc'], 'shot.png', { type: 'image/png' });
+  await sendReport({ ...report, file }, { endpoint: 'e', fetch: f });
+  const sent = f.calls[0].init.body.get('file');
+  assert.equal(sent.name, 'shot.png');
+  assert.equal(sent.size, 3);
+});
+
+test('sendReport names what went wrong', async () => {
+  const reasonOf = async (respond) => (await sendReport(report, { endpoint: 'e', fetch: fakeFetch(respond) }));
+  assert.deepEqual(await reasonOf(json(403, { error: 'check' })), { ok: false, reason: 'check' });
+  assert.deepEqual(await reasonOf(json(403, { error: 'origin' })), { ok: false, reason: 'server' });
+  assert.deepEqual(await reasonOf(json(429, { error: 'limit' })), { ok: false, reason: 'limit' });
+  assert.deepEqual(await reasonOf(json(413, { error: 'file' })), { ok: false, reason: 'file' });
+  assert.deepEqual(await reasonOf(json(502, { error: 'server' })), { ok: false, reason: 'server' });
+  assert.deepEqual(await reasonOf(() => new Response('<html>oops</html>', { status: 500, headers: { 'content-type': 'text/html' } })), { ok: false, reason: 'server' });
+  assert.deepEqual(await reasonOf(json(200, { ok: false })), { ok: false, reason: 'server' });
+  const down = async () => { throw new TypeError('Failed to fetch'); };
+  assert.deepEqual(await sendReport(report, { endpoint: 'e', fetch: down }), { ok: false, reason: 'offline' });
 });
 
 test('a product without releases: Bug cannot be sent, the hint says why, other types are untouched', async () => {
