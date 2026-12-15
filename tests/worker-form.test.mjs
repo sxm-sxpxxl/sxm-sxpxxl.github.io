@@ -271,12 +271,24 @@ test('form: failed turnstile is 403 check and Notion is not touched', async () =
 
 test('form: siteverify network failure is 502', async () => {
   const realFetch = globalThis.fetch;
+  const realLog = console.log;
+  const logs = [];
   globalThis.fetch = async () => { throw new Error('down'); };
+  console.log = (...a) => logs.push(a.join(' '));
   try {
     const res = await worker.fetch(formRequest(), baseEnv(), { waitUntil() {} });
     assert.equal(res.status, 502);
     assert.deepEqual(await res.json(), { error: 'server' });
-  } finally { globalThis.fetch = realFetch; }
+  } finally { globalThis.fetch = realFetch; console.log = realLog; }
+  assert.ok(logs.includes('form: siteverify failed'));
+});
+
+test('form: a throwing rate limiter is skipped and logged without the ip', async () => {
+  const env = baseEnv({ FORM_LIMIT: { limit: async () => { throw new Error('boom'); } } });
+  const { res, logs } = await run(formRequest(), env);
+  assert.equal(res.status, 200);
+  assert.ok(logs.includes('form: rate limit failed'));
+  assert.equal(logs.some((l) => l.includes('203.0.113.7')), false);
 });
 
 test('form: rate limit', async () => {

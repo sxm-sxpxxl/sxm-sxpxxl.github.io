@@ -185,7 +185,12 @@ export async function handleForm(request, env, ctx) {
   if (!env.TURNSTILE_SECRET || !env.NOTION_INBOX_TOKEN || !env.NOTION_INBOX_DB) return out(503, { error: 'server' });
 
   if (env.FORM_LIMIT) {
-    const { success } = await env.FORM_LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') ?? '' });
+    let success = true;
+    try {
+      ({ success } = await env.FORM_LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') ?? '' }));
+    } catch {
+      console.log('form: rate limit failed');
+    }
     if (!success) return out(429, { error: 'limit' });
   } else {
     console.log('form: no rate limit binding');
