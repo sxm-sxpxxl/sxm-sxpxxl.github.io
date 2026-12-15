@@ -60,7 +60,8 @@ Notion», «Правила сборки → Приём формы». Журна�
 ## Review Focus
 
 - Файл 5 МиБ: разбор `formData()` и проверка первых байтов укладываются в лимит CPU бесплатного Worker (10 мс) —
-  проверить живой отправкой файла около 5 МиБ (задача 8); `.log` Notion может не принять по расширению — Worker
+  первая же живая отправка в задаче 8 — с файлом около 5 МиБ, при превышении работа останавливается до решения
+  автора; доступность привязки Rate Limiting на бесплатном тарифе не подтверждена — код работает и без неё; `.log` Notion может не принять по расширению — Worker
   загружает его как `<имя>.txt` с `text/plain`.
 - Токен Turnstile живёт 300 с и одноразовый: человек долго пишет — виджет обновляет токен сам, а после любой неудачной
   отправки страница сбрасывает виджет (`turnstile.reset`) и ждёт новый токен, пока `Send →` подписана `checking…`.
@@ -89,7 +90,9 @@ Notion», «Правила сборки → Приём формы». Журна�
     и обнуляется у остальных типов; `unity` обрезается до 32 символов;
   - `sniffFile(file: File) → Promise<{ ok: true, name, contentType } | { ok: false }>` — расширение (`png`, `jpg`,
     `jpeg`, `txt`, `log`, регистр не важен), размер ≤ `LIMITS.file`, первые байты: png `89 50 4E 47 0D 0A 1A 0A`,
-    jpeg `FF D8 FF`, txt/log — строгий UTF-8 без байта `00`; `name` — базовое имя без путей, не длиннее 100 символов,
+    jpeg `FF D8 FF`, txt/log — первые 4 096 байт (`file.slice`, весь файл не читается) — строгий UTF-8 без байта
+    `00`, обрезанный на границе многобайтового символа хвост не считается ошибкой (`TextDecoder` с `fatal` и
+    `stream: true`); файл передаётся в Notion тем же объектом `File`, без копирования; `name` — базовое имя без путей, не длиннее 100 символов,
     у `.log` добавлено `.txt`; `contentType` — `image/png`, `image/jpeg`, `text/plain`;
   - `inboxProperties(data, uploadId?) → object` — свойства страницы Notion по таблице «Свойства Inbox».
 
@@ -125,7 +128,11 @@ Notion», «Правила сборки → Приём формы». Журна�
     `POST /notion` — как раньше, остальное — 404;
   - `wrangler.toml`: `[vars]` `NOTION_INBOX_DB = ""` (автор вписывает в задаче 8), `FORM_ORIGINS =
     "https://sxm-sxpxxl.github.io,http://127.0.0.1:1111,http://localhost:1111"`; блок
-    `[[ratelimits]]` `name = "FORM_LIMIT"`, `namespace_id = "1001"`, `simple = { limit = 3, period = 60 }`.
+    `[[ratelimits]]` `name = "FORM_LIMIT"`, `namespace_id = "1001"`, `simple = { limit = 3, period = 60 }`;
+    `[observability] enabled = true` и `[observability.logs] invocation_logs = false` (свои строки `console.log`, в
+    том числе токен проверки Notion, остаются; журнал вызовов с заголовками запроса — нет: в нём мог бы оказаться
+    IP). Если автор переходит на `npx wrangler deploy`, `wrangler.toml` становится главным: таймеры, переменные и
+    логи должны быть в нём все.
 
 Порядок в `handleForm` (каждый отказ — до следующих шагов, Notion трогается только в шаге 7):
 1. `Origin` не из `FORM_ORIGINS` → 403 `origin`. `OPTIONS` с разрешённым `Origin` → 204 с `Access-Control-Allow-Methods:
@@ -275,7 +282,8 @@ Notion», «Правила сборки → Приём формы». Журна�
   - неподходящий второй файл показывает ошибку, но уже выбранный файл остаётся (сейчас `clear()` — убрать);
   - копирование адреса работает в обеих строках (`row = address.closest('.cf-send, .cf-done')`);
   - `unmount()` снимает виджет (`remove()`); ответ, пришедший после ухода со страницы, ничего не трогает.
-- [ ] **Шаг 1: тесты** сборки (`tests/contact.test.mjs`): на `/contact/` нет `cfMail`, `you@example.com`, `Without an
+- [ ] **Шаг 1: тесты** сборки (`tests/contact.test.mjs`): старые проверки `or skip the form and email me at …` и
+  `placeholder="you@example.com"` удалить; на `/contact/` нет `cfMail`, `you@example.com`, `Without an
   email`, `or skip the form`; есть `No personal details, please — the form is anonymous.`, `Want a reply? Email me
   at sxm.sxpxxl.dev@gmail.com`, `If you need a reply, email me at sxm.sxpxxl.dev@gmail.com.`, `id="cfTs"`,
   `id="cfSendErr"`, `data-endpoint="https://persona.sxm-sxpxxl.workers.dev/form"`, `data-sitekey="1x00000000000000000000AA"`;
@@ -299,7 +307,8 @@ Notion», «Правила сборки → Приём формы». Журна�
 **Interfaces:**
 - Produces: в `worker/README.md` раздел «Форма (план 3)» по шагам задачи 8 ниже и «Как проверить форму»; в дорожной
   карте раздел «Перенесено из плана 3»: **план 8** — убрать `localhost` и `127.0.0.1` из имён виджета Turnstile и из
-  `FORM_ORIGINS`; план 3 в таблице «Что делает только автор» — по задаче 8.
+  `FORM_ORIGINS`; план 3 в таблице «Что делает только автор» — по задаче 8; «Входящие» в дорожной карте → Inbox. В
+  README — тот же порядок «до слияния / после слияния», что в задаче 8.
 - [ ] **Шаг 1:** написать оба текста.
 - [ ] **Шаг 2:** коммит `docs: the worker readme walks through the form setup and the roadmap carries its launch cleanup`.
 
@@ -307,17 +316,33 @@ Notion», «Правила сборки → Приём формы». Журна�
 
 Не отдаётся субагенту: секреты и панели вводит автор, исполнитель ведёт по шагам и проверяет.
 
+GitHub запускает `repository_dispatch` только у workflow из ветки по умолчанию (как в плане 2), поэтому письма
+проверяются после слияния; всё остальное — до него.
+
+**До слияния:**
+
 1. Notion: база Inbox (по таблице «Свойства Inbox») в разделе «Обратная связь», рядом с Known Issues и FAQ; отдельная
-   интеграция `persona form` с правом только Insert content, подключённая к одной Inbox; её токен и id базы.
+   интеграция `persona form` с правами Insert content и Update content (без Read content: по документации Notion
+   загрузку файла даёт любое из двух, а свойство файлов — Update content), подключённая к одной Inbox; её токен и id
+   базы.
 2. Cloudflare Turnstile: виджет `persona form`, режим Managed, имена `sxm-sxpxxl.github.io`, `localhost`,
    `127.0.0.1`; ключ сайта — в `config.toml` (коммит исполнителя), секретный ключ — секрет Worker `TURNSTILE_SECRET`.
 3. Worker: секреты `NOTION_INBOX_TOKEN`, `TURNSTILE_SECRET`; переменные `NOTION_INBOX_DB`, `FORM_ORIGINS`; привязка
    Rate Limiting `FORM_LIMIT` (`npx wrangler deploy` из `worker/` берёт её из `wrangler.toml`; если в панели такой
    настройки нет и wrangler недоступен — работать без неё, это предусмотрено); новый `worker/index.js`.
-4. GitHub: задача `Inbox` в репозитории сайта (создать комментарием от `inbox.yml` первой отправкой, затем автор
-   закрывает и запирает её, как «Site updates»).
-5. Живая проверка с `zola serve` на `127.0.0.1:1111`: вопрос без файла, баг с png около 5 МиБ, предложение с `.log` —
-   три записи в Inbox с правильными свойствами и файлами; три письма «New … · … — open Inbox in Notion.»; четвёртая
-   отправка подряд в течение минуты → `too many messages — wait a minute` (если привязка есть); запрос из консоли
-   браузера с другой страницы → 403. Тестовые записи после проверки удалить.
-6. Слияние `feature/TASK-5` в `main` (автор), тег `v0.3.0-alpha` на коммите слияния — по слову автора.
+4. Первая живая отправка — сразу баг с png около 5 МиБ (самый тяжёлый случай для лимита CPU 10 мс). Ошибка 1102 или
+   «exceeded CPU» в логах — стоп: решаем с автором (меньший лимит файла или другой путь), прежде чем идти дальше.
+5. Логи: открыть запись о вызове `/form` в Observability и убедиться, что в ней нет IP (`cf-connecting-ip`,
+   `x-real-ip`, `x-forwarded-for`) — в `wrangler.toml` журнал вызовов выключен (`invocation_logs = false`), в панели —
+   то же самое, если Worker правится там. IP в логах есть — выключить, пока его нет.
+6. Живая проверка с `zola serve` на `127.0.0.1:1111`: вопрос без файла, предложение с `.log` — записи в Inbox с
+   правильными свойствами и файлами (вместе с шагом 4 — три); четвёртая отправка подряд в течение минуты → `too many
+   messages — wait a minute` (если привязка есть); запрос из консоли браузера с другой страницы → 403.
+
+**После слияния:**
+
+7. Слияние `feature/TASK-5` в `main` (автор).
+8. Ещё одна отправка → `inbox.yml` создаёт задачу `Inbox` с комментарием, приходит письмо «New … · … — open Inbox in
+   Notion.»; автор закрывает и запирает задачу, как «Site updates»; следующая отправка — комментарий в закрытую
+   задачу и письмо. Тестовые записи в Inbox удалить.
+9. Тег `v0.3.0-alpha` на коммите слияния — по слову автора.
