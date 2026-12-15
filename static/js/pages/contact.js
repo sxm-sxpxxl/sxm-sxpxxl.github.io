@@ -244,6 +244,20 @@ export function mount(root, ctx) {
     done.focus({ preventScroll: true });
   });
 
+  // ---------- write another one: the form comes back empty, the product, type and versions stay ----------
+  on($('cfAgain'), 'click', () => {
+    wrap.classList.remove('cf-sent');
+    msg.value = '';
+    err.textContent = '';
+    cf.classList.remove('bad');
+    clear();
+    ferr.classList.remove('on');
+    sendErr.textContent = '';
+    ts.reset(); // a new token comes; Send stays on «checking…» until then
+    refreshSend();
+    msg.focus();
+  });
+
   // ---------- the email: a click (or Enter) on the address copies it instead of opening a mail app ----------
   for (const address of root.querySelectorAll('.cf-mail .mail')) {
     const said = address.nextElementSibling, row = address.closest('.cf-send, .cf-done');

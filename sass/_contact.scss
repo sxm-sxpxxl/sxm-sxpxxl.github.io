@@ -106,6 +106,8 @@ button.neon { background: none; font-family: inherit; }
 .cf-done > div { font: 500 13px var(--f-mono); color: var(--mute); }
 .cf-done .ok { color: var(--ok); }
 .cf-done p { margin: 12px 0 16px; color: #CDD1D9; }
+// a button that looks like .lnk: no button background, border or padding, only the line
+.cf-done .cf-again { background: none; border-width: 0 0 1px; border-style: solid; padding: 0; margin: 0; }
 .cf-sent .cf { display: none; }
 .cf-sent .cf-done { display: block; }
 

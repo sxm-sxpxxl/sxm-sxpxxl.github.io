@@ -183,3 +183,9 @@ test('an open known issues section indents its table and grows a branch from its
   assert.match(css, /\.ki-sec\[open\]::after\{[^}]*left:3\.3px[^}]*top:20\.2px[^}]*bottom:0[^}]*width:1px[^}]*background:#4f5159/);
   assert.match(css, /\.ki-sec\[open\]:has\(> ?summary:hover\)::after,\.ki-sec\[open\]:has\(> ?summary:focus-visible\)::after\{[^}]*background:var\(--ink\)/);
 });
+
+test('Contact page: after sending, the done block offers to write another message', () => {
+  const html = readPage('/contact/');
+  const done = html.match(/<div class="cf-done" id="cfDone">([\s\S]*?)<\/div>\s*<\/div>/)[1];
+  assert.match(done, /<\/p>\s*<button class="lnk cf-again" id="cfAgain" type="button">write another one<\/button>/);
+});
