@@ -16,7 +16,7 @@ test('Contact page: the form is anonymous and sends through the Worker', () => {
   const html = readPage('/contact/'), t = textOf(html).replace(/ \./g, '.'); // tags read as spaces
   for (const s of ['cfMail', 'you@example.com', 'Without an email', 'or skip the form']) assert.ok(!html.includes(s), s);
   for (const s of ['No personal details, please — the form is anonymous.', 'Want a reply? Email me at sxm.sxpxxl.dev@gmail.com', 'If you need a reply, email me at sxm.sxpxxl.dev@gmail.com.']) assert.ok(t.includes(s), s);
-  for (const s of ['id="cfTs"', 'id="cfSendErr"', 'data-endpoint="https://persona.sxm-sxpxxl.workers.dev/form"', 'data-sitekey="1x00000000000000000000AA"']) assert.ok(html.includes(s), s);
+  for (const s of ['id="cfTs"', 'id="cfSendErr"', 'data-endpoint="https://persona.sxm-sxpxxl.workers.dev/form"', 'data-sitekey="0x4AAAAAAGxMm69k4QjuJBsB"']) assert.ok(html.includes(s), s);
   assert.doesNotMatch(html.match(/<input[^>]*id="cfFile"[^>]*>/)[0], /\shidden/);
   assert.equal((html.match(/class="lnk mail"/g) || []).length, 2);
   assert.equal((html.match(/class="cf-mail"/g) || []).length, 2);
