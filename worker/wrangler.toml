@@ -7,3 +7,16 @@ crons = ["0 4 * * *", "0 5 * * 1"]
 
 [vars]
 SITE_REPO = "sxm-sxpxxl/sxm-sxpxxl.github.io"
+NOTION_INBOX_DB = ""
+FORM_ORIGINS = "https://sxm-sxpxxl.github.io,http://127.0.0.1:1111,http://localhost:1111"
+
+[[ratelimits]]
+name = "FORM_LIMIT"
+namespace_id = "1001"
+simple = { limit = 3, period = 60 }
+
+[observability]
+enabled = true
+
+[observability.logs]
+invocation_logs = false

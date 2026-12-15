@@ -136,3 +136,205 @@ test('inboxProperties attaches the upload only when there is one', () => {
   const p = inboxProperties(data(), 'up-1', 'a.png');
   assert.deepEqual(p[INBOX.attachment].files, [{ type: 'file_upload', file_upload: { id: 'up-1' }, name: 'a.png' }]);
 });
+
+// --- POST /form ---
+
+import worker, { dispatchRequest } from '../worker/index.js';
+
+const ORIGIN = 'https://sxm-sxpxxl.github.io';
+const baseEnv = (over = {}) => ({
+  SITE_REPO: 'o/r', GITHUB_TOKEN: 'gh', TURNSTILE_SECRET: 'ts', NOTION_INBOX_TOKEN: 'nt', NOTION_INBOX_DB: 'db1',
+  FORM_ORIGINS: 'https://sxm-sxpxxl.github.io,http://127.0.0.1:1111,http://localhost:1111', ...over,
+});
+
+function formRequest({ origin = ORIGIN, data = {}, file, headers = {}, method = 'POST', path = '/form' } = {}) {
+  const fd = new FormData();
+  const all = { type: 'question', product: 'ui-line-chart', version: '', unity: '6000.0.1f1', message: 'Hello there', token: 'tok', ...data };
+  for (const [k, v] of Object.entries(all)) if (v !== undefined) fd.set(k, v);
+  if (file) fd.set('file', file);
+  const h = { ...headers, 'CF-Connecting-IP': '203.0.113.7' };
+  if (origin) h.Origin = origin;
+  return new Request('https://worker.example' + path, method === 'POST' ? { method, body: fd, headers: h } : { method, headers: h });
+}
+
+// Fake fetch: answers by address, records calls.
+async function run(request, env = baseEnv(), { siteverify = { success: true, hostname: 'sxm-sxpxxl.github.io' }, pagesStatus = 200 } = {}) {
+  const calls = [];
+  const logs = [];
+  const realFetch = globalThis.fetch;
+  const realLog = console.log;
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), init });
+    const u = String(url);
+    const json = (o, status = 200) => new Response(JSON.stringify(o), { status });
+    if (u.includes('siteverify')) return json(siteverify);
+    if (u.endsWith('/v1/file_uploads')) return json({ id: 'up-1' });
+    if (u.endsWith('/send')) return json({ id: 'up-1' });
+    if (u.endsWith('/v1/pages')) return json({}, pagesStatus);
+    return new Response('{}', { status: 204 });
+  };
+  console.log = (...a) => logs.push(a.join(' '));
+  const pending = [];
+  try {
+    const res = await worker.fetch(request, env, { waitUntil: (p) => pending.push(p) });
+    await Promise.all(pending);
+    return { res, calls, logs, body: await res.clone().json().catch(() => null) };
+  } finally {
+    globalThis.fetch = realFetch;
+    console.log = realLog;
+  }
+}
+
+const png = () => new File([new Uint8Array(PNG_BYTES)], 'shot.png', { type: 'image/png' });
+
+test('dispatchRequest carries a payload when given', () => {
+  const { init } = dispatchRequest(baseEnv(), 'inbox', { type: 'bug', product: 'ui-factory' });
+  assert.deepEqual(JSON.parse(init.body), { event_type: 'inbox', client_payload: { type: 'bug', product: 'ui-factory' } });
+  assert.deepEqual(JSON.parse(dispatchRequest(baseEnv(), 'timer').init.body), { event_type: 'timer' });
+});
+
+test('form: full path with a png', async () => {
+  const { res, calls, body } = await run(formRequest({ data: { type: 'bug', version: '0.9.14' }, file: png() }));
+  assert.equal(res.status, 200);
+  assert.deepEqual(body, { ok: true });
+  assert.equal(res.headers.get('Access-Control-Allow-Origin'), ORIGIN);
+  assert.equal(res.headers.get('Vary'), 'Origin');
+  assert.equal(calls.length, 5);
+  assert.match(calls[0].url, /challenges\.cloudflare\.com\/turnstile\/v0\/siteverify$/);
+  assert.equal(calls[1].url, 'https://api.notion.com/v1/file_uploads');
+  assert.equal(calls[2].url, 'https://api.notion.com/v1/file_uploads/up-1/send');
+  assert.equal(calls[3].url, 'https://api.notion.com/v1/pages');
+  assert.match(calls[4].url, /api\.github\.com\/repos\/o\/r\/dispatches$/);
+  const sv = new URLSearchParams(calls[0].init.body);
+  assert.equal(sv.get('secret'), 'ts');
+  assert.equal(sv.get('response'), 'tok');
+  assert.equal(sv.has('remoteip'), false);
+  assert.equal(calls[1].init.headers.Authorization, 'Bearer nt');
+  assert.equal(calls[1].init.headers['Notion-Version'], '2022-06-28');
+  assert.deepEqual(JSON.parse(calls[1].init.body), { filename: 'shot.png', content_type: 'image/png' });
+  assert.ok(calls[2].init.body instanceof FormData);
+  assert.equal(calls[2].init.headers['Content-Type'], undefined);
+  assert.equal(calls[2].init.headers.Authorization, 'Bearer nt');
+  const page = JSON.parse(calls[3].init.body);
+  assert.equal(page.parent.database_id, 'db1');
+  assert.equal(page.properties[INBOX.attachment].files[0].file_upload.id, 'up-1');
+  assert.equal(page.properties[INBOX.attachment].files[0].name, 'shot.png');
+  assert.deepEqual(JSON.parse(calls[4].init.body), { event_type: 'inbox', client_payload: { type: 'bug', product: 'ui-line-chart' } });
+});
+
+test('form: a question without a file skips the upload', async () => {
+  const { res, calls } = await run(formRequest());
+  assert.equal(res.status, 200);
+  assert.deepEqual(calls.map((c) => c.url.split('/').pop()), ['siteverify', 'pages', 'dispatches']);
+});
+
+test('form: an empty file field counts as no file', async () => {
+  const { res, calls } = await run(formRequest({ file: new File([], '') }));
+  assert.equal(res.status, 200);
+  assert.equal(calls.some((c) => c.url.endsWith('file_uploads')), false);
+});
+
+test('form: a string in the file field counts as no file', async () => {
+  const { res } = await run(formRequest({ data: { file: 'oops' } }));
+  assert.equal(res.status, 200);
+});
+
+test('form: foreign or missing origin is 403 without any fetch', async () => {
+  for (const origin of ['https://evil.example', null]) {
+    const { res, calls, body } = await run(formRequest({ origin }));
+    assert.equal(res.status, 403);
+    assert.deepEqual(body, { error: 'origin' });
+    assert.equal(calls.length, 0);
+    assert.equal(res.headers.get('Access-Control-Allow-Origin'), null);
+  }
+});
+
+test('form: missing secrets are 503', async () => {
+  for (const k of ['TURNSTILE_SECRET', 'NOTION_INBOX_TOKEN', 'NOTION_INBOX_DB']) {
+    const { res, body, calls } = await run(formRequest(), baseEnv({ [k]: undefined }));
+    assert.equal(res.status, 503);
+    assert.deepEqual(body, { error: 'server' });
+    assert.equal(calls.length, 0);
+  }
+});
+
+test('form: failed turnstile is 403 check and Notion is not touched', async () => {
+  const a = await run(formRequest(), baseEnv(), { siteverify: { success: false } });
+  assert.equal(a.res.status, 403);
+  assert.deepEqual(a.body, { error: 'check' });
+  assert.equal(a.calls.length, 1);
+  const b = await run(formRequest(), baseEnv(), { siteverify: { success: true, hostname: 'evil.example' } });
+  assert.equal(b.res.status, 403);
+  assert.deepEqual(b.body, { error: 'check' });
+  assert.equal(b.calls.length, 1);
+});
+
+test('form: siteverify network failure is 502', async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error('down'); };
+  try {
+    const res = await worker.fetch(formRequest(), baseEnv(), { waitUntil() {} });
+    assert.equal(res.status, 502);
+    assert.deepEqual(await res.json(), { error: 'server' });
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('form: rate limit', async () => {
+  let key;
+  const limited = baseEnv({ FORM_LIMIT: { limit: async (o) => { key = o.key; return { success: false }; } } });
+  const a = await run(formRequest(), limited);
+  assert.equal(a.res.status, 429);
+  assert.deepEqual(a.body, { error: 'limit' });
+  assert.equal(a.calls.length, 0);
+  assert.equal(key, '203.0.113.7');
+  const b = await run(formRequest(), baseEnv());
+  assert.equal(b.res.status, 200);
+  assert.ok(b.logs.includes('form: no rate limit binding'));
+});
+
+test('form: size, message and file type limits', async () => {
+  const big = await run(formRequest({ headers: { 'content-length': '7000000' } }));
+  assert.equal(big.res.status, 413);
+  assert.deepEqual(big.body, { error: 'file' });
+  const long = await run(formRequest({ data: { message: 'x'.repeat(5001) } }));
+  assert.equal(long.res.status, 400);
+  assert.deepEqual(long.body, { error: 'fields' });
+  const gif = await run(formRequest({ file: new File([new Uint8Array([71, 73, 70])], 'a.gif') }));
+  assert.equal(gif.res.status, 415);
+  assert.deepEqual(gif.body, { error: 'file' });
+  assert.equal(gif.calls.length, 0);
+});
+
+test('form: unreadable body is 400', async () => {
+  const req = new Request('https://worker.example/form', { method: 'POST', body: 'not a form', headers: { Origin: ORIGIN, 'Content-Type': 'multipart/form-data; boundary=x' } });
+  const { res, body } = await run(req);
+  assert.equal(res.status, 400);
+  assert.deepEqual(body, { error: 'fields' });
+});
+
+test('form: Notion failure is 502, no dispatch, and logs hold no user data', async () => {
+  const message = 'secret message text';
+  const file = new File([new Uint8Array(PNG_BYTES)], 'private-name.png');
+  const { res, calls, logs, body } = await run(formRequest({ data: { message }, file }), baseEnv(), { pagesStatus: 400 });
+  assert.equal(res.status, 502);
+  assert.deepEqual(body, { error: 'server' });
+  assert.equal(calls.some((c) => c.url.includes('github')), false);
+  assert.ok(logs.includes('form: notion 400'));
+  for (const l of logs) {
+    assert.equal(l.includes(message), false);
+    assert.equal(l.includes('private-name'), false);
+    assert.equal(l.includes('203.0.113.7'), false);
+    assert.equal(l.includes('Bearer'), false);
+  }
+});
+
+test('form: OPTIONS and other methods', async () => {
+  const ok = await run(formRequest({ method: 'OPTIONS' }));
+  assert.equal(ok.res.status, 204);
+  assert.equal(ok.res.headers.get('Access-Control-Allow-Origin'), ORIGIN);
+  assert.equal(ok.res.headers.get('Access-Control-Allow-Methods'), 'POST');
+  const bad = await run(formRequest({ method: 'OPTIONS', origin: 'https://evil.example' }));
+  assert.equal(bad.res.status, 403);
+  const get = await run(formRequest({ method: 'GET' }));
+  assert.equal(get.res.status, 404);
+});

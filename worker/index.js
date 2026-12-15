@@ -17,7 +17,7 @@ export async function verifySignature(body, header, secret) {
   return diff === 0;
 }
 
-export function dispatchRequest(env, type) {
+export function dispatchRequest(env, type, payload) {
   return {
     url: `https://api.github.com/repos/${env.SITE_REPO}/dispatches`,
     init: {
@@ -28,13 +28,13 @@ export function dispatchRequest(env, type) {
         'X-GitHub-Api-Version': '2022-11-28',
         'User-Agent': 'persona-worker',
       },
-      body: JSON.stringify({ event_type: type }),
+      body: JSON.stringify(payload ? { event_type: type, client_payload: payload } : { event_type: type }),
     },
   };
 }
 
-async function dispatch(env, type) {
-  const { url, init } = dispatchRequest(env, type);
+async function dispatch(env, type, payload) {
+  const { url, init } = dispatchRequest(env, type, payload);
   try {
     const res = await fetch(url, init);
     if (!res.ok) console.log(`dispatch ${type} failed: ${res.status}`);
@@ -142,11 +142,122 @@ export function inboxProperties(data, uploadId, fileName) {
   return props;
 }
 
+// --- POST /form ---
+
+const origins = (env) => String(env.FORM_ORIGINS ?? '').split(',').map((o) => o.trim()).filter(Boolean);
+
+function reply(status, body, origin) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (origin) {
+    headers['Access-Control-Allow-Origin'] = origin;
+    headers.Vary = 'Origin';
+  }
+  return new Response(body === null ? null : JSON.stringify(body), { status, headers });
+}
+
+const notionHeaders = (env, json = true) => ({
+  Authorization: `Bearer ${env.NOTION_INBOX_TOKEN}`,
+  'Notion-Version': '2022-06-28',
+  ...(json ? { 'Content-Type': 'application/json' } : {}),
+});
+
+class NotionError extends Error {}
+
+async function notion(env, path, init) {
+  const res = await fetch(`https://api.notion.com/v1/${path}`, init);
+  if (!res.ok) {
+    console.log(`form: notion ${res.status}`);
+    throw new NotionError();
+  }
+  return res.json();
+}
+
+export async function handleForm(request, env, ctx) {
+  const origin = request.headers.get('Origin');
+  const allowed = origins(env);
+  if (!origin || !allowed.includes(origin)) return reply(403, { error: 'origin' });
+  const out = (status, body) => reply(status, body, origin);
+  if (request.method === 'OPTIONS') {
+    const res = reply(204, null, origin);
+    res.headers.set('Access-Control-Allow-Methods', 'POST');
+    return res;
+  }
+  if (!env.TURNSTILE_SECRET || !env.NOTION_INBOX_TOKEN || !env.NOTION_INBOX_DB) return out(503, { error: 'server' });
+
+  if (env.FORM_LIMIT) {
+    const { success } = await env.FORM_LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') ?? '' });
+    if (!success) return out(429, { error: 'limit' });
+  } else {
+    console.log('form: no rate limit binding');
+  }
+
+  if (Number(request.headers.get('content-length')) > LIMITS.body) return out(413, { error: 'file' });
+  let form;
+  try {
+    form = await request.formData();
+  } catch {
+    return out(400, { error: 'fields' });
+  }
+  const field = (name) => form.get(name);
+  const checked = validateFields({
+    type: field('type'), product: field('product'), version: field('version'), unity: field('unity'), message: field('message'),
+  });
+  if (!checked.ok) return out(400, { error: 'fields' });
+  const raw = field('file');
+  const file = raw instanceof File && raw.size > 0 ? raw : null;
+  let sniffed = null;
+  if (file) {
+    sniffed = await sniffFile(file);
+    if (!sniffed.ok) return out(415, { error: 'file' });
+  }
+
+  const token = field('token');
+  let verdict;
+  try {
+    const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: typeof token === 'string' ? token : '' }).toString(),
+    });
+    verdict = await res.json();
+  } catch {
+    console.log('form: siteverify failed');
+    return out(502, { error: 'server' });
+  }
+  const hosts = allowed.map((o) => { try { return new URL(o).hostname; } catch { return null; } });
+  if (verdict?.success !== true || !hosts.includes(verdict.hostname)) return out(403, { error: 'check' });
+
+  const { data } = checked;
+  try {
+    let uploadId;
+    if (file) {
+      const created = await notion(env, 'file_uploads', {
+        method: 'POST', headers: notionHeaders(env), body: JSON.stringify({ filename: sniffed.name, content_type: sniffed.contentType }),
+      });
+      uploadId = created.id;
+      const body = new FormData();
+      body.set('file', new File([file], sniffed.name, { type: sniffed.contentType }));
+      await notion(env, `file_uploads/${uploadId}/send`, { method: 'POST', headers: notionHeaders(env, false), body });
+    }
+    await notion(env, 'pages', {
+      method: 'POST',
+      headers: notionHeaders(env),
+      body: JSON.stringify({ parent: { database_id: env.NOTION_INBOX_DB }, properties: inboxProperties(data, uploadId, sniffed?.name) }),
+    });
+  } catch (e) {
+    if (!(e instanceof NotionError)) console.log('form: notion request failed');
+    return out(502, { error: 'server' });
+  }
+  ctx.waitUntil(dispatch(env, 'inbox', { type: data.type, product: data.product }));
+  return out(200, { ok: true });
+}
+
 const parse = (text) => { try { return JSON.parse(text); } catch { return null; } };
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.pathname === '/form' && (request.method === 'POST' || request.method === 'OPTIONS')) return handleForm(request, env, ctx);
     if (request.method !== 'POST' || url.pathname !== '/notion') return new Response('not found', { status: 404 });
     const limit = 1024 * 1024;
     if (Number(request.headers.get('content-length')) > limit) return new Response('too large', { status: 413 });
