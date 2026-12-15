@@ -1,22 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formState, validateFile, canSend, productFromQuery, doneLine } from '../static/js/contact/form-state.js';
+import { formState, validateFile, canSend, productFromQuery, doneLine, messageError, MAX_MESSAGE, NO_PERSONAL, REASONS, sendError, reasonFor } from '../static/js/contact/form-state.js';
 import { sendReport } from '../static/js/contact/send.js';
 
 test('form copy follows the type', () => {
   assert.deepEqual(formState('bug'), { label: 'what happened and how to reproduce it',
     placeholder: 'The tooltip disappears when I hover the last point.\n\n1. Add a LineChart in UI Builder\n2. Hover the last point…',
     hint: 'Before reporting a bug, check the known issues ↓ — it may already have a workaround.',
-    note: "Without an email I can't ask you for details.", bugFields: true });
+    bugFields: true });
   assert.equal(formState('question').label, 'your question');
   assert.equal(formState('question').placeholder, 'Can I update the chart from my own script while the game runs?');
   assert.equal(formState('question').hint, 'It may already be answered — check the FAQ ↓.');
-  assert.equal(formState('question').note, 'Without an email I can only answer in the FAQ.');
   assert.equal(formState('question').bugFields, false);
   assert.equal(formState('suggestion').label, 'your suggestion');
   assert.equal(formState('suggestion').placeholder, 'It would be great if the chart could…');
   assert.equal(formState('suggestion').hint, ''); assert.equal(formState('suggestion').bugFields, false);
-  assert.equal(formState('suggestion').note, "Without an email you'll only see it in the changelog.");
 });
 
 test('attachments: png, jpg, txt up to 5 MB, and Unity logs quietly too', () => {
@@ -25,6 +23,13 @@ test('attachments: png, jpg, txt up to 5 MB, and Unity logs quietly too', () => 
   assert.deepEqual(validateFile({ name: 'Editor.log', size: 1.5 * 1048576 }), { ok: true, size: '1.5 MB' });
   assert.deepEqual(validateFile({ name: 'a.gif', size: 10 }), { ok: false, error: 'a.gif — only png, jpg or txt, please.' });
   assert.deepEqual(validateFile({ name: 'big.png', size: 6.2 * 1048576 }), { ok: false, error: 'big.png is 6.2 MB — the limit is 5 MB. Try a cropped screenshot or a shorter log.' });
+});
+
+test('the size in the text rounds up to a tenth of a MB', () => {
+  assert.equal(validateFile({ name: 'a.png', size: 5 * 1048576 + 1 }).error, 'a.png is 5.1 MB — the limit is 5 MB. Try a cropped screenshot or a shorter log.');
+  assert.equal(validateFile({ name: 'a.png', size: 5 * 1048576 }).size, '5.0 MB');
+  assert.equal(validateFile({ name: 'a.png', size: 2.5 * 1048576 }).size, '2.5 MB');
+  assert.equal(validateFile({ name: 'a.png', size: 1 }).size, '< 0.1 MB');
 });
 
 test('attachment edges: exactly 5 MB passes, a name without an extension fails, the type is checked first', () => {
@@ -62,4 +67,34 @@ test('a product without releases: Bug cannot be sent, the hint says why, other t
   assert.equal(hintFor('bug', factory), formState('bug').hint);
   assert.equal(hintFor('question', chart), formState('question').hint);
   assert.equal(hintFor('suggestion', chart), '');
+});
+
+test('the form copy: no personal details, a message of 1 to 5000 characters', () => {
+  assert.equal(formState('bug').note, undefined);
+  assert.equal(NO_PERSONAL, 'No personal details, please — the form is anonymous.');
+  assert.equal(MAX_MESSAGE, 5000);
+  assert.equal(messageError(''), "Write a few words here — I can't help without them.");
+  assert.equal(messageError('  \n '), "Write a few words here — I can't help without them.");
+  assert.equal(messageError('x'), '');
+  assert.equal(messageError('x'.repeat(5000)), '');
+  assert.equal(messageError(` ${'x'.repeat(5000)} `), '');
+  assert.equal(messageError('x'.repeat(5001)), "That's too long for the form — please email me instead.");
+  assert.equal(canSend({ message: 'x'.repeat(5001), type: 'question' }), false);
+  assert.equal(canSend({ message: 'x'.repeat(5000), type: 'question' }), true);
+});
+
+test('each send failure has its own words', () => {
+  assert.deepEqual(REASONS, { offline: 'no connection', check: "the check didn't pass", limit: 'too many messages — wait a minute',
+    file: 'the file is too big or of the wrong type', server: 'something went wrong on my side' });
+  assert.equal(sendError('offline'), "Couldn't send it — no connection. Try again, or email me instead.");
+  assert.equal(sendError('limit'), "Couldn't send it — too many messages — wait a minute. Try again, or email me instead.");
+  assert.equal(sendError('nonsense'), "Couldn't send it — something went wrong on my side. Try again, or email me instead.");
+  assert.equal(reasonFor(null), 'offline');
+  assert.equal(reasonFor(403, 'check'), 'check');
+  assert.equal(reasonFor(403, 'origin'), 'server');
+  assert.equal(reasonFor(403), 'server');
+  assert.equal(reasonFor(429, 'limit'), 'limit');
+  assert.equal(reasonFor(413, 'file'), 'file');
+  assert.equal(reasonFor(415), 'file');
+  for (const st of [400, 500, 502, 503]) assert.equal(reasonFor(st, 'server'), 'server');
 });

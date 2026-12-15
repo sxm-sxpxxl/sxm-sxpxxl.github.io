@@ -15,7 +15,7 @@ test('Contact page: lead, switch, form and the email', () => {
 
 test('Contact page: the first render says what the script says for a bug', () => {
   const html = readPage('/contact/'), t = textOf(html), bug = formState('bug');
-  assert.ok(t.includes(bug.label)); assert.ok(t.includes(bug.hint)); assert.ok(t.includes(bug.note));
+  assert.ok(t.includes(bug.label)); assert.ok(t.includes(bug.hint));
   assert.ok(html.includes('placeholder="The tooltip disappears when I hover the last point.&#10;&#10;1. Add a LineChart in UI Builder&#10;2. Hover the last point…"'));
   assert.ok(t.includes("Write a few words here — I can't help without them."));
   for (const s of ['type', 'Bug', 'Question', 'Suggestion', 'optional', 'Send →', 'package version']) assert.ok(t.includes(s), s);
