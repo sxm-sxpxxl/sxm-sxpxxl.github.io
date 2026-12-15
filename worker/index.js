@@ -53,7 +53,9 @@ export const INBOX = {
   message: 'Message', attachment: 'Attachment', status: 'Status',
 };
 
-export const LIMITS = { message: 5000, file: 5 * 1048576, body: 6 * 1048576, short: 32 };
+const FILE_LIMIT = 5 * 1048576;
+const HEAD_LIMIT = 65536;
+export const LIMITS = { message: 5000, file: FILE_LIMIT, head: HEAD_LIMIT, body: FILE_LIMIT + HEAD_LIMIT, short: 32 };
 
 const TYPES = ['bug', 'question', 'suggestion'];
 const VERSION = /^[0-9A-Za-z.+-]{1,32}$/;
@@ -92,15 +94,56 @@ function noteName(file, ext) {
   return stem.slice(0, 100 - suffix.length) + (ext === 'log' ? suffix : base.slice(stem.length));
 }
 
-export async function sniffFile(file) {
-  const ext = file.name.split('.').pop().toLowerCase();
-  if (!file.name.includes('.') || !Object.hasOwn(FILE_TYPES, ext) || file.size > LIMITS.file) return { ok: false };
-  const head = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
-  const good = ext === 'png' ? startsWith(head, PNG_MAGIC)
-    : ext === 'jpg' || ext === 'jpeg' ? startsWith(head, JPEG_MAGIC)
-    : isPlainText(head);
-  if (!good) return { ok: false };
-  return { ok: true, name: noteName(file, ext), contentType: FILE_TYPES[ext] };
+const SNIFF = 4096;
+
+// Reads the request body from `reader` until the head line and the first bytes of the file are in memory.
+// The body is `JSON head`, "\n", then the file; `length` is the declared content-length.
+export async function readHead(reader, length) {
+  let buf = new Uint8Array(0);
+  let nl = -1;
+  let scanned = 0;
+  let need = Infinity;
+  try {
+    while (buf.byteLength < need) {
+      const { done, value } = await reader.read();
+      if (done) return { ok: false };
+      const next = new Uint8Array(buf.byteLength + value.byteLength);
+      next.set(buf);
+      next.set(value, buf.byteLength);
+      buf = next;
+      if (nl < 0) {
+        const end = Math.min(buf.byteLength, LIMITS.head);
+        const at = buf.subarray(scanned, end).indexOf(0x0a);
+        if (at < 0) {
+          scanned = end;
+          if (end >= LIMITS.head) return { ok: false };
+          continue;
+        }
+        nl = scanned + at;
+        need = nl + 1 + Math.min(SNIFF, Math.max(0, length - (nl + 1)));
+      }
+    }
+    const fileSize = length - (nl + 1);
+    const head = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buf.subarray(0, nl)));
+    if (head === null || typeof head !== 'object' || Array.isArray(head)) return { ok: false };
+    return { ok: true, head, fileSize, buffered: buf.subarray(nl + 1) };
+  } catch {
+    return { ok: false };
+  }
+}
+
+export function checkFile(meta, fileSize, head4k) {
+  if (meta === null) return fileSize === 0 ? { ok: true, file: null } : { ok: false, status: 400 };
+  if (typeof meta !== 'object' || Array.isArray(meta) || typeof meta.name !== 'string' || meta.size !== fileSize || fileSize === 0) {
+    return { ok: false, status: 400 };
+  }
+  const ext = meta.name.split('.').pop().toLowerCase();
+  if (!meta.name.includes('.') || !Object.hasOwn(FILE_TYPES, ext) || fileSize > LIMITS.file) return { ok: false, status: 415 };
+  const good = ext === 'png' ? startsWith(head4k, PNG_MAGIC)
+    : ext === 'jpg' || ext === 'jpeg' ? startsWith(head4k, JPEG_MAGIC)
+    : isPlainText(head4k);
+  if (!good) return { ok: false, status: 415 };
+  return { ok: true, file: { name: noteName(meta, ext), contentType: FILE_TYPES[ext] } };
 }
 
 const richText = (content) => ({ rich_text: content ? [{ text: { content } }] : [] });
@@ -164,6 +207,32 @@ const notionHeaders = (env, json = true) => ({
 
 class NotionError extends Error {}
 
+const quoteName = (name) => name.replace(/"/g, '%22').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+
+// Sends the file to Notion as multipart without holding it in memory: our prefix, the bytes already read, the rest of the request, our suffix.
+async function streamFile(env, uploadId, { reader, request, buffered, fileSize, sniffed }) {
+  const boundary = `----persona${crypto.randomUUID().replaceAll('-', '')}`;
+  const enc = new TextEncoder();
+  const prefix = enc.encode(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${quoteName(sniffed.name)}"\r\nContent-Type: ${sniffed.contentType}\r\n\r\n`);
+  const suffix = enc.encode(`\r\n--${boundary}--\r\n`);
+  const { readable, writable } = new globalThis.FixedLengthStream(prefix.byteLength + fileSize + suffix.byteLength);
+  const pump = (async () => {
+    let w = writable.getWriter();
+    await w.write(prefix);
+    if (buffered.byteLength) await w.write(buffered);
+    w.releaseLock();
+    reader.releaseLock();
+    await request.body.pipeTo(writable, { preventClose: true });
+    w = writable.getWriter();
+    await w.write(suffix);
+    await w.close();
+  })();
+  pump.catch(() => {}); // seen below; this only keeps an early failure from being reported as unhandled
+  const headers = { ...notionHeaders(env, false), 'Content-Type': `multipart/form-data; boundary=${boundary}` };
+  await notion(env, `file_uploads/${uploadId}/send`, { method: 'POST', headers, body: readable });
+  await pump;
+}
+
 async function notion(env, path, init) {
   const res = await fetch(`https://api.notion.com/v1/${path}`, init);
   if (!res.ok) {
@@ -197,29 +266,22 @@ export async function handleForm(request, env, ctx) {
     console.log('form: no rate limit binding');
   }
 
-  // browsers always send the length with a FormData body: no length, or a bad one, is refused before the body is read
+  // browsers always send the length with a Blob body: no length, or a bad one, is refused before the body is read
   const length = Number(request.headers.get('content-length'));
   if (!Number.isInteger(length) || length <= 0 || length > LIMITS.body) return out(413, { error: 'file' });
-  let form;
-  try {
-    form = await request.formData();
-  } catch {
-    return out(400, { error: 'fields' });
-  }
-  const field = (name) => form.get(name);
-  const checked = validateFields({
-    type: field('type'), product: field('product'), version: field('version'), unity: field('unity'), message: field('message'),
-  });
+  // the body is never collected: only the head line and the first bytes of the file are read, the rest is piped on
+  if (!request.body) return out(400, { error: 'fields' });
+  const reader = request.body.getReader();
+  const got = await readHead(reader, length);
+  if (!got.ok) return out(400, { error: 'fields' });
+  const { head, fileSize, buffered } = got;
+  const checked = validateFields(head);
   if (!checked.ok) return out(400, { error: 'fields' });
-  const raw = field('file');
-  const file = raw instanceof File && raw.size > 0 ? raw : null;
-  let sniffed = null;
-  if (file) {
-    sniffed = await sniffFile(file);
-    if (!sniffed.ok) return out(415, { error: 'file' });
-  }
+  const fileCheck = checkFile(head.file, fileSize, buffered.subarray(0, SNIFF));
+  if (!fileCheck.ok) return out(fileCheck.status, { error: fileCheck.status === 400 ? 'fields' : 'file' });
+  const sniffed = fileCheck.file;
 
-  const token = field('token');
+  const token = head.token;
   let verdict;
   try {
     const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
@@ -238,14 +300,12 @@ export async function handleForm(request, env, ctx) {
   const { data } = checked;
   try {
     let uploadId;
-    if (file) {
+    if (sniffed) {
       const created = await notion(env, 'file_uploads', {
         method: 'POST', headers: notionHeaders(env), body: JSON.stringify({ filename: sniffed.name, content_type: sniffed.contentType }),
       });
       uploadId = created.id;
-      const body = new FormData();
-      body.set('file', new File([file], sniffed.name, { type: sniffed.contentType }));
-      await notion(env, `file_uploads/${uploadId}/send`, { method: 'POST', headers: notionHeaders(env, false), body });
+      await streamFile(env, uploadId, { reader, request, buffered, fileSize, sniffed });
     }
     await notion(env, 'pages', {
       method: 'POST',

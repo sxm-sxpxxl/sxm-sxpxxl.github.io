@@ -68,7 +68,7 @@ const fakeFetch = (respond) => {
 const json = (status, body) => () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const report = { type: 'bug', product: 'ui-factory', version: '7.0.2', unity: '6000.0.1f1', message: 'It breaks', token: 'tok' };
 
-test('sendReport posts the fields as FormData, without a file when there is none', async () => {
+test('sendReport posts a JSON line and a newline as one untyped Blob when there is no file', async () => {
   const f = fakeFetch(json(200, { ok: true }));
   assert.deepEqual(await sendReport(report, { endpoint: 'https://w.example/form', fetch: f }), { ok: true });
   const { url, init } = f.calls[0];
@@ -76,20 +76,26 @@ test('sendReport posts the fields as FormData, without a file when there is none
   assert.equal(init.method, 'POST');
   assert.equal(init.credentials, 'omit');
   assert.equal('headers' in init, false);
-  assert.ok(init.body instanceof FormData);
-  assert.deepEqual([...init.body.keys()].sort(), ['message', 'product', 'token', 'type', 'unity', 'version']);
-  assert.equal(init.body.get('message'), 'It breaks');
-  assert.equal(init.body.get('token'), 'tok');
-  assert.equal(init.body.get('version'), '7.0.2');
+  assert.ok(init.body instanceof Blob);
+  assert.equal(init.body.type, '');
+  const text = await init.body.text();
+  assert.ok(text.endsWith('\n'));
+  assert.equal(text.indexOf('\n'), text.length - 1);
+  assert.deepEqual(JSON.parse(text), { type: 'bug', product: 'ui-factory', version: '7.0.2', unity: '6000.0.1f1', message: 'It breaks', token: 'tok', file: null });
 });
 
-test('sendReport appends the file only when there is one', async () => {
+test('sendReport puts the file after the JSON line and declares its name and size', async () => {
   const f = fakeFetch(json(200, { ok: true }));
   const file = new File(['abc'], 'shot.png', { type: 'image/png' });
   await sendReport({ ...report, file }, { endpoint: 'e', fetch: f });
-  const sent = f.calls[0].init.body.get('file');
-  assert.equal(sent.name, 'shot.png');
-  assert.equal(sent.size, 3);
+  const { body } = f.calls[0].init;
+  assert.equal(body.type, '');
+  const text = await body.text();
+  const cut = text.indexOf('\n');
+  const line = text.slice(0, cut);
+  assert.deepEqual(JSON.parse(line).file, { name: 'shot.png', size: 3 });
+  assert.equal(text.slice(cut + 1), 'abc');
+  assert.equal(body.size, new TextEncoder().encode(line).length + 1 + 3);
 });
 
 test('sendReport names what went wrong', async () => {
