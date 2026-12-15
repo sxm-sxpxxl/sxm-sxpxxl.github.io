@@ -43,6 +43,105 @@ async function dispatch(env, type) {
   }
 }
 
+// --- contact form: field and file checks, Notion Inbox properties ---
+
+export const PRODUCTS = { 'ui-line-chart': 'UI Line Chart', 'ui-factory': 'UI Factory' };
+
+// Notion property names of the Inbox database; rename them here only.
+export const INBOX = {
+  title: 'Title', type: 'Type', product: 'Product', version: 'Package version', unity: 'Unity version',
+  message: 'Message', attachment: 'Attachment', status: 'Status',
+};
+
+export const LIMITS = { message: 5000, file: 5 * 1048576, body: 6 * 1048576, short: 32 };
+
+const TYPES = ['bug', 'question', 'suggestion'];
+const VERSION = /^[0-9A-Za-z.+-]{1,32}$/;
+
+export function validateFields({ type, product, version, unity, message }) {
+  const text = (v) => (typeof v === 'string' ? v.trim() : '');
+  const msg = text(message);
+  if (!TYPES.includes(type) || !Object.hasOwn(PRODUCTS, product)) return { ok: false };
+  if (msg.length < 1 || msg.length > LIMITS.message) return { ok: false };
+  const ver = type === 'bug' ? text(version) : '';
+  if (type === 'bug' && !VERSION.test(ver)) return { ok: false };
+  return { ok: true, data: { type, product, version: ver, unity: text(unity).slice(0, LIMITS.short), message: msg } };
+}
+
+const FILE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', txt: 'text/plain', log: 'text/plain' };
+const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const JPEG_MAGIC = [0xff, 0xd8, 0xff];
+const startsWith = (bytes, magic) => magic.every((b, i) => bytes[i] === b);
+
+function isPlainText(bytes) {
+  if (bytes.includes(0)) return false;
+  try {
+    // stream: true lets a multibyte character cut at the end of the slice pass
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes, { stream: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function noteName(file, ext) {
+  const base = file.name.split(/[\\/]/).pop();
+  const stem = base.slice(0, base.length - ext.length - 1);
+  const suffix = ext === 'log' ? '.log.txt' : `.${ext}`;
+  return stem.slice(0, 100 - suffix.length) + (ext === 'log' ? suffix : base.slice(stem.length));
+}
+
+export async function sniffFile(file) {
+  const ext = file.name.split('.').pop().toLowerCase();
+  if (!file.name.includes('.') || !Object.hasOwn(FILE_TYPES, ext) || file.size > LIMITS.file) return { ok: false };
+  const head = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
+  const good = ext === 'png' ? startsWith(head, PNG_MAGIC)
+    : ext === 'jpg' || ext === 'jpeg' ? startsWith(head, JPEG_MAGIC)
+    : isPlainText(head);
+  if (!good) return { ok: false };
+  return { ok: true, name: noteName(file, ext), contentType: FILE_TYPES[ext] };
+}
+
+const richText = (content) => ({ rich_text: content ? [{ text: { content } }] : [] });
+
+// Chunks of at most 2000 UTF-16 units (Notion's limit), never splitting a surrogate pair.
+function chunkMessage(message) {
+  const out = [];
+  for (let i = 0; i < message.length;) {
+    let end = Math.min(i + 2000, message.length);
+    const last = message.charCodeAt(end - 1);
+    if (end < message.length && last >= 0xd800 && last <= 0xdbff) end--;
+    out.push(message.slice(i, end));
+    i = end;
+  }
+  return out;
+}
+
+function makeTitle(message) {
+  const flat = message.replace(/\s+/g, ' ').trim();
+  const chars = [...flat];
+  if (chars.length <= 60) return flat;
+  const cut = chars.slice(0, 60).join('');
+  const space = cut.lastIndexOf(' ');
+  return (space > 0 ? cut.slice(0, space) : cut).trimEnd() + '…';
+}
+
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+export function inboxProperties(data, uploadId, fileName) {
+  const props = {
+    [INBOX.title]: { title: [{ text: { content: makeTitle(data.message) } }] },
+    [INBOX.type]: { select: { name: cap(data.type) } },
+    [INBOX.product]: { select: { name: PRODUCTS[data.product] } },
+    [INBOX.version]: richText(data.version),
+    [INBOX.unity]: richText(data.unity),
+    [INBOX.message]: { rich_text: chunkMessage(data.message).map((content) => ({ text: { content } })) },
+    [INBOX.status]: { status: { name: 'New' } },
+  };
+  if (uploadId) props[INBOX.attachment] = { files: [{ type: 'file_upload', file_upload: { id: uploadId }, name: fileName }] };
+  return props;
+}
+
 const parse = (text) => { try { return JSON.parse(text); } catch { return null; } };
 
 export default {
