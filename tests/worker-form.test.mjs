@@ -158,7 +158,17 @@ function formRequest({ origin = ORIGIN, data = {}, file, headers = {}, method = 
 }
 
 // Fake fetch: answers by address, records calls.
-async function run(request, env = baseEnv(), { siteverify = { success: true, hostname: 'sxm-sxpxxl.github.io' }, pagesStatus = 200 } = {}) {
+// Request does not set Content-Length for a body; a browser does, so the tests add it unless asked not to.
+async function withLength(req) {
+  if (req.method !== 'POST' || req.headers.has('content-length')) return req;
+  const buf = await req.arrayBuffer();
+  const headers = new Headers(req.headers);
+  headers.set('content-length', String(buf.byteLength));
+  return new Request(req.url, { method: 'POST', body: buf, headers });
+}
+
+async function run(request, env = baseEnv(), { siteverify = { success: true, hostname: 'sxm-sxpxxl.github.io' }, pagesStatus = 200, keepLength = false } = {}) {
+  if (!keepLength) request = await withLength(request);
   const calls = [];
   const logs = [];
   const realFetch = globalThis.fetch;
@@ -276,7 +286,7 @@ test('form: siteverify network failure is 502', async () => {
   globalThis.fetch = async () => { throw new Error('down'); };
   console.log = (...a) => logs.push(a.join(' '));
   try {
-    const res = await worker.fetch(formRequest(), baseEnv(), { waitUntil() {} });
+    const res = await worker.fetch(await withLength(formRequest()), baseEnv(), { waitUntil() {} });
     assert.equal(res.status, 502);
     assert.deepEqual(await res.json(), { error: 'server' });
   } finally { globalThis.fetch = realFetch; console.log = realLog; }
@@ -315,6 +325,29 @@ test('form: size, message and file type limits', async () => {
   assert.equal(gif.res.status, 415);
   assert.deepEqual(gif.body, { error: 'file' });
   assert.equal(gif.calls.length, 0);
+});
+
+test('form: a body without a usable length is 413 before it is read', async () => {
+  const none = await run(formRequest(), baseEnv(), { keepLength: true });
+  assert.equal(none.res.status, 413);
+  assert.deepEqual(none.body, { error: 'file' });
+  assert.equal(none.calls.length, 0);
+  for (const value of ['0', 'abc', '', '12.5', '-3']) {
+    const r = await run(formRequest({ headers: { 'content-length': value } }));
+    assert.equal(r.res.status, 413, value);
+    assert.deepEqual(r.body, { error: 'file' });
+  }
+});
+
+test('form: line breaks are counted and stored as \\n, not as the \\r\\n multipart makes of them', async () => {
+  const message = ('a'.repeat(165) + '\n').repeat(30) + 'b'.repeat(5000 - 166 * 30);
+  assert.equal(message.length, 5000);
+  const { res, calls } = await run(formRequest({ data: { message } }));
+  assert.equal(res.status, 200);
+  const page = JSON.parse(calls.find((c) => c.url.endsWith('/v1/pages')).init.body);
+  const stored = page.properties[INBOX.message].rich_text.map((c) => c.text.content).join('');
+  assert.equal(stored.includes('\r'), false);
+  assert.equal(stored, message);
 });
 
 test('form: unreadable body is 400', async () => {

@@ -59,7 +59,8 @@ const TYPES = ['bug', 'question', 'suggestion'];
 const VERSION = /^[0-9A-Za-z.+-]{1,32}$/;
 
 export function validateFields({ type, product, version, unity, message }) {
-  const text = (v) => (typeof v === 'string' ? v.trim() : '');
+  // multipart turns every \n into \r\n; the page counts \n, so the Worker does too
+  const text = (v) => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').trim() : '');
   const msg = text(message);
   if (!TYPES.includes(type) || !Object.hasOwn(PRODUCTS, product)) return { ok: false };
   if (msg.length < 1 || msg.length > LIMITS.message) return { ok: false };
@@ -196,7 +197,9 @@ export async function handleForm(request, env, ctx) {
     console.log('form: no rate limit binding');
   }
 
-  if (Number(request.headers.get('content-length')) > LIMITS.body) return out(413, { error: 'file' });
+  // browsers always send the length with a FormData body: no length, or a bad one, is refused before the body is read
+  const length = Number(request.headers.get('content-length'));
+  if (!Number.isInteger(length) || length <= 0 || length > LIMITS.body) return out(413, { error: 'file' });
   let form;
   try {
     form = await request.formData();
