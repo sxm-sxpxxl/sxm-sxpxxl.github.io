@@ -138,3 +138,19 @@ test('each send failure has its own words', () => {
   assert.equal(reasonFor(415), 'file');
   for (const st of [400, 500, 502, 503]) assert.equal(reasonFor(st, 'server'), 'server');
 });
+
+test('turnstile: renders once the script is there, resets and removes by id, ignores callbacks after remove', async () => {
+  const { mountTurnstile } = await import('../static/js/contact/turnstile.js');
+  const calls = [];
+  const win = { turnstile: { render: (el, o) => { calls.push(['render', o]); return 'w1'; }, reset: (id) => calls.push(['reset', id]), remove: (id) => calls.push(['remove', id]) } };
+  const seen = [];
+  const w = mountTurnstile({}, 'key', { onToken: (t) => seen.push(t), onReset: () => seen.push('reset') }, win);
+  await w.ready;
+  const opts = calls[0][1];
+  assert.equal(opts.sitekey, 'key'); assert.equal(opts.theme, 'dark'); assert.equal(opts.appearance, 'interaction-only');
+  opts.callback('t1'); opts['expired-callback'](); opts['error-callback']();
+  assert.deepEqual(seen, ['t1', 'reset', 'reset']);
+  w.reset(); w.remove(); opts.callback('late');
+  assert.deepEqual(calls.slice(1), [['reset', 'w1'], ['remove', 'w1']]);
+  assert.equal(seen.length, 3);
+});

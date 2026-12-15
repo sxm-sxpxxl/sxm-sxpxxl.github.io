@@ -9,3 +9,8 @@ default_language = "en"
 sxm = "done"
 etudes = "wip"
 metta = "seed"
+
+# the contact form: the Worker that takes it and the Turnstile site key (public); the key below is Cloudflare's test key
+[extra.form]
+endpoint = "https://persona.sxm-sxpxxl.workers.dev/form"
+turnstile_sitekey = "1x00000000000000000000AA"

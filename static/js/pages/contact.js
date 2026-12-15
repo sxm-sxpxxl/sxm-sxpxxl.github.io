@@ -1,4 +1,4 @@
-// the contact tab: the product switch for the whole page, the form (nothing is really sent yet) and the email copy.
+// the contact tab: the product switch for the whole page, the form (sent to the Worker, guarded by Turnstile) and the email copy.
 // Every listener is added through on() and removed by unmount().
 //
 // Known issues and FAQ follow the product through the page element #p-contact:
@@ -6,8 +6,9 @@
 //   'productchange' event       bubbles from #p-contact on every switch; event.detail = { product: key, name }
 // A link to a record (#ki-3-… / #faq-2-…) picks its product, opens it and scrolls to it, on mount and, when the router
 // only changes the hash on the open page, through the 'samepage' event app.js dispatches on #page (preventDefault = handled).
-import { formState, validateFile, canSend, blocksBug, hintFor, NOT_RELEASED, productFromQuery, doneLine } from '../contact/form-state.js';
+import { formState, validateFile, canSend, messageError, sendError, blocksBug, hintFor, NOT_RELEASED, productFromQuery, doneLine } from '../contact/form-state.js';
 import { sendReport } from '../contact/send.js';
+import { mountTurnstile } from '../contact/turnstile.js';
 import { copyText, copySay } from '../copy.js';
 import { parseDeepLink, countsFor, listParts } from '../contact/issues.js';
 
@@ -34,7 +35,7 @@ export function mount(root, ctx) {
   };
   const $ = (id) => root.querySelector(`#${id}`);
   const page = root.querySelector('#p-contact');
-  const cf = $('cf'), wrap = $('cfWrap'), msg = $('cfMsg'), mail = $('cfMail'), unity = $('cfUnity');
+  const cf = $('cf'), wrap = $('cfWrap'), msg = $('cfMsg'), unity = $('cfUnity');
   // the package version is a <select>, or the text «not released yet» for a product without releases; one of them is in the page
   const pkgNow = $('cfPkg');
   const pkg = pkgNow.tagName === 'SELECT' ? pkgNow : document.createElement('select');
@@ -42,7 +43,7 @@ export function mount(root, ctx) {
   pkg.id = 'cfPkg';
   noRelease.className = 'cf-nov';
   noRelease.textContent = NOT_RELEASED;
-  const hint = $('cfHint'), note = $('cfNote');
+  const hint = $('cfHint'), err = $('cfErr'), sendErr = $('cfSendErr');
   const products = JSON.parse($('contact-data').textContent);
   const rich = typeof CSS !== 'undefined' && CSS.supports('appearance', 'base-select');
   let alive = true;
@@ -112,13 +113,12 @@ export function mount(root, ctx) {
   const type = () => typeSpans.find((s) => s.classList.contains('on')).dataset.t;
   const sendBtn = $('cfSend');
   let sending = false;
+  let token = null; // the Turnstile token: one send per token, a new one after every try
   const current = () => products.find((p) => p.key === product);
-  // a bug on a product without releases cannot be sent
-  const refreshSend = () => { sendBtn.disabled = sending || blocksBug({ type: type(), versions: current().versions }); };
-  const refreshNote = () => {
-    const n = formState(type()).note;
-    note.textContent = n;
-    cf.classList.toggle('mail-hint', !!n && !mail.value.trim());
+  // a bug on a product without releases cannot be sent; no token yet: «checking…»; the request is on its way: «sending…»
+  const refreshSend = () => {
+    sendBtn.disabled = sending || !token || blocksBug({ type: type(), versions: current().versions });
+    sendBtn.textContent = sending ? 'sending…' : token ? 'Send →' : 'checking…';
   };
   const renderHint = (text) => {
     hint.replaceChildren();
@@ -138,7 +138,6 @@ export function mount(root, ctx) {
     $('cfMsgL').textContent = s.label;
     msg.placeholder = s.placeholder;
     renderHint(hintFor(t, current()));
-    refreshNote();
     refreshSend();
   };
   refreshType = () => applyType(type());
@@ -154,12 +153,11 @@ export function mount(root, ctx) {
   });
 
   // ---------- fields ----------
-  on(mail, 'input', refreshNote);
   const filled = (el, yes) => el.closest('.cf-f').classList.toggle('filled', yes);
   for (const el of cf.querySelectorAll('.opt input:not([type=file]), .opt textarea')) {
     on(el, 'input', () => filled(el, !!el.value.trim()));
   }
-  on(msg, 'input', () => { if (canSend({ message: msg.value })) cf.classList.remove('bad'); });
+  on(msg, 'input', () => { if (!messageError(msg.value)) cf.classList.remove('bad'); });
 
   // ---------- attachment: click or drop ----------
   const drop = $('cfDrop'), file = $('cfFile'), ferr = $('cfFileErr'), finfo = $('cfFileI'), fname = drop.querySelector('.t');
@@ -176,7 +174,7 @@ export function mount(root, ctx) {
   const attach = (f) => {
     const r = validateFile(f);
     ferr.classList.toggle('on', !r.ok);
-    if (!r.ok) { ferr.textContent = r.error; clear(); return; }
+    if (!r.ok) { ferr.textContent = r.error; return; } // the file chosen before stays
     attached = f;
     drop.classList.add('has');
     filled(drop, true);
@@ -198,23 +196,39 @@ export function mount(root, ctx) {
     if (e.dataTransfer.files[0]) attach(e.dataTransfer.files[0]);
   });
 
-  // ---------- send (nothing leaves the page yet) ----------
+  // ---------- Turnstile: the token comes on its own and expires; the widget hides itself unless it needs the person ----------
+  const ts = mountTurnstile($('cfTs'), cf.dataset.sitekey, {
+    onToken: (t) => { token = t; refreshSend(); },
+    onReset: () => { token = null; refreshSend(); },
+  });
+  off.push(() => ts.remove());
+  refreshSend();
+
+  // ---------- send ----------
   on(cf, 'submit', async (e) => {
     e.preventDefault();
-    if (sending) return;
+    if (sending || !token) return;
     const t = type();
     if (blocksBug({ type: t, versions: current().versions })) return;
-    if (!canSend({ message: msg.value })) { cf.classList.add('bad'); msg.focus(); return; }
+    const bad = messageError(msg.value);
+    if (bad) { err.textContent = bad; cf.classList.add('bad'); msg.focus(); return; }
     const s = { type: t, product, version: current().versions.length ? pkg.value : '', attached: !!attached };
     sending = true;
+    sendErr.textContent = '';
     refreshSend();
-    try {
-      await sendReport({ ...s, message: msg.value.trim(), unity: unity.value.trim(), email: mail.value.trim(), file: attached });
-    } finally {
-      sending = false;
+    const used = token;
+    const r = await sendReport({ ...s, message: msg.value.trim(), unity: unity.value.trim(), file: attached, token: used },
+      { endpoint: cf.dataset.endpoint });
+    if (!alive) return; // left the page while sending: the form is gone, leave it alone
+    sending = false;
+    token = null; // spent, whatever the answer
+    if (!r.ok) {
+      sendErr.textContent = sendError(r.reason);
+      ts.reset(); // a new token comes; Send stays on «checking…» until then
       refreshSend();
+      return;
     }
-    if (!alive) return;
+    refreshSend();
     const [, cmd, rest] = doneLine(s).match(/^(> send)(.*) ok$/);
     const line = $('cfDoneLine'), m = document.createElement('span'), ok = document.createElement('span');
     m.className = 'm';
@@ -230,7 +244,7 @@ export function mount(root, ctx) {
 
   // ---------- the email: a click (or Enter) on the address copies it instead of opening a mail app ----------
   for (const address of root.querySelectorAll('.cf-mail .mail')) {
-    const said = address.nextElementSibling, row = address.closest('.cf-send');
+    const said = address.nextElementSibling, row = address.closest('.cf-send, .cf-done');
     // what copying says goes right after the address; where the row has no room for it there, under the address
     const say = (ok, text) => {
       copySay(said, ok, text, '');
