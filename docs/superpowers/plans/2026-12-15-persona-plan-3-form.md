@@ -346,3 +346,154 @@ GitHub запускает `repository_dispatch` только у workflow из в
    Notion.»; автор закрывает и запирает задачу, как «Site updates»; следующая отправка — комментарий в закрытую
    задачу и письмо. Тестовые записи в Inbox удалить.
 9. Тег `v0.3.0-alpha` на коммите слияния — по слову автора.
+
+---
+
+## Дополнение 2026-12-15: поток вместо разбора формы и «write another one»
+
+Добавлено во время задачи 8. Первая живая отправка (баг с png 4,7 МиБ) стоила 24 мс CPU (P99) при лимите бесплатного
+Worker 10 мс. Пробный Worker, пропускавший файл в Notion потоком, уложился в 2 мс. Автор выбрал отправку одним
+запросом («берём один запрос») и вернул ссылку `write another one` из прототипа. Спека: «Правила сборки → Приём
+формы» (пункт «как приходит отправка») и «Contact (05) → Форма» (абзац после отправки); журнал — «Поток вместо разбора
+формы». Задача 8 продолжается после задач 9–10: Worker вставить заново, повторить шаги 4 и 6.
+
+**Протокол (общий для задач 9 и страницы):**
+- Тело `POST /form` — байты `JSON.stringify(head)`, затем один байт `\n` (0x0A), затем файл как есть (или ничего).
+  `head = { type, product, version, unity, message, token, file }`, где `file` — `{ name, size }` или `null`.
+  `JSON.stringify` не пишет перевод строки внутри, поэтому первый `\n` всегда конец заголовка.
+- Страница отправляет `new Blob([line, file?])` **без типа**: браузер не ставит `Content-Type`, запрос остаётся
+  простым (без предварительного запроса CORS), `Content-Length` браузер ставит сам. Своих заголовков нет.
+- Лимиты (меняют глобальные): `LIMITS.head = 65536` (байт заголовка вместе с `\n`), `LIMITS.body = LIMITS.file +
+  LIMITS.head`; `LIMITS.file`, `message`, `short` — как были.
+
+### Review Focus дополнения
+
+- Worker не собирает тело в памяти: ни `formData()`, ни `arrayBuffer()`, ни `blob()`, ни `text()`, ни `bytes()` у
+  запроса; в JS читаются только заголовок и первые 4 096 байт файла, остальное — `pipeTo` в поток для Notion.
+- Куски потока режутся где угодно: `\n` и сигнатура png могут прийти в разных кусках, первый кусок у Cloudflare —
+  около 1,5 КиБ (замер пробы).
+- Заявленный `file.size` не совпал с тем, что пришло, или поток оборвался на середине — ответ 400 или 502, Notion не
+  получает запись без файла, Worker не падает с исключением (иначе Cloudflare отдаёт страницу 1101 без CORS, и
+  страница покажет «no connection» вместо причины).
+- Имя файла с `"`, переводом строки или кириллицей не ломает заголовок multipart для Notion.
+- После `write another one` старый токен не отправляется: `Send →` ждёт новый (`checking…`).
+
+### Задача 9: Worker принимает отправку потоком, страница шлёт заголовок и файл одним телом
+
+**Files:**
+- Modify: `worker/index.js`, `static/js/contact/send.js`, `worker/README.md`, этот план (шаг 6 задачи 8 и строка
+  лимитов в «Глобальных ограничениях»)
+- Create: `tests/helpers/fixed-length-stream.mjs`
+- Test: `tests/worker-form.test.mjs`, `tests/contact-form.test.mjs`
+
+**Interfaces:**
+- Consumes: задачи 1–2, 5 (`validateFields`, `inboxProperties`, `noteName`, `handleForm`, `sendReport`, `reasonFor`).
+- Produces:
+  - `sendReport(fields, { endpoint, fetch })` — та же подпись и те же ответы, тело — по протоколу выше;
+  - `readHead(reader, length) → Promise<{ ok: false } | { ok: true, head, fileSize, buffered: Uint8Array }>` в
+    `worker/index.js`: читает куски из `reader` (`request.body.getReader()`), пока не найдёт `\n` в первых
+    `LIMITS.head` байтах и не накопит после него `min(4096, fileSize)` байт; `fileSize = length − (индекс \n + 1)`;
+    `head` — разобранный JSON-объект (не массив, не `null`); `buffered` — уже прочитанные байты файла (может быть
+    больше 4 096). Нет `\n`, плохой JSON или поток кончился раньше — `{ ok: false }`;
+  - `checkFile(meta, fileSize, head4k) → { ok: false, status } | { ok: true, file: null } | { ok: true, file: { name,
+    contentType } }` вместо `sniffFile` (её и её тесты убрать, правила переходят сюда): `meta === null` при
+    `fileSize === 0` → `file: null`; `meta` не объект, `meta.size !== fileSize`, `meta === null` при `fileSize > 0`
+    или файл с `fileSize === 0` → `status: 400`; расширение, `fileSize > LIMITS.file`, сигнатура png/jpeg, текст
+    (`isPlainText`) → `status: 415`; имя — через `noteName` (`.log` → `.log.txt`);
+  - Notion получает тело `multipart/form-data; boundary=<своя граница>`: префикс `--B\r\nContent-Disposition:
+    form-data; name="file"; filename="<имя>"\r\nContent-Type: <тип>\r\n\r\n`, файл, суффикс `\r\n--B--\r\n`; в имени
+    `"` → `%22`, `\r` → `%0D`, `\n` → `%0A` (как у `FormData` в undici), кириллица — как есть, UTF-8; длина задана
+    заранее через `new FixedLengthStream(prefix + fileSize + suffix)`.
+
+Порядок в `handleForm` меняется только в шагах 4–5 и 7 (шаги задачи 2):
+4. `content-length` не целое, ≤ 0 или > `LIMITS.body` → 413 `file`; `readHead` не ok → 400 `fields`.
+5. `validateFields(head)` не ok → 400 `fields`; `checkFile(head.file, fileSize, buffered.subarray(0, 4096))` не ok
+   → его `status` (`fields` при 400, `file` при 415).
+7. Файл есть: `file_uploads` → `…/send` с потоком → `pages`. Поток собирается так, как в пробе (проверено вживую):
+
+```js
+const { readable, writable } = new FixedLengthStream(prefix.byteLength + fileSize + suffix.byteLength);
+const pump = (async () => {
+  let w = writable.getWriter();
+  await w.write(prefix);
+  if (buffered.byteLength) await w.write(buffered);
+  w.releaseLock();
+  reader.releaseLock();
+  await request.body.pipeTo(writable, { preventClose: true });
+  w = writable.getWriter();
+  await w.write(suffix);
+  await w.close();
+})();
+// send = fetch(…/send, { body: readable }); затем дождаться pump; ошибка pump или не-2xx у send → 502 server
+```
+
+  Ошибка в любом месте шага 7 (в том числе отказ `pump`) ловится и даёт 502 `server` с `console.log('form: notion
+  <status>')` или `'form: notion request failed'` — без имени файла и текста. `FixedLengthStream` берётся из
+  `globalThis` (у Cloudflare он есть, в Node его даёт помощник тестов).
+
+- [ ] **Шаг 1: помощник** `tests/helpers/fixed-length-stream.mjs`: ставит `globalThis.FixedLengthStream` — класс на
+  `TransformStream`, который передаёт куски дальше, считает байты и рвёт поток ошибкой, если байт больше заявленного
+  или при закрытии их меньше.
+- [ ] **Шаг 2: тесты Worker** (`tests/worker-form.test.mjs`; тело запроса строит та же `sendReport` — поддельный
+  `fetch` страницы перехватывает `init.body`, и из него делается `Request` с `content-length` = `body.size`; так
+  проверяется, что страница и Worker говорят на одном протоколе; поддельный `fetch` Notion читает поток `send` до
+  конца и сохраняет байты):
+  - баг с png: 200; байты, пришедшие в `…/send`, ровно `префикс + файл + суффикс`, `Content-Type` с той же
+    границей; `pages` с `Attachment`; dispatch `inbox` — как раньше;
+  - тело отдаётся кусками по 1 байту (свой `ReadableStream` вместо `Blob`) — тот же результат; кусок кончается сразу
+    после `\n` — сигнатура png всё равно проверяется (415 для png-байтов под именем `.jpg`);
+  - запрос не читается целиком: у `Request` подменить `formData`, `arrayBuffer`, `blob`, `text`, `bytes` на
+    бросающие — путь с файлом проходит;
+  - вопрос без файла: тело — строка и `\n`, `file_uploads` не вызывается;
+  - нет `\n` в первых 65 536 байтах → 400; заголовок `[1]` или не JSON → 400; `file.size` больше или меньше
+    пришедшего → 400; `file: null`, но байты после `\n` есть → 400;
+  - `content-length` нет, `0`, `abc` или больше `LIMITS.body` → 413;
+  - `a.gif` → 415; `Editor.log` → имя `Editor.log.txt` и `text/plain` в префиксе; имя `a"b\r\n.png` → в префиксе
+    `filename="a%22b%0D%0A.png"`;
+  - Notion `…/send` отвечает 400 → 502, `pages` и dispatch не вызваны; поток рвётся (`FixedLengthStream` при
+    недостаче) → 502, исключение не уходит из `handleForm`; в логах нет текста, имени файла и IP;
+  - старые тесты (Origin, Turnstile, лимит частоты, 503, OPTIONS, `/notion`) переводятся на новое тело и проходят;
+    тесты `sniffFile` переписываются на `checkFile` с теми же случаями (png, jpeg, png под `.jpg`, `.log`, ноль и
+    битый UTF-8, многобайтный символ на границе 4 096, `a.gif`, больше 5 МиБ, только базовое имя, длинное имя).
+- [ ] **Шаг 3: тесты страницы** (`tests/contact-form.test.mjs`, вместо двух тестов про `FormData`):
+  - без файла: `init.body` — `Blob` с `type === ''`; его текст — `JSON` и `\n`; в JSON поля `type, product,
+    version, unity, message, token` и `file: null`; `headers` в `init` нет, `credentials: 'omit'`;
+  - с файлом `shot.png` (`abc`): текст до `\n` — JSON с `file: { name: 'shot.png', size: 3 }`, после — `abc`,
+    `body.size` = длина строки + 1 + 3;
+  - тест про причины ошибок — без изменений.
+- [ ] **Шаг 4:** `npm test` — новые тесты падают.
+- [ ] **Шаг 5:** реализовать `readHead`, `checkFile`, поток в `handleForm`, новое тело в `sendReport`; `LIMITS`
+  по протоколу.
+- [ ] **Шаг 6:** `npm test` проходит целиком.
+- [ ] **Шаг 7: документы.** `worker/README.md`: в шагах формы сказать, что после задачи 9 код Worker вставляется
+  заново (и ничего больше не меняется: секреты, переменные и привязка те же); шаг живой проверки — «вопрос без
+  файла, предложение без файла, баг с `.log`» (файл бывает только у бага), и после первой отправки с png около 5 МиБ
+  смотреть CPU в Observability (запись о вызове, поле CPU time) — должно быть меньше 10 мс. То же в шаге 6 задачи 8
+  этого плана; в «Глобальных ограничениях» строка «тело запроса до 6 × 1 048 576 байт» → «заголовок до 65 536 байт,
+  тело до 5 × 1 048 576 + 65 536 байт».
+- [ ] **Шаг 8:** коммит `feat: the form sends its fields and file in one body and the worker streams the file to notion`.
+
+### Задача 10: ссылка «write another one» после отправки
+
+**Files:**
+- Modify: `templates/partials/contact-form.html`, `static/js/pages/contact.js`, `sass/_contact.scss`
+- Test: `tests/contact.test.mjs`
+
+**Interfaces:**
+- Consumes: задача 6 (`#cfDone`, `wrap.classList` `cf-sent`, `clear()` для файла, `ts.reset()`, `refreshSend()`,
+  `err`, `ferr`, `sendErr`, класс `bad` у формы).
+- Produces: в `#cfDone` после абзаца благодарности `<button class="lnk cf-again" id="cfAgain"
+  type="button">write another one</button>`.
+
+Поведение по щелчку (и Enter/Space — это кнопка): убрать `cf-sent`; очистить сообщение, ошибку сообщения (`err`,
+класс `bad`), файл (`clear()`), ошибку файла (`ferr`), строку ошибки отправки; продукт, тип, версия пакета и версия
+Unity остаются; `ts.reset()` и `refreshSend()` — `Send →` подписана `checking…`, пока не придёт новый токен; фокус —
+в поле сообщения. Стиль: кнопка выглядит как ссылка `.lnk` (без фона, рамки и отступов кнопки, только нижняя линия
+`.lnk`; фокус с клавиатуры — как у `.lnk:focus-visible`); текст не выделяется (как `.lnk`).
+
+- [ ] **Шаг 1: тест** в `tests/contact.test.mjs`: в собранной странице Contact внутри `id="cfDone"` есть
+  `<button class="lnk cf-again" id="cfAgain" type="button">write another one</button>` после текста благодарности.
+- [ ] **Шаг 2:** `npm test` — тест падает.
+- [ ] **Шаг 3:** шаблон, обработчик в `contact.js` (снимается при размонтировании, как остальные — через `on`), стиль.
+- [ ] **Шаг 4:** `npm test` проходит; `zola build` без ошибок.
+- [ ] **Шаг 5:** коммит `feat: after sending, the contact form offers to write another message`.
