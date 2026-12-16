@@ -6,7 +6,8 @@ import { afterBoot } from '../static/js/pages.js';
 import { readOut } from './helpers/site.mjs';
 
 // ---- a fake page for the glow alone: three fields, a chip, a clock and a frame queue ----
-function scene({ reduced = false, boot = false, hidden = false } = {}) {
+// observers: true hands the glow fake IntersectionObserver and ResizeObserver classes (s.io, s.ro: the instances)
+function scene({ reduced = false, boot = false, hidden = false, observers = false } = {}) {
   let t = 0, nextId = 1, sent = false, flying = false;
   const q = new Map(), cancelled = [];
   const html = el(); if (boot) html.classList.add('boot');
@@ -28,9 +29,17 @@ function scene({ reduced = false, boot = false, hidden = false } = {}) {
   const unity = field('cfUnity', { left: 170, top: 180, width: 140, height: 40 });
   const chip = el();
   const root = el();
-  const win = { scrollX: 0, scrollY: 100, getComputedStyle: () => ({ borderRadius: '6px' }) };
+  const styles = [];
+  const win = el({ scrollX: 0, scrollY: 100, innerWidth: 1200, innerHeight: 800, getComputedStyle: (f) => { styles.push(f); return { borderRadius: '6px' }; } });
+  const obs = { io: null, ro: null };
+  const fake = (key) => class {
+    constructor(cb, opts) { this.cb = cb; this.opts = opts; this.watched = []; this.off = false; obs[key] = this; }
+    observe(f) { this.watched.push(f); }
+    disconnect() { this.off = true; this.watched = []; }
+  };
   const glow = mountGlow({
     root, fields: [msg, pkg, unity], doc, win, reduced, sent: () => sent, off: () => flying,
+    IO: observers ? fake('io') : undefined, RO: observers ? fake('ro') : undefined,
     raf: (fn) => { const id = nextId++; q.set(id, fn); return id; },
     caf: (id) => { cancelled.push(id); q.delete(id); },
     now: () => t,
@@ -46,7 +55,9 @@ function scene({ reduced = false, boot = false, hidden = false } = {}) {
   const rings = () => made.filter((x) => x.className === 'cf-glow');
   const halos = () => made.filter((x) => x.className === 'cf-glow-halo');
   const lit = (x) => x.style.display === 'block';
-  return { glow, msg, pkg, unity, chip, root, doc, html, body, made, q, cancelled, step, focus, rings, halos, lit, win, setSent: (v) => { sent = v; }, setFlying: (v) => { flying = v; } };
+  // the observer reports on fields: [field, in view?] pairs
+  const report = (...pairs) => obs.io.cb(pairs.map(([target, isIntersecting]) => ({ target, isIntersecting })));
+  return { glow, msg, pkg, unity, chip, root, doc, html, body, made, q, cancelled, step, focus, rings, halos, lit, win, styles, obs, report, setSent: (v) => { sent = v; }, setFlying: (v) => { flying = v; } };
 }
 
 test('glow: the stand\'s defaults are the constants', () => {
@@ -220,6 +231,102 @@ test('glow: the frame loop runs only while a glow is visible', () => {
   assert.equal(s.q.size, 1, 'it keeps running while lit (the glint runs)');
   s.glow.stop();
   assert.equal(s.q.size, 0);
+});
+
+test('glow: a lit field scrolled out of sight asks for no frames, and lights again when it is back (rect check, no observer)', () => {
+  const s = scene();
+  s.focus(s.msg);
+  s.step(16, 60);
+  s.msg.rect = { left: 10, top: 1400, width: 300, height: 120 };   // the page scrolled: the field is below the screen
+  s.win.fire('scroll');
+  s.step();
+  assert.equal(s.q.size, 0, 'out of sight: the loop rests');
+  s.win.fire('scroll');
+  s.step(16, 5);
+  assert.equal(s.q.size, 0, 'a scroll that leaves it out asks one look and rests again');
+  assert.ok(s.glow.level(s.msg) > 0.9, 'it is still the lit field');
+  s.msg.rect = { left: 10, top: 500, width: 300, height: 120 };
+  s.win.fire('scroll');
+  assert.equal(s.q.size, 1, 'back in view: the loop wakes');
+  s.step(16, 3);
+  assert.equal(s.q.size, 1, 'and keeps running');
+  assert.ok(s.lit(s.rings()[0]));
+  assert.equal(s.rings()[0].style.top, '599px', 'on the field where it is now');
+  s.glow.stop();
+  assert.equal(s.win.listeners(), 0, 'stop() takes the window listeners away');
+});
+
+test('glow: with an IntersectionObserver, a lit field out of sight asks for no frames and is not even measured; coming into view wakes it', () => {
+  const s = scene({ observers: true });
+  s.focus(s.msg);
+  s.step(16, 60);
+  assert.deepEqual(s.obs.io.watched, [s.msg]);
+  let measured = 0;
+  const box = s.msg.getBoundingClientRect;
+  s.msg.getBoundingClientRect = () => { measured++; return box(); };
+  s.report([s.msg, false]);
+  s.step();
+  assert.equal(s.q.size, 0, 'out of sight: no frames');
+  s.win.fire('scroll');
+  s.step(16, 5);
+  assert.equal(s.q.size, 0);
+  assert.equal(measured, 0, 'no layout read while it is away');
+  s.report([s.msg, true]);
+  assert.equal(s.q.size, 1, 'back in view: woken');
+  s.step(16, 3);
+  assert.equal(s.q.size, 1);
+  assert.ok(measured > 0 && s.lit(s.rings()[0]));
+  s.glow.stop();
+  assert.ok(s.obs.io.off && s.obs.ro.off, 'stop() disconnects both observers');
+});
+
+test('glow: a glow fading out of sight is simply gone, the loop does not wait on it', () => {
+  const s = scene({ observers: true });
+  s.focus(s.msg);
+  s.step(16, 60);
+  s.focus(s.unity);
+  s.step(16, 2);
+  s.report([s.msg, false], [s.unity, false]);
+  s.step();
+  assert.equal(s.glow.level(s.msg), 0);
+  assert.ok(!s.lit(s.rings()[0]));
+  assert.equal(s.q.size, 0);
+  s.glow.stop();
+});
+
+test('glow: the field\'s corner radius is read once, and again only after a resize of the window', () => {
+  const s = scene();
+  s.focus(s.msg);
+  s.step(16, 120);
+  assert.deepEqual(s.styles, [s.msg]);
+  s.win.fire('resize');
+  s.step(16, 10);
+  assert.deepEqual(s.styles, [s.msg, s.msg]);
+  s.glow.stop();
+});
+
+test('glow: under reduced motion the loop stops once the fade has settled; a scroll, resize or a field resized puts the still ring back', () => {
+  const s = scene({ reduced: true, observers: true });
+  s.focus(s.msg);
+  s.step(16, 60);
+  assert.equal(s.glow.level(s.msg), 1, 'settled');
+  assert.equal(s.q.size, 0, 'no frames after the fade');
+  const [ring] = s.rings();
+  const still = ring.style.background;
+  s.msg.rect = { left: 10, top: 20, width: 300, height: 200 };   // the textarea was dragged taller
+  s.obs.ro.cb([]);
+  assert.equal(s.q.size, 1, 'a field resized wakes it');
+  s.step();
+  assert.equal(ring.style.height, '202px', 'the ring is put back on the field');
+  assert.equal(ring.style.background, still, 'still at its mean');
+  assert.equal(s.q.size, 0, 'and rests again');
+  for (const ev of ['scroll', 'resize']) {
+    s.win.fire(ev);
+    assert.equal(s.q.size, 1, ev);
+    s.step();
+    assert.equal(s.q.size, 0, ev);
+  }
+  s.glow.stop();
 });
 
 test('glow: reduced motion shows a still ring at the mean and a still halo, fading in and out', () => {

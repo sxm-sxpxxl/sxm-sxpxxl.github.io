@@ -5,14 +5,17 @@
 // Only the fields given (the message, the package version, the Unity version) light up, when they take the focus; the
 // product/type chips do not. One glow per field: moving to another field, the old glow fades out where it is and the
 // new one fades in on its own field, so nothing travels. The last field chosen stays lit when the focus goes elsewhere.
-// The ring and halo are two layers in the body, set on the field's box (page coordinates) every frame, so they follow
-// a resized textarea, the bug-only block showing or hiding, and the scroll.
+// The ring and halo are two layers in the body, set on the field's box (page coordinates) on every frame drawn, so
+// they follow a resized textarea, the bug-only block showing or hiding, and the scroll. The field's corner radius is
+// read once and again only after a resize of the window.
 //
 // No glow under the boot screen, on a hidden tab, for a field that isn't rendered, or once the form is sent. The frame
-// loop runs only while a glow is visible (or on its way in): an idle page asks for no frames. Whoever changes what can
-// be lit (the boot ends, the type or product changes, the form comes back, the letter starts or ends its flight) calls
-// wake(); a focus and a visible tab
-// again wake it on their own. Under reduced motion the ring holds still at its mean and only fades in and out.
+// loop runs only while a glow is visible (or on its way in): an idle page asks for no frames, and neither does a lit
+// field scrolled out of sight (an IntersectionObserver tells when it comes back; without one, a scroll or resize looks
+// again). Whoever changes what can be lit (the boot ends, the type or product changes, the form comes back, the letter
+// starts or ends its flight) calls wake(); a focus, a visible tab, a field coming into view, a scroll, a resize of the
+// window or of a field wake it on their own. Under reduced motion the ring holds still at its mean and only fades in
+// and out; once the fade has settled the loop stops, and those wakes put the still ring back on its field.
 // Time, frames and the DOM come in from outside, so it runs in node tests.
 
 export const GLOW = 0.55;        // brightness
@@ -20,6 +23,8 @@ export const GLOW_SPEED = 0.18;  // turns a second of the glints; the breath run
 export const GLOW_FADE = 0.3;    // seconds to fade in or out (the time constant is a third of it)
 
 const SEEN = 0.003;              // below this the layers are taken off the screen
+const SETTLED = 0.002;           // under reduced motion a fade this close to its end is over
+const MARGIN = 24;               // px round the field still counted as in view (the halo reaches past the border)
 
 export const glowColor = (a) => `rgba(255,244,228,${a.toFixed(3)})`;
 
@@ -35,10 +40,24 @@ export function glowFrame({ G, ang, breath, reduced }) {
 
 // root: where focusin is heard; fields: the elements that may glow; sent(): the form is sent (the glow fades out);
 // off(): nothing may glow right now, the sent letter is flying off as an envelope (the glow is gone at once).
-// Returns { pick(field), wake(), level(field), stop() }.
-export function mountGlow({ root, fields, doc, win, raf, caf, now, reduced = false, sent = () => false, off: gone = () => false }) {
+// IO, RO: the IntersectionObserver and ResizeObserver to use (the window's by default; without them a rect check and
+// the window's scroll and resize do). Returns { pick(field), wake(), level(field), stop() }.
+export function mountGlow({ root, fields, doc, win, raf, caf, now, reduced = false, sent = () => false, off: gone = () => false,
+  IO = win.IntersectionObserver, RO = win.ResizeObserver }) {
   const glows = [];
   let target = null, id = null, last = null, ang = 0, phase = 0, dead = false;
+  // a field the observer has reported on is in view or not by its word (`seen`); until then, by its rect
+  const io = IO ? new IO((entries) => {
+    let back = false;
+    for (const e of entries) {
+      const g = glows.find((x) => x.f === e.target);
+      if (!g) continue;
+      if (e.isIntersecting && g.seen !== true) back = true;
+      g.seen = e.isIntersecting;
+    }
+    if (back) wake();
+  }, { rootMargin: `${MARGIN}px` }) : null;
+  const ro = RO ? new RO(() => wake()) : null;
 
   const glowOf = (f) => {
     let g = glows.find((x) => x.f === f);
@@ -48,13 +67,20 @@ export function mountGlow({ root, fields, doc, win, raf, caf, now, reduced = fal
     halo.className = 'cf-glow-halo';
     ring.style.display = halo.style.display = 'none';
     doc.body.append(halo, ring);
-    g = { f, ring, halo, a: 0 };
+    g = { f, ring, halo, a: 0, seen: null, rad: null };
     glows.push(g);
+    if (io) io.observe(f);
+    if (ro) ro.observe(f);
     return g;
   };
   const hide = (g) => { g.ring.style.display = g.halo.style.display = 'none'; };
   const paused = () => !!doc.hidden || doc.documentElement.classList.contains('boot') || !!gone();
   const shown = (f) => f.isConnected && f.getClientRects().length > 0;
+  const inView = (g, r) => {
+    if (g.seen !== null) return g.seen;
+    const vw = win.innerWidth ?? Infinity, vh = win.innerHeight ?? Infinity;
+    return r.top + r.height >= -MARGIN && r.top <= vh + MARGIN && r.left + r.width >= -MARGIN && r.left <= vw + MARGIN;
+  };
 
   const frame = () => {
     id = null;
@@ -72,17 +98,22 @@ export function mountGlow({ root, fields, doc, win, raf, caf, now, reduced = fal
     for (const g of glows) {
       if (off || !shown(g.f)) { g.a = 0; hide(g); continue; }
       const goal = can && g.f === target ? 1 : 0;
+      if (!goal && g.a === 0) { hide(g); continue; }
+      const r = g.seen === null ? g.f.getBoundingClientRect() : null;
+      // out of sight: no frames for it; a glow on its way out is simply out, the lit one waits as it is
+      if (!inView(g, r)) { if (!goal) { g.a = 0; hide(g); } continue; }
       g.a += (goal - g.a) * k;
-      if (goal) busy = true;
+      if (reduced && Math.abs(goal - g.a) < SETTLED) g.a = goal;
       const G = GLOW * g.a;
-      if (G <= SEEN) { if (!goal) g.a = 0; hide(g); continue; }
-      busy = true;
-      const r = g.f.getBoundingClientRect(), rad = win.getComputedStyle(g.f).borderRadius || '4px';
+      if (G <= SEEN) { if (!goal) g.a = 0; else busy = true; hide(g); continue; }
+      if (!reduced || g.a !== goal) busy = true;   // reduced motion: a settled ring is still, so no more frames
+      const box = r || g.f.getBoundingClientRect();
+      const rad = g.rad ??= win.getComputedStyle(g.f).borderRadius || '4px';
       for (const el of [g.ring, g.halo]) {
-        el.style.left = `${r.left + win.scrollX - 1}px`;
-        el.style.top = `${r.top + win.scrollY - 1}px`;
-        el.style.width = `${r.width + 2}px`;
-        el.style.height = `${r.height + 2}px`;
+        el.style.left = `${box.left + win.scrollX - 1}px`;
+        el.style.top = `${box.top + win.scrollY - 1}px`;
+        el.style.width = `${box.width + 2}px`;
+        el.style.height = `${box.height + 2}px`;
         el.style.borderRadius = rad;
         el.style.display = 'block';
       }
@@ -109,8 +140,13 @@ export function mountGlow({ root, fields, doc, win, raf, caf, now, reduced = fal
     if (f) pick(f);
   };
   const onVisible = () => { if (!doc.hidden) wake(); };
+  const onResize = () => { for (const g of glows) g.rad = null; wake(); };
   root.addEventListener('focusin', onFocus);
   doc.addEventListener('visibilitychange', onVisible);
+  if (win.addEventListener) {
+    win.addEventListener('scroll', wake, { passive: true });
+    win.addEventListener('resize', onResize);
+  }
 
   return {
     pick,
@@ -122,6 +158,12 @@ export function mountGlow({ root, fields, doc, win, raf, caf, now, reduced = fal
       id = null;
       root.removeEventListener('focusin', onFocus);
       doc.removeEventListener('visibilitychange', onVisible);
+      if (win.removeEventListener) {
+        win.removeEventListener('scroll', wake, { passive: true });
+        win.removeEventListener('resize', onResize);
+      }
+      if (io) io.disconnect();
+      if (ro) ro.disconnect();
       for (const g of glows) { g.ring.remove(); g.halo.remove(); }
       glows.length = 0;
     },
