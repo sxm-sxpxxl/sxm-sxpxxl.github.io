@@ -36,6 +36,8 @@ function setup({ reducedMotion = false, hidden = false } = {}) {
   view.querySelector = (q) => (q === 'img' ? view.children[0] : null);
   view.focus = () => focused.push('view');
   const arrows = [el(), el()]; arrows[0].classList.add('l'); arrows[1].classList.add('r');
+  const clicks = { arr: 0, lb: 0 };
+  for (const a of arrows) a.click = () => { clicks.arr++; a.fire('click'); };
   const dots = frames.map((_, k) => { const d = el(); d.setAttribute('aria-label', `Frame ${k + 1} of 4`); return d; });
   dots[0].classList.add('on'); dots[0].setAttribute('aria-current', 'true');
   const shot = el();
@@ -45,7 +47,8 @@ function setup({ reducedMotion = false, hidden = false } = {}) {
   const lbAnims = [];
   const lbImg = el({ decode: () => Promise.resolve(), animate(kf, opts) { const a = { kf, opts, cancelled: false, cancel() { a.cancelled = true; } }; lbAnims.push(a); return a; } });
   const lbL = el({ focus: () => { doc.activeElement = lbL; focused.push('arrL'); } }), lbR = el({ focus: () => { doc.activeElement = lbR; focused.push('arrR'); } });
-  lbL.classList.add('lb-arr', 'l'); lbR.classList.add('lb-arr', 'r');
+  lbL.classList.add('lb-arr'); lbL.classList.add('l'); lbR.classList.add('lb-arr'); lbR.classList.add('r');
+  for (const a of [lbL, lbR]) a.click = () => { clicks.lb++; lb.fire('click', { target: { closest: (q) => (q === '.lb-arr' ? a : null) } }); };
   const lbBox = el({ children: [], replaceChildren(...n) { lbBox.children = n; } }), lbLive = el({ textContent: '' });
   const lb = el({ querySelector: (q) => (q === 'img' ? lbImg : q === '.lb-dots' ? lbBox : q === '.lb-live' ? lbLive : null),
     querySelectorAll: (q) => (q === '.lb-arr' ? [lbL, lbR] : []), focus: () => { doc.activeElement = lb; focused.push('lb'); } });
@@ -55,7 +58,7 @@ function setup({ reducedMotion = false, hidden = false } = {}) {
     defaultView: { Image: class { set src(v) { preloaded.push(v); } } }, getElementById: () => null };
   const root = el({ ownerDocument: doc, closest: () => null,
     querySelector: (q) => (q === '#lb' ? lb : null), querySelectorAll: (q) => (q === '.gal' ? [gal] : []) });
-  return { root, gal, view, dots, arrows, lb, lbImg, lbAnims, lbL, lbR, lbBox, lbLive, html, doc, anims, preloaded, decodes, focused, shot,
+  return { clicks, root, gal, view, dots, arrows, lb, lbImg, lbAnims, lbL, lbR, lbBox, lbLive, html, doc, anims, preloaded, decodes, focused, shot,
     ctx: { live: null, hash: '', reducedMotion }, cur: () => view.children[0] };
 }
 const [L, R] = [0, 1];
@@ -211,7 +214,7 @@ test('carousel: a swipe goes by its direction and does not open the frame', asyn
   s.shot.fire('touchstart', { touches: [{ clientX: 200 }] });
   let prevented = false;
   s.shot.fire('touchend', { changedTouches: [{ clientX: 100 }], preventDefault() { prevented = true; } });
-  assert.ok(prevented); assert.equal(s.gal.dataset.i, '1');
+  assert.ok(prevented); assert.equal(s.gal.dataset.i, '1'); assert.equal(s.clicks.arr, 1, 'the matching arrow is clicked, once');
   s.decodes.get(s.view.children[1]).resolve(); await tick();
   assert.equal(s.anims[0].kf[0].transform, 'translateX(48px)');
   unmount();
@@ -280,8 +283,8 @@ test('lightbox: ArrowLeft/ArrowRight page while it is open, not while closed; Es
   s.doc.fire('keydown', { key: 'ArrowRight' }); assert.equal(s.gal.dataset.i, '0');
   await open(s);
   s.doc.fire('keydown', { key: 'ArrowRight' }); s.doc.fire('keydown', { key: 'ArrowRight' });
-  assert.equal(s.lbImg.src, 'f2.png');
-  s.doc.fire('keydown', { key: 'ArrowLeft' }); assert.equal(s.lbImg.src, 'f1.png');
+  assert.equal(s.lbImg.src, 'f2.png'); assert.equal(s.clicks.lb, 2, 'each key is one click on the arrow, so one sound and one page');
+  s.doc.fire('keydown', { key: 'ArrowLeft' }); assert.equal(s.lbImg.src, 'f1.png'); assert.equal(s.clicks.lb, 3);
   s.doc.fire('keydown', { key: 'Escape' });
   assert.equal(s.lb.classList.contains('on'), false); assert.equal(s.focused.at(-1), 'view'); assert.equal(s.cur().src, 'f1.png');
   unmount();
@@ -304,7 +307,7 @@ test('lightbox: a swipe pages by the carousel threshold; a short move does not',
   let prevented = 0;
   const swipe = (a, b) => { s.lb.fire('touchstart', { touches: [{ clientX: a }] }); s.lb.fire('touchend', { changedTouches: [{ clientX: b }], preventDefault() { prevented++; } }); };
   swipe(200, 180); assert.equal(s.lbImg.src, 'f0.png');
-  swipe(200, 100); assert.equal(s.lbImg.src, 'f1.png'); assert.equal(prevented, 1);
+  swipe(200, 100); assert.equal(s.lbImg.src, 'f1.png'); assert.equal(prevented, 1); assert.equal(s.clicks.lb, 1);
   swipe(100, 200); assert.equal(s.lbImg.src, 'f0.png');
   unmount();
 });
@@ -341,4 +344,30 @@ test('lightbox: a dot jumps to its frame with the carousel behind following, and
   assert.equal(s.lbBox.children[3].getAttribute('aria-current'), 'true'); assert.equal(s.lbLive.textContent, 'Frame 4 of 4');
   assert.equal(s.lbAnims.length, 1);
   unmount();
+});
+
+test('keys: Enter and Space on a closed product header click it once; the action runs once', async () => {
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  const s = twoProducts(); mount(s.root, s.ctx);
+  let clicks = 0;
+  s.b.ph.click = () => { clicks++; s.b.ph.fire('click'); };
+  let opened = 0;
+  for (const key of ['Enter', ' ']) {
+    s.b.p.classList.remove('open');
+    let prevented = false;
+    s.b.ph.fire('keydown', { key, preventDefault() { prevented = true; } });
+    assert.ok(prevented); assert.ok(s.b.p.classList.contains('open'));
+    opened++;
+  }
+  assert.equal(clicks, opened, 'one click per key');
+  s.b.ph.fire('keydown', { key: 'a' }); assert.equal(clicks, opened);
+  unmount();
+});
+
+test('keys: the contact segments and the issue / FAQ entries click on Enter and Space instead of running their action beside the click', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync('static/js/pages/contact.js', 'utf8');
+  const keydowns = [...src.matchAll(/on\((\w+), 'keydown', \(e\) => \{[\s\S]*?\n\s*\}\);/g)].map((m) => m[0]);
+  assert.equal(keydowns.length, 2);
+  for (const k of keydowns) { assert.match(k, /\.click\(\)/); assert.doesNotMatch(k, /setOpen|fn\(/); }
 });

@@ -24,13 +24,13 @@ export function mount(root, ctx) {
     el.addEventListener(type, fn, opts);
     off.push(() => el.removeEventListener(type, fn, opts));
   };
-  // a segment button: a click, or Enter / Space on it
+  // a segment button: a click, or Enter / Space on it, which clicks it: the action runs once, and the click sound is heard
   const press = (el, fn) => {
     on(el, 'click', fn);
     on(el, 'keydown', (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       e.preventDefault();
-      fn();
+      el.click();
     });
   };
   const $ = (id) => root.querySelector(`#${id}`);
@@ -328,7 +328,7 @@ export function mount(root, ctx) {
     on(r, 'keydown', (e) => {
       if (e.target !== r || (e.key !== 'Enter' && e.key !== ' ')) return;
       e.preventDefault();
-      setOpen(r, !r.classList.contains('open'));
+      r.click(); // through the click listener: once, with the click sound
     });
   }
 

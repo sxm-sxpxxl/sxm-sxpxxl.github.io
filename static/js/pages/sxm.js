@@ -119,7 +119,7 @@ export function mount(root, ctx) {
     on(ph, 'keydown', (e) => {
       if (p.classList.contains('open') || (e.key !== 'Enter' && e.key !== ' ')) return;
       e.preventDefault();
-      pick(p);
+      ph.click(); // through the click listener: once, with the click sound
     });
   }
 
@@ -181,6 +181,11 @@ export function mount(root, ctx) {
   // ---- the full screen frame: the page under it does not scroll; it pages through the frames of its product ----
   let zoomFrom = null, zoomGal = null, lbTok = 0, lbAnim = null;
   const lbArrows = () => (lb.querySelectorAll ? [...lb.querySelectorAll('.lb-arr')] : []);
+  // keys and swipes click the real arrow: the page runs once, through the click listener, and sounds like the mouse
+  const clickLbArrow = (d) => {
+    const arrow = lbArrows().find((a) => a.classList.contains(d < 0 ? 'l' : 'r'));
+    if (arrow && !arrow.hidden) arrow.click();
+  };
   const closeZoom = (back) => {
     const was = zoomFrom;
     zoomFrom = zoomGal = null;
@@ -268,7 +273,11 @@ export function mount(root, ctx) {
       if (x0 === null) return;
       const dx = e.changedTouches[0].clientX - x0;
       x0 = null;
-      if (Math.abs(dx) > SWIPE) { const d = dx < 0 ? 1 : -1; show(gal, at() + d, d); e.preventDefault(); } // no click, so no full screen
+      if (Math.abs(dx) > SWIPE) { // the matching arrow is clicked: the same sound, and no click on the frame, so no full screen
+        const arrow = [...gal.querySelectorAll('.arr')].find((a) => a.classList.contains(dx < 0 ? 'r' : 'l'));
+        if (arrow) arrow.click();
+        e.preventDefault();
+      }
     });
   }
   on(lb, 'click', (e) => {
@@ -284,12 +293,12 @@ export function mount(root, ctx) {
     if (lx0 === null) return;
     const dx = e.changedTouches[0].clientX - lx0;
     lx0 = null;
-    if (Math.abs(dx) > SWIPE) { page(dx < 0 ? 1 : -1); e.preventDefault(); }
+    if (Math.abs(dx) > SWIPE) { clickLbArrow(dx < 0 ? 1 : -1); e.preventDefault(); }
   });
   on(doc, 'keydown', (e) => {
     if (!zoomFrom) return;
     if (e.key === 'Escape') closeZoom(true);
-    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); page(e.key === 'ArrowLeft' ? -1 : 1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); clickLbArrow(e.key === 'ArrowLeft' ? -1 : 1); }
     else if (e.key === 'Tab') { // the dialog holds the focus: Tab cycles through its buttons
       e.preventDefault();
       const box = lb.querySelector('.lb-dots');
