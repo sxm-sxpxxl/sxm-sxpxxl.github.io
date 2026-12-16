@@ -36,7 +36,7 @@ export function mountLens(root, { doc, win }) {
   const booting = () => html.classList.contains('boot');
   let lens = null, inner = null, handle = null, copyW = -1, stale = true, shown = false;
   let point = null;   // { x, y } on the screen, and whose it is: 'mouse' or 'touch'
-  let kind = null;
+  let kind = null, finger = null;   // finger: the pointerId of the touch that drives the lens
 
   const over = (x, y) => {
     const r = portrait.getBoundingClientRect();
@@ -58,6 +58,7 @@ export function mountLens(root, { doc, win }) {
     // the copy is laid out at the width it was built at, and shows the <details> as they were: build it again
     if (stale || copyW !== root.offsetWidth) {
       copyW = root.offsetWidth;
+      inner.replaceChildren();   // the old copy is not cloned into the new one
       inner.replaceChildren(lensCopy(root));
       stale = false;
     }
@@ -92,12 +93,13 @@ export function mountLens(root, { doc, win }) {
   };
   const onTouchDown = (e) => {
     if (booting() || e.pointerType !== 'touch') return;
-    if (portrait.setPointerCapture) portrait.setPointerCapture(e.pointerId);
-    kind = 'touch'; point = { x: e.clientX, y: e.clientY };
+    kind = 'touch'; finger = e.pointerId; point = { x: e.clientX, y: e.clientY };
     show(point.x, point.y);
+    // a pointer that is not active (a synthetic event) cannot be captured: the lens shows anyway
+    try { if (portrait.setPointerCapture) portrait.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
   };
   const onTouchMove = (e) => {
-    if (booting() || e.pointerType !== 'touch' || kind !== 'touch') return;
+    if (booting() || e.pointerType !== 'touch' || kind !== 'touch' || e.pointerId !== finger) return;
     point = { x: e.clientX, y: e.clientY };
     show(point.x, point.y);
   };
@@ -106,6 +108,8 @@ export function mountLens(root, { doc, win }) {
     if (booting() || e.pointerType !== 'touch' || over(e.clientX, e.clientY)) return;
     hide();
   };
+  // the window resized or the phone turned: the photo moved from under a parked lens
+  const onResize = () => { if (kind === 'touch') hide(); };
   // a group of the credits opened or closed: the copy is out of date. A <details> inside the copy is not the page
   const onToggle = (e) => {
     if (booting() || (lens && e.target && lens.contains(e.target))) return;
@@ -116,6 +120,7 @@ export function mountLens(root, { doc, win }) {
   const on = [
     [win, 'pointermove', onMove],
     [win, 'scroll', onScroll],
+    [win, 'resize', onResize],
     [html, 'pointerleave', onLeave],
     [portrait, 'pointerdown', onTouchDown],
     [portrait, 'pointermove', onTouchMove],

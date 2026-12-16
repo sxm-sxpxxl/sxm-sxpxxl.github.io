@@ -59,8 +59,9 @@ class El {
   querySelectorAll(sel) { return this.all().filter((n) => matches(n, sel)); }
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
   getBoundingClientRect() { return this.rect; }
-  setPointerCapture(id) { this.captured.push(id); }
+  setPointerCapture(id) { if (this.captureThrows) throw new Error('NotFoundError'); this.captured.push(id); }
   cloneNode(deep) {
+    if (this.noClone) throw new Error('this node must not be cloned');
     const c = new El(this.tag, { cls: [...this.cls], attrs: Object.fromEntries(this.attrs), doc: this.ownerDocument });
     c.style = { ...this.style }; c.rect = this.rect; c.offsetWidth = this.offsetWidth;
     if (deep) for (const k of this.children) c.appendChild(k.cloneNode(true));
@@ -212,6 +213,50 @@ test('touch: a finger on the photo puts the lens there and drags it; a touch out
   const out = touch(s, s.doc, 'pointerdown', 200, 300);
   assert.ok(!isOn(s), 'a touch outside the photo hides it');
   assert.equal(out.prevented, false, 'and does not stop the scroll');
+  lens.stop();
+});
+
+test('a capture that throws (a pointer that is not active) still shows the lens', () => {
+  const s = aboutPage();
+  s.portrait.captureThrows = true;
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win });
+  assert.doesNotThrow(() => touch(s, s.portrait, 'pointerdown', 650, 300));
+  assert.ok(isOn(s));
+  assert.equal(lensOf(s).style.left, `${lensPlace(550, 250).left}px`);
+  lens.stop();
+});
+
+test('touch: the lens follows the finger that put it there, not a second one', () => {
+  const s = aboutPage();
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win });
+  touch(s, s.portrait, 'pointerdown', 650, 300);
+  s.portrait.fire('pointermove', { pointerType: 'touch', clientX: 800, clientY: 600, pointerId: 8 });
+  assert.equal(lensOf(s).style.left, `${lensPlace(550, 250).left}px`, 'another finger does not move it');
+  touch(s, s.portrait, 'pointermove', 700, 500);
+  assert.equal(lensOf(s).style.left, `${lensPlace(600, 450).left}px`);
+  lens.stop();
+});
+
+test('touch: a resize or a turn of the phone hides the parked lens', () => {
+  const s = aboutPage();
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win });
+  touch(s, s.portrait, 'pointerdown', 650, 300);
+  touch(s, s.portrait, 'pointerup', 650, 300);
+  assert.ok(isOn(s));
+  s.win.fire('resize');
+  assert.ok(!isOn(s));
+  lens.stop();
+  assert.equal((s.win.L.resize || []).length, 0, 'stop takes the resize listener away');
+});
+
+test('a rebuild does not clone the old copy', () => {
+  const s = aboutPage();
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win });
+  mouse(s, 700, 350);
+  copyOf(s).noClone = true;
+  s.root.offsetWidth = 800;
+  assert.doesNotThrow(() => mouse(s, 701, 350));
+  assert.equal(copyOf(s).style.width, '800px');
   lens.stop();
 });
 
