@@ -1,6 +1,7 @@
 // The sound on the page: file addresses, the stored preference, the switch, the gesture hooks and the "wall"
 // (a tab under the mouse sounds from behind a wall). The engine does the playing; this only wires it to the DOM.
-import { THEME_OF } from './engine.js';
+import { THEME_OF, readPref } from './engine.js';
+export { readPref };
 
 export function soundFiles(base = '/audio/') {
   const theme = {}, sample = {};
@@ -9,9 +10,9 @@ export function soundFiles(base = '/audio/') {
   return { theme, sample };
 }
 
-// 'off' is off; anything else, and a storage that throws (private mode), is on
-export function readPref(storage) {
-  try { return storage.getItem('persona-sound') !== 'off'; } catch { return true; }
+// reading window.localStorage itself throws when site data is blocked: no storage then, the choice lasts the visit
+export function safeStorage(win) {
+  try { return win.localStorage || null; } catch { return null; }
 }
 
 export const switchLabel = (wanted) => (wanted ? 'on' : 'off');

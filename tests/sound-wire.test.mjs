@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { soundFiles, readPref, switchLabel, installSound } from '../static/js/sound/wire.js';
+import { soundFiles, readPref, safeStorage, switchLabel, installSound } from '../static/js/sound/wire.js';
 import { fakeTimers } from './helpers/fake-audio.mjs';
 
 test('soundFiles gives the nine addresses of the audio folder', () => {
@@ -105,4 +105,12 @@ test('no wall while the boot screen runs; about and contact share the base theme
   assert.deepEqual(audio.calls, []);
   sxm.fire('pointerenter', { pointerType: 'mouse' }); timers.run(300);
   assert.deepEqual(audio.calls, ['preview:sxm']);
+});
+
+test('safeStorage: the storage, or null when the getter throws or there is none', () => {
+  const st = { getItem: () => 'off' };
+  assert.equal(safeStorage({ localStorage: st }), st);
+  assert.equal(safeStorage({ get localStorage() { throw new Error('SecurityError'); } }), null);
+  assert.equal(safeStorage({}), null);
+  assert.equal(readPref(safeStorage({ get localStorage() { throw new Error('x'); } })), true);
 });

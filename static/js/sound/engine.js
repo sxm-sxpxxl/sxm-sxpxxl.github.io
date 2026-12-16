@@ -9,14 +9,18 @@
 export const THEME_OF = { sxm: 'sxm', etudes: 'etudes', metta: 'metta', about: 'base', contact: 'base' };
 
 const PREF = 'persona-sound';
+
+// 'off' is off; anything else, a missing storage and a storage that throws (private mode) are on
+export function readPref(storage) {
+  try { return storage.getItem(PREF) !== 'off'; } catch { return true; }
+}
 const MASTER = 0.9, MASTER_IN = 0.8, MASTER_OUT = 0.6;
 const FADE = 1.6, GIVE_UP_MS = 10000;
 const WALL_GAIN = 0.35, DUCK = 0.45, MUFFLE = 700, OPEN = 20000, WALL_IN = 0.5, DUCK_IN = 0.4, WALL_OUT = 0.6;
 const TAIL = 0.03;
 
 export function createSound({ createContext, fetchBytes, storage, timers, files }) {
-  let on = true;
-  try { on = storage.getItem(PREF) !== 'off'; } catch { on = true; }
+  let on = readPref(storage);
 
   let ctx = null, master = null, live = false, held = false;
   let curName = null;            // the theme of the tab the visitor is on (remembered before any gesture)

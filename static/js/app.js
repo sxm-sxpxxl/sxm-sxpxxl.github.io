@@ -3,14 +3,14 @@ import { createRouter, routeOf, isOpenTabClick } from './router.js';
 import { installPhoneMenu } from './phone-menu.js';
 import { PAGE_MODULES, makeContext, createMounter } from './pages.js';
 import { createSound, THEME_OF } from './sound/engine.js';
-import { soundFiles, installSound } from './sound/wire.js';
+import { soundFiles, installSound, safeStorage } from './sound/wire.js';
 
 installDragGuard(document);
 
 const audio = createSound({
   createContext: () => new (window.AudioContext || window.webkitAudioContext)(),
   fetchBytes: (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.arrayBuffer(); }),
-  storage: localStorage,
+  storage: safeStorage(window),
   timers: { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) },
   files: soundFiles(),
 });

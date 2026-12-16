@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 import { readPage, readOut, textOf, buildWith } from './helpers/site.mjs';
 
 const ORDER = [['about', '/about/', 'About'], ['sxm', '/', 'SXM Tools'], ['etudes', '/etudes/', 'Études'], ['metta', '/metta-corpse/', 'Metta Corpse'], ['contact', '/contact/', 'Contact']];
@@ -93,4 +94,27 @@ test('the sound preference class is set before the stylesheet, so the switch rea
   const css = readOut('main.css');
   assert.match(css, /html\.snd-off \.snd \.s-on\s*\{[^}]*display:\s*none/);
   assert.match(css, /\.snd \.s-off\s*\{[^}]*display:\s*none/);
+});
+
+test('the inline head script run with stubs: off sets snd-off, anything else and a blocked storage do not', () => {
+  const tpl = readFileSync(new URL('../templates/base.html', import.meta.url), 'utf8');
+  const src = tpl.match(/<script>(try\{[^<]*persona-sound[^<]*)<\/script>/)[1];
+  const run = (localStorage) => {
+    const added = [];
+    const document = { documentElement: { classList: { add: (c) => added.push(c) } } };
+    vm.runInNewContext(src, { document, get localStorage() { return localStorage(); } });
+    return added;
+  };
+  assert.deepEqual(run(() => ({ getItem: () => 'off' })), ['snd-off']);
+  assert.deepEqual(run(() => ({ getItem: () => null })), []);
+  assert.deepEqual(run(() => ({ getItem: () => 'on' })), []);
+  assert.deepEqual(run(() => ({ getItem: () => { throw new Error('private'); } })), []);
+  assert.deepEqual(run(() => { throw new Error('SecurityError'); }), []);
+});
+
+test('the switch shows the off word under snd-off and keeps its layout', () => {
+  const css = readOut('main.css');
+  assert.match(css, /html\.snd-off \.snd \.s-off\s*\{[^}]*display:\s*inline\b/);
+  assert.match(css, /\.snd\s*\{[^}]*display:\s*inline-flex/);
+  assert.match(css, /\.snd b\s*\{[^}]*width:\s*3ch/);
 });
