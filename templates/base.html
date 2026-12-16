@@ -5,13 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>persona=sxm-sxpxxl / {{ doc.title | lower }}</title>
 <script>document.documentElement.classList.add('js')</script>
+<script>try{if(localStorage.getItem('persona-sound')==='off')document.documentElement.classList.add('snd-off')}catch(e){}</script>
+<script>(function(d){var c=d.documentElement.classList;try{if(!sessionStorage.getItem('persona-boot'))c.add('boot')}catch(e){c.add('boot')}setTimeout(function(){if(!c.contains('booting'))c.remove('boot')},3000)})(document)</script>
+<script nomodule>document.documentElement.classList.remove('boot')</script>
 <link rel="stylesheet" href="/main.css">
 <script type="module" src="/js/app.js"></script>
 </head>
 <body data-tab="{{ doc.extra.tab }}">
 <div class="px" id="px">
 <header class="bar">
-<span class="mark"><span class="mk-code"><span class="a">persona</span><span class="b">=</span><span>sxm-sxpxxl</span><span class="k"></span></span></span>
+<span class="mark"><span class="mk-code"><span class="a">persona</span><span class="b">=</span><span id="typed">sxm-sxpxxl</span><span class="k"></span></span></span>
 <nav class="tabs">
 <a class="tab{% if doc.extra.tab == "about" %} on{% endif %}" data-p="about" href="/about/">About</a>
 <span class="tproj">
@@ -20,10 +23,11 @@
 <a class="tab{% if doc.extra.tab == "metta" %} on{% endif %}" data-p="metta" href="/metta-corpse/" data-st="{{ config.extra.projects.metta }}">Metta Corpse</a>
 </span>
 <a class="tab{% if doc.extra.tab == "contact" %} on{% endif %}" data-p="contact" href="/contact/">Contact</a>
-<button class="snd" id="snd" type="button">sound=<b>on</b></button>
+<button class="snd" id="snd" type="button">sound=<b class="s-on">on</b><b class="s-off">off</b></button>
 </nav>
 </header>
 <main id="page" tabindex="-1">{% block content %}{% endblock %}</main>
+<div id="bootlog" aria-hidden="true"></div>
 </div>
 </body>
 </html>

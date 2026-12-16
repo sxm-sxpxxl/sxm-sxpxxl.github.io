@@ -2,15 +2,33 @@ import { installDragGuard } from './behaviour.js';
 import { createRouter, routeOf, isOpenTabClick } from './router.js';
 import { installPhoneMenu } from './phone-menu.js';
 import { PAGE_MODULES, makeContext, createMounter } from './pages.js';
+import { createSound, THEME_OF } from './sound/engine.js';
+import { installSfx } from './sound/sfx.js';
+import { runBoot, sessionStorageOf } from './boot.js';
+import { soundFiles, installSound, safeStorage } from './sound/wire.js';
 
 installDragGuard(document);
+
+const audio = createSound({
+  createContext: () => new (window.AudioContext || window.webkitAudioContext)(),
+  fetchBytes: (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.arrayBuffer(); }),
+  storage: safeStorage(window),
+  timers: { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) },
+  files: soundFiles(),
+});
+if (document.documentElement.classList.contains('boot')) {
+  runBoot(document, audio, { reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, storage: sessionStorageOf(window) });
+}
+installSound(document, audio);
+installSfx(document, audio, { touch: matchMedia('(hover: none) and (pointer: coarse)').matches });
+audio.theme(THEME_OF[document.body.dataset.tab]); // before a gesture this only fetches the bytes (and only if sound is on)
 
 const origin = location.origin;
 const page = document.getElementById('page');
 const modules = {};
 const load = async (tab) => (modules[tab] ??= await PAGE_MODULES[tab]());
 const phoneMenu = installPhoneMenu(document.querySelector('.tabs'), { tab: document.body.dataset.tab, reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches });
-const mounter = createMounter({ load, root: page, context: (route) => makeContext(window, route) });
+const mounter = createMounter({ load, root: page, context: (route) => makeContext(window, route, audio) });
 
 async function fetchPage(path, signal) {
   const res = await fetch(path, { signal });
@@ -33,6 +51,7 @@ function render(next, route, { push }) {
   document.body.dataset.tab = next.tab;
   for (const a of document.querySelectorAll('.tab')) a.classList.toggle('on', a.dataset.p === next.tab);
   phoneMenu.update(next.tab);
+  audio.theme(THEME_OF[next.tab]);
   if (push) history.pushState(null, '', route.path + route.search + route.hash);
   page.classList.remove('enter');
   void page.offsetWidth; // restart the fade

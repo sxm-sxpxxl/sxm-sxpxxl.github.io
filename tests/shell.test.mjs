@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 import { readPage, readOut, textOf, buildWith } from './helpers/site.mjs';
 
 const ORDER = [['about', '/about/', 'About'], ['sxm', '/', 'SXM Tools'], ['etudes', '/etudes/', 'Études'], ['metta', '/metta-corpse/', 'Metta Corpse'], ['contact', '/contact/', 'Contact']];
@@ -13,7 +14,7 @@ for (const [tab, path] of ORDER) test(`header on ${path}`, () => {
   const header = html.match(/<header class="bar">[\s\S]*?<\/header>/)[0];
   assert.match(textOf(header), /persona\s*=\s*sxm-sxpxxl/);
   assert.match(html, /data-p="sxm"[^>]*data-st="done"|data-st="done"[^>]*data-p="sxm"/);
-  assert.match(html, /id="snd"[^>]*>sound=<b>on<\/b>/);
+  assert.match(html, /id="snd"[^>]*>sound=<b class="s-on">on<\/b><b class="s-off">off<\/b>/);
 });
 
 test('the metro line states come from the config', () => {
@@ -25,7 +26,7 @@ test('the metro line states come from the config', () => {
 
 test('the page sits inside the px shell, after the header', () => {
   const html = readPage('/about/');
-  assert.match(html, /<div class="px" id="px">\s*<header class="bar">[\s\S]*<main id="page"[^>]*>[\s\S]*<\/main>\s*<\/div>/);
+  assert.match(html, /<div class="px" id="px">\s*<header class="bar">[\s\S]*<main id="page"[^>]*>[\s\S]*<\/main>\s*(?:<div id="bootlog"[^>]*><\/div>\s*)?<\/div>/);
 });
 
 // Zola 0.23 runs on Tera 2, which has no macros: label, badge and link_or_nothing are components (templates/components.html)
@@ -79,4 +80,109 @@ test('known issues and faq bodies are hidden only when javascript runs', () => {
   assert.match(readPage('/'), /<script>document\.documentElement\.classList\.add\('js'\)<\/script>/);
   assert.match(css, /\.js \.ki-d:not\(\.open\)\s*\{[^}]*display:\s*none/);
   assert.doesNotMatch(css, /(^|[}\s,])\.ki-d\s*\{[^}]*display:\s*none/);
+});
+
+test('the sound preference class is set before the stylesheet, so the switch reads right from the first paint', () => {
+  const html = readPage('/');
+  const head = html.match(/<head>([\s\S]*?)<\/head>/)[1];
+  const at = head.search(/<script>[^<]*persona-sound[^<]*<\/script>/);
+  assert.ok(at >= 0 && at < head.indexOf('<link rel="stylesheet"'));
+  const script = head.match(/<script>([^<]*persona-sound[^<]*)<\/script>/)[1];
+  assert.match(script, /try\s*\{/);
+  assert.match(script, /'off'/);
+  assert.match(script, /snd-off/);
+  const css = readOut('main.css');
+  assert.match(css, /html\.snd-off \.snd \.s-on\s*\{[^}]*display:\s*none/);
+  assert.match(css, /\.snd \.s-off\s*\{[^}]*display:\s*none/);
+});
+
+test('the inline head script run with stubs: off sets snd-off, anything else and a blocked storage do not', () => {
+  const tpl = readFileSync(new URL('../templates/base.html', import.meta.url), 'utf8');
+  const src = tpl.match(/<script>(try\{[^<]*persona-sound[^<]*)<\/script>/)[1];
+  const run = (localStorage) => {
+    const added = [];
+    const document = { documentElement: { classList: { add: (c) => added.push(c) } } };
+    vm.runInNewContext(src, { document, get localStorage() { return localStorage(); } });
+    return added;
+  };
+  assert.deepEqual(run(() => ({ getItem: () => 'off' })), ['snd-off']);
+  assert.deepEqual(run(() => ({ getItem: () => null })), []);
+  assert.deepEqual(run(() => ({ getItem: () => 'on' })), []);
+  assert.deepEqual(run(() => ({ getItem: () => { throw new Error('private'); } })), []);
+  assert.deepEqual(run(() => { throw new Error('SecurityError'); }), []);
+});
+
+test('the boot class is set in the head before the stylesheet, unless the visit already booted (storage in try)', () => {
+  const html = readPage('/');
+  const head = html.match(/<head>([\s\S]*?)<\/head>/)[1];
+  const at = head.search(/<script>[^<]*persona-boot[^<]*<\/script>/);
+  assert.ok(at >= 0 && at < head.indexOf('<link rel="stylesheet"'));
+  const src = head.match(/<script>([^<]*persona-boot[^<]*)<\/script>/)[1];
+  assert.match(src, /try\s*\{/);
+  const run = (sessionStorage, { booting = false } = {}) => {
+    const set = new Set(), timers = [];
+    const document = { documentElement: { classList: { add: (c) => set.add(c), remove: (c) => set.delete(c), contains: (c) => set.has(c) } } };
+    vm.runInNewContext(src, { document, setTimeout: (fn, ms) => timers.push([fn, ms]), get sessionStorage() { return sessionStorage(); } });
+    const added = [...set];
+    if (booting) set.add('booting');
+    run.last = { set, timers };
+    return added;
+  };
+  assert.deepEqual(run(() => ({ getItem: () => null })), ['boot']);
+  assert.deepEqual(run(() => ({ getItem: () => '1' })), []);
+  assert.deepEqual(run(() => ({ getItem: () => { throw new Error('private'); } })), ['boot']);
+  assert.deepEqual(run(() => { throw new Error('SecurityError'); }), ['boot']);
+  // the fail-safe: if the script never marks the page as booting within 3 s, the page is let through
+  run(() => ({ getItem: () => null }));
+  assert.equal(run.last.timers.length, 1);
+  assert.equal(run.last.timers[0][1], 3000);
+  run.last.timers[0][0]();
+  assert.ok(!run.last.set.has('boot'));
+  run(() => ({ getItem: () => null }), { booting: true });
+  run.last.set.add('booting');
+  run.last.timers[0][0]();
+  assert.ok(run.last.set.has('boot'), 'a boot that runs is left alone');
+  // a browser without modules never runs app.js, so it must not be left behind the boot screen
+  assert.match(head, /<script nomodule>[^<]*classList\.remove\('boot'\)[^<]*<\/script>/);
+});
+
+test('the handle in the header is a span the boot types into, the log is in the shell, the text is in the page', () => {
+  const html = readPage('/about/');
+  assert.match(html, /<span class="b">=<\/span><span id="typed">sxm-sxpxxl<\/span>/);
+  assert.match(html, /<\/main>\s*<div id="bootlog" aria-hidden="true"><\/div>\s*<\/div>/);
+  const page = html.match(/<main id="page"[^>]*>([\s\S]*?)<\/main>/)[1];
+  assert.ok(textOf(page).length > 200, 'the whole text of the tab is in #page without javascript');
+  assert.doesNotMatch(page, /\bhidden\b|display:\s*none/);
+});
+
+test('app.js starts the boot exactly once', () => {
+  const src = readFileSync(new URL('../static/js/app.js', import.meta.url), 'utf8');
+  assert.equal([...src.matchAll(/\brunBoot\(/g)].length, 1);
+});
+
+test('the tab transitions of the boot are scoped, so the phone menu keeps its own', () => {
+  const css = readOut('main.css');
+  assert.doesNotMatch(css, /(^|\})\.tab,\.snd\{transition/);
+  assert.match(css, /html\.(boot|reveal) \.tab[^{]*\{[^}]*transition:[^}]*opacity \.3s/);
+});
+
+test('the boot styles hide the page only under html.js.boot and have a still variant', () => {
+  const css = readOut('main.css');
+  assert.match(css, /html\.js\.boot #page\s*\{[^}]*opacity:\s*0/);
+  assert.match(css, /html\.js\.boot[^{]*\.tab[^{]*\{[^}]*pointer-events:\s*none/);
+  assert.match(css, /html\.js\.boot #page[^{]*\{[^}]*pointer-events:\s*none/);
+  assert.match(css, /html\.js\.boot \.bar\s*\{[^}]*border-bottom-color:\s*(?:transparent|rgba\(0,\s*0,\s*0,\s*0\))/);
+  assert.match(css, /#bootlog\s*\{[^}]*top:\s*190px/);
+  assert.match(css, /#bootlog \.s\.wait\s*\{[^}]*animation:\s*blWait 1\.1s steps\(1/);
+  assert.match(css, /\.tube\s*\{[^}]*animation:\s*tubeOn \.55s/);
+  assert.match(css, /html\.reveal #page[^{]*\{[^}]*animation:\s*rise \.6s/);
+  assert.match(css, /prefers-reduced-motion:\s*reduce\)\s*\{[^@]*#bootlog/);
+  assert.doesNotMatch(css, /(^|\})\s*#page\s*\{[^}]*opacity:\s*0/);
+});
+
+test('the switch shows the off word under snd-off and keeps its layout', () => {
+  const css = readOut('main.css');
+  assert.match(css, /html\.snd-off \.snd \.s-off\s*\{[^}]*display:\s*inline\b/);
+  assert.match(css, /\.snd\s*\{[^}]*display:\s*inline-flex/);
+  assert.match(css, /\.snd b\s*\{[^}]*width:\s*3ch/);
 });

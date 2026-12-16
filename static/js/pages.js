@@ -8,11 +8,10 @@ export const PAGE_MODULES = {
   contact: () => import('./pages/contact.js'),
 };
 
-// audio is filled in by the sound plan
-export function makeContext(win, route) {
+export function makeContext(win, route, audio = null) {
   return {
     reducedMotion: win.matchMedia('(prefers-reduced-motion: reduce)').matches,
-    audio: null,
+    audio,
     now: () => win.performance.now(),
     params: new URLSearchParams(route.search),
     hash: route.hash,

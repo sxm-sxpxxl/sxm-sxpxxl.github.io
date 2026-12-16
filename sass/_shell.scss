@@ -69,6 +69,10 @@ body[data-tab="sxm"] .px { --lit: var(--cy); --act: var(--or); }
 .snd { transition: text-shadow .15s; }
 .snd:hover, .snd:focus-visible { outline: none; text-shadow: 0 0 10px color-mix(in srgb, var(--ink) 55%, transparent); }
 .snd b { font-weight: 500; color: var(--ink); width: 3ch; white-space: nowrap; text-align: left; }
+// both words are in the markup; html.snd-off (set before the first paint) picks the one shown
+.snd .s-off { display: none; }
+html.snd-off .snd .s-on { display: none; }
+html.snd-off .snd .s-off { display: inline; }
 
 // shared utilities
 .muted { color: var(--mute); }
