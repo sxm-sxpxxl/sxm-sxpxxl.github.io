@@ -93,13 +93,36 @@ test('known issues and FAQ: an open record is one piece, with a branch growing f
   const css = readOut('main.css');
   const rule = (sel) => css.match(new RegExp(`${sel}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
   // no line between the title and what opened under it, only after the record
-  const title = rule(String.raw`\.ki-r\.open td`), body = rule(String.raw`\.ki \.ki-d\.open\s*>\s*td`);
+  // the title keeps that look while the record folds (.folding), so the row does not jump mid-fold
+  const title = rule(String.raw`\.ki-r:is\(\.open,\s*\.folding\) td`);
   assert.match(title, /border-bottom-color:\s*(?:transparent|rgba\(0,\s*0,\s*0,\s*0\))/); assert.match(title, /padding-bottom:\s*6px/);
-  assert.match(body, /padding-top:\s*8px/);
-  // the branch: 1 px of #4f5159 at the middle of the minus, from inside it, over the row border, to the bottom padding
-  const top = rule(String.raw`\.ki-r\.open td:first-child::after`), below = rule(String.raw`\.ki \.ki-d\.open\s*>\s*td::before`);
-  for (const p of [/left:\s*11\.5px/, /top:\s*25px/, /bottom:\s*-1px/, /width:\s*1px/, /background:\s*#4f5159/]) assert.match(top, p);
+  // the paddings live on the fold, which moves; the cell has none
+  assert.match(rule(String.raw`\.ki \.ki-d\s*>\s*td`), /padding:\s*0/);
+  assert.match(rule(String.raw`\.ki-fold`), /padding:\s*4px 10px 22px 26px/);
+  assert.match(rule(String.raw`\.ki-fold`), /box-sizing:\s*border-box/);
+  assert.match(rule(String.raw`\.ki-d:is\(\.open,\s*\.folding\) \.ki-fold`), /padding-top:\s*8px/);
+  // the branch: 1 px of #4f5159 at the middle of the sign. Its top grows from 25 px down over the row border with the
+  // minus; its bottom is the fold's, down to 22 px above the record's end, and grows with the body
+  const top = rule(String.raw`\.ki-r td:first-child::after`), below = rule(String.raw`\.ki-d:is\(\.open,\s*\.folding\) \.ki-fold::before`);
+  for (const p of [/left:\s*11\.5px/, /top:\s*25px/, /bottom:\s*-1px/, /width:\s*1px/, /background:\s*#4f5159/, /transform:\s*scaleY\(0\)/, /transform-origin:\s*(?:top|50% 0|center top)/, /transition:[^;]*transform \.15s/]) assert.match(top, p);
+  assert.match(rule(String.raw`\.ki-r\.open td:first-child::after`), /transform:\s*scaleY\(1\)|transform:\s*none/);
+  assert.match(rule(String.raw`\.ki-r td:first-child`), /position:\s*relative/);
   for (const p of [/left:\s*11\.5px/, /top:\s*0/, /bottom:\s*22px/, /width:\s*1px/, /background:\s*#4f5159/]) assert.match(below, p);
+  assert.match(rule(String.raw`\.ki-fold`), /position:\s*relative/);
+  // the sign is drawn, not typed: a 7 × 1 and a 1 × 7 bar of currentColor; open, the top half of the upright leaves
+  const sign = rule(String.raw`\.ki-r td:first-child::before`);
+  assert.match(sign, /content:\s*(?:""|'')/);
+  assert.doesNotMatch(css, /\.ki-r[^{}]*::before\s*\{[^}]*content:\s*["'](?:\+|−|\\2212)["']/);
+  assert.match(sign, /currentcolor/i);
+  assert.match(sign, /7px 1px/); assert.match(sign, /1px 7px/);
+  assert.match(sign, /transition:\s*color \.15s[^;]*background-size \.15s/);
+  assert.match(rule(String.raw`\.ki-r\.open td:first-child::before`), /1px 4px/);
+  // with reduced motion the sign and the top of the branch change at once
+  assert.match(css, /prefers-reduced-motion:\s*reduce\)\s*\{\s*\.ki-r td:first-child::before\s*\{\s*transition:\s*color \.15s\s*;?\s*\}\s*\.ki-r td:first-child::after\s*\{\s*transition:\s*background-color \.15s\s*;?\s*\}/);
+  // a folding body is still on screen, and that rule comes after the one that hides closed bodies
+  const hide = css.search(/\.js \.ki-d:not\(\.open\)\s*\{/), folding = css.search(/\.js \.ki-d\.folding\s*\{[^}]*display:\s*table-row/);
+  assert.ok(hide >= 0 && folding > hide, '.js .ki-d.folding after .js .ki-d:not(.open)');
+  assert.ok(css.search(/\.ki-r\.hide\s*,\s*\.ki-r\.hide\s*\+\s*\.ki-d\s*\{/) > folding, 'a hidden product still wins');
   // it lights up with the minus, in the same .15 s, when the title is hovered or focused, never from the open part
   assert.match(rule(String.raw`\.ki-r td:first-child::before`), /transition:\s*color \.15s/);
   // a long title wraps under itself, not under the sign, so the branch never runs through its words (a hanging indent)
@@ -107,7 +130,11 @@ test('known issues and FAQ: an open record is one piece, with a branch growing f
   assert.match(cell, /padding-left:\s*26px/); assert.match(cell, /text-indent:\s*-18px/);
   assert.match(rule(String.raw`\.ki-r td small`), /text-indent:\s*0/);
   assert.match(rule(String.raw`\.ki-r td:first-child::before`), /text-indent:\s*0/); // the sign itself stays in its 18 px
-  assert.match(css, /\.ki-r\.open:hover td:first-child::after\s*,\s*\.ki-r\.open:hover\s*\+\s*\.ki-d\s*>\s*td::before\s*,\s*\.ki-r\.open:focus-visible td:first-child::after\s*,\s*\.ki-r\.open:focus-visible\s*\+\s*\.ki-d\s*>\s*td::before\s*\{[^}]*background:\s*var\(--ink\)/);
+  assert.match(css, /\.ki-r\.open:hover td:first-child::after\s*,\s*\.ki-r\.open:hover\s*\+\s*\.ki-d \.ki-fold::before\s*,\s*\.ki-r\.open:focus-visible td:first-child::after\s*,\s*\.ki-r\.open:focus-visible\s*\+\s*\.ki-d \.ki-fold::before\s*\{[^}]*background:\s*var\(--ink\)/);
+  assert.match(rule(String.raw`\.ki-d:is\(\.open,\s*\.folding\) \.ki-fold::before`), /transition:\s*background \.15s/);
+  // the record's body is wrapped in the fold that moves
+  const html = readPage('/contact/');
+  assert.equal((html.match(/<tr class="ki-d"><td[^>]*><div class="ki-fold"><div class="ki-body">/g) || []).length, 8);
   assert.doesNotMatch(css, /\.ki-d[^{},]*:hover/);
 });
 

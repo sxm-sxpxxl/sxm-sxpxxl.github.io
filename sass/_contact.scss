@@ -158,25 +158,45 @@ table.ki { width: 100%; border-collapse: collapse; font-size: 14.5px; margin-bot
 .ki-r:hover td, .ki-r:focus-visible td { background: color-mix(in srgb, var(--ink) 4%, transparent); }
 .ki-r:hover td:first-child::before, .ki-r:focus-visible td:first-child::before { color: var(--ink); }
 // the sign hangs left of the title: a long title wraps under itself, not under the sign (and the branch under it)
-.ki-r td:first-child { padding-left: 26px; text-indent: -18px; }
+.ki-r td:first-child { padding-left: 26px; text-indent: -18px; position: relative; }
 .ki-r td:last-child { padding-right: 8px; }
-.ki-r td:first-child::before { content: "+"; font: 400 13px var(--f-mono); color: var(--mute); display: inline-block; width: 18px; text-indent: 0; transition: color .15s; }
-.ki-r.open td:first-child::before { content: "−"; }
-// an open record is one piece: no line between the title and what opened under it, only after the record; a branch
-// of 1 px runs down from inside the «−» (together they read as «┬», the «+» opened up), at the middle of the sign,
-// over the row border, to the record's bottom padding; it lights up with the «−» on the title, never from the open part
-.ki-r.open td { border-bottom-color: transparent; padding-bottom: 6px; }
-.ki-r.open td:first-child { position: relative; }
-.ki-r.open td:first-child::after { content: ""; position: absolute; left: 11.5px; top: 25px; bottom: -1px; width: 1px; background: #4f5159; transition: background .15s; }
+// the sign is drawn: a 7 × 1 and a 1 × 7 bar of the text colour, crossing at 11.5 px from the row's edge (the box starts
+// at 8 px), the cross where the «+» glyph used to sit (its box ends 1 px over the baseline). Open, the top half of the
+// upright leaves and the bottom half runs on into the branch
+.ki-r td:first-child::before {
+  content: ""; color: var(--mute); display: inline-block; width: 18px; height: 7px; margin-bottom: 1px; text-indent: 0;
+  background: linear-gradient(currentColor, currentColor) .5px 3px / 7px 1px no-repeat,
+    linear-gradient(currentColor, currentColor) 3.5px 0 / 1px 7px no-repeat;
+  transition: color .15s, background-size .15s, background-position .15s;
+}
+.ki-r.open td:first-child::before { background-position: .5px 3px, 3.5px 3px; background-size: 7px 1px, 1px 4px; }
+// an open record is one piece: no line between the title and what opened under it, only after the record (and while it
+// folds, so the row does not jump mid-fold); a branch of 1 px runs down from inside the «−» (together they read as «┬»,
+// the «+» opened up), at the middle of the sign, over the row border, to the record's bottom padding. Its top grows
+// down from the sign in .15 s; its bottom is the fold's and grows with the body. It lights up with the «−» on the title,
+// never from the open part
+.ki-r:is(.open, .folding) td { border-bottom-color: transparent; padding-bottom: 6px; }
+.ki-r td:first-child::after {
+  content: ""; position: absolute; left: 11.5px; top: 25px; bottom: -1px; width: 1px; background: #4f5159;
+  transform: scaleY(0); transform-origin: top; transition: transform .15s, background-color .15s;
+}
+.ki-r.open td:first-child::after { transform: scaleY(1); }
 .ki-r td small { text-indent: 0; }
 .js .ki-d:not(.open) { display: none; }
 .ki-d.open { display: table-row; }
-.ki .ki-d > td { padding: 4px 10px 22px 26px; }
-.ki .ki-d.open > td { padding-top: 8px; position: relative; }
-.ki .ki-d.open > td::before { content: ""; position: absolute; left: 11.5px; top: 0; bottom: 22px; width: 1px; background: #4f5159; transition: background .15s; }
-.ki-r.open:hover td:first-child::after, .ki-r.open:hover + .ki-d > td::before,
-.ki-r.open:focus-visible td:first-child::after, .ki-r.open:focus-visible + .ki-d > td::before { background: var(--ink); }
+.js .ki-d.folding { display: table-row; } // after the rule above: the same specificity, the later one wins
+.ki .ki-d > td { padding: 0; }
+.ki-fold { position: relative; box-sizing: border-box; padding: 4px 10px 22px 26px; }
+.ki-d:is(.open, .folding) .ki-fold { padding-top: 8px; }
+.ki-d:is(.open, .folding) .ki-fold::before { content: ""; position: absolute; left: 11.5px; top: 0; bottom: 22px; width: 1px; background: #4f5159; transition: background .15s; }
+.ki-r.open:hover td:first-child::after, .ki-r.open:hover + .ki-d .ki-fold::before,
+.ki-r.open:focus-visible td:first-child::after, .ki-r.open:focus-visible + .ki-d .ki-fold::before { background: var(--ink); }
 .ki-r.hide, .ki-r.hide + .ki-d { display: none; }
+// reduced motion: the sign changes and the top of the branch comes and goes at once; the colours still fade
+@media (prefers-reduced-motion: reduce) {
+  .ki-r td:first-child::before { transition: color .15s; }
+  .ki-r td:first-child::after { transition: background-color .15s; }
+}
 
 .ki-body { max-width: 640px; color: #CDD1D9; font-size: 14.5px; }
 .ki-body a { color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--line); }

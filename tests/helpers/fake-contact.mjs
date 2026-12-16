@@ -1,0 +1,101 @@
+// A fake Contact page for mounting static/js/pages/contact.js under node --test: listeners, classes, the product
+// switch, and records whose bodies (.ki-fold) record every animate() call.
+
+// ---- a small DOM: listeners, classes, and whatever a module asks a stub for ----
+export function el(extra = {}) {
+  const L = {}, classes = new Set(), attrs = {}, kids = new Map();
+  const e = {
+    tagName: 'DIV', id: '', dataset: {}, style: {}, textContent: '', isConnected: true,
+    classList: { add: (...c) => c.forEach((x) => classes.add(x)), remove: (...c) => c.forEach((x) => classes.delete(x)), contains: (c) => classes.has(c),
+      toggle(c, f) { if (f === undefined ? !classes.has(c) : f) classes.add(c); else classes.delete(c); } },
+    setAttribute: (k, v) => { attrs[k] = String(v); }, removeAttribute: (k) => { delete attrs[k]; }, getAttribute: (k) => attrs[k],
+    addEventListener: (t, fn) => (L[t] ||= []).push(fn), removeEventListener: (t, fn) => { L[t] = (L[t] || []).filter((f) => f !== fn); },
+    dispatchEvent(ev) { (L[ev.type] || []).slice().forEach((fn) => fn(ev)); return !ev.defaultPrevented; },
+    fire: (t, ev = {}) => (L[t] || []).slice().forEach((fn) => fn({ type: t, preventDefault() {}, ...ev })),
+    listeners: () => Object.values(L).flat().length,
+    stub: (q) => { if (!kids.has(q)) kids.set(q, el()); return kids.get(q); },
+    querySelector: (q) => e.stub(q), querySelectorAll: () => [], closest: (q) => e.stub('closest ' + q),
+    append() {}, replaceChildren() {}, replaceWith() {}, after() {}, focus(o) { e.focused = o || {}; },
+    scrollIntoView(o) { e.scrolls.push(o); }, scrolls: [],
+    getBoundingClientRect: () => ({ left: 0, top: 0, right: 0, width: 0, height: 0 }),
+    ...extra,
+  };
+  e.firstElementChild = extra.firstElementChild || { firstChild: { after() {} } };
+  return e;
+}
+
+export const PRODUCTS = [{ key: 'ui-line-chart', name: 'UI Line Chart', versions: ['0.9.14'] }, { key: 'ui-factory', name: 'UI Factory', versions: ['1.2.0'] }];
+
+// a record: the row (a button) and its body row, whose .ki-fold measures `height` and logs its motions to `log`
+function record(id, prod, sec, log, height) {
+  const fold = el({ scrollHeight: height });
+  fold.animate = (keyframes, options) => {
+    let resolve;
+    const a = {
+      el: fold, keyframes, options, finished: new Promise((r) => { resolve = r; }), finishes: 0,
+      finish() { a.finishes++; log.push(['finish', a]); resolve(a); },
+      end() { resolve(a); }, // the motion runs to its end by itself
+    };
+    log.push(['animate', a]);
+    return a;
+  };
+  const body = el();
+  body.querySelector = (q) => (q === '.ki-fold' ? fold : body.stub(q));
+  const row = el({ id, nextElementSibling: body, closest: (q) => (q === 'details' ? sec : null) });
+  row.dataset.prod = prod;
+  row.querySelector = (q) => (q === '.st' ? { classList: ['st', 'investigating'] } : row.stub(q));
+  row.click = () => row.fire('click');
+  return { row, body, fold };
+}
+
+export function contactPage({ hash = '', boot = false, reducedMotion = false } = {}) {
+  const ids = {
+    'p-contact': el(), cfPkg: el({ tagName: 'SELECT' }), 'contact-data': el({ textContent: JSON.stringify(PRODUCTS) }),
+    cf: el({ dataset: { sitekey: 'k', endpoint: '/send' } }), cfMsg: el(), cfDrop: el(),
+  };
+  const prodSpans = PRODUCTS.map((p) => { const s = el(); s.dataset.p = p.key; s.click = () => s.fire('click'); return s; });
+  const typeSpans = ['bug', 'question', 'suggestion'].map((t) => { const s = el(); s.dataset.t = t; return s; });
+  typeSpans[0].classList.add('on');
+  const sec = el(), log = [];
+  // ki-3 belongs to the second product, ki-1 to the first one, shown at mount
+  const r3 = record('ki-3-chart-flickers-on-resize', 'ui-factory', sec, log, 240);
+  const r1 = record('ki-1-tooltip-flickers', 'ui-line-chart', sec, log, 180);
+  const rows = [r1.row, r3.row];
+  const lists = { '#cfProd [data-p]': prodSpans, '#cfType [data-t]': typeSpans, '#ki .ki-r, #faq .ki-r': rows, '#ki .ki-r': rows };
+  const absent = new Set(['.ki-unfixed', '#kiFixedSec', '#faqList']);
+  const root = el();
+  root.querySelector = (q) => (absent.has(q) ? null : q.startsWith('#') && ids[q.slice(1)] ? ids[q.slice(1)] : root.stub(q));
+  root.querySelectorAll = (q) => lists[q] || [];
+  const html = el(); if (boot) html.classList.add('boot');
+  const doc = el({ documentElement: html });
+  const synced = [], replaced = [];
+  const uses = [];
+  const live = { use: (sc) => uses.push(sc), canvas: () => ({}), dpr: 1 };
+  const ctx = { params: new URLSearchParams(''), hash, reducedMotion, boot, live, sync: (h) => synced.push(h) };
+  const globals = {
+    document: { createElement: (t) => el({ tagName: t.toUpperCase() }) },
+    window: { turnstile: { render: () => 1, reset() {}, remove() {} } },
+    location: { href: 'https://site.test/contact/', origin: 'https://site.test' },
+    history: { state: 's', replaceState: (...a) => replaced.push(a) },
+  };
+  const saved = {};
+  for (const [k, v] of Object.entries(globals)) {
+    saved[k] = Object.getOwnPropertyDescriptor(globalThis, k);
+    Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
+  }
+  const restore = () => {
+    for (const [k, d] of Object.entries(saved)) { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; }
+  };
+  return {
+    root, doc, html, row: r3.row, body: r3.body, fold: r3.fold, first: r1, sec, log,
+    cf: ids.cf, msg: ids.cfMsg, page: ids['p-contact'], prodSpans, ctx, synced, replaced, uses, restore,
+  };
+}
+
+export async function mountedContact(opts) {
+  const s = contactPage(opts);
+  const mod = await import('../../static/js/pages/contact.js');
+  mod.mount(s.root, s.ctx);
+  s.unmount = () => { mod.unmount(); s.restore(); };
+  return s;
+}

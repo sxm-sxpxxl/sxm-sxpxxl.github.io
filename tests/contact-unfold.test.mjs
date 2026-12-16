@@ -1,0 +1,153 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { recordFold } from '../static/js/contact/unfold.js';
+import { mountedContact } from './helpers/fake-contact.mjs';
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const animates = (s) => s.log.filter(([k]) => k === 'animate').map(([, a]) => a);
+
+test('recordFold: a record opens 0 -> its height with 8 px over and 22 px under, content in by .75, 0.32 s', () => {
+  const { open } = recordFold(180, false);
+  assert.deepEqual(open.keyframes, [
+    { height: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0 },
+    { opacity: 1, offset: 0.75 },
+    { height: '180px', paddingTop: '8px', paddingBottom: '22px', opacity: 1 },
+  ]);
+  assert.deepEqual(open.options, { duration: 320, easing: 'cubic-bezier(.3,.7,.2,1)' });
+});
+
+test('recordFold: a record folds back, content out by .35, 0.24 s', () => {
+  const { close } = recordFold(180, false);
+  assert.deepEqual(close.keyframes, [
+    { height: '180px', paddingTop: '8px', paddingBottom: '22px', opacity: 1 },
+    { opacity: 0, offset: 0.35 },
+    { height: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0 },
+  ]);
+  assert.deepEqual(close.options, { duration: 240, easing: 'cubic-bezier(.4,0,.2,1)' });
+});
+
+test('recordFold: reduced motion is opacity only, 0.25 s', () => {
+  const { open, close } = recordFold(180, true);
+  assert.deepEqual(open.keyframes, [{ opacity: 0 }, { opacity: 1 }]);
+  assert.deepEqual(close.keyframes, [{ opacity: 1 }, { opacity: 0 }]);
+  assert.equal(open.options.duration, 250); assert.equal(close.options.duration, 250);
+});
+
+test('contact: a click opens the record and unfolds its body by the plan, measured at the click', async () => {
+  const s = await mountedContact();
+  const { row, body, fold } = s.first;
+  try {
+    row.click();
+    assert.ok(row.classList.contains('open') && body.classList.contains('open'));
+    assert.equal(row.getAttribute('aria-expanded'), 'true');
+    const [a] = animates(s);
+    assert.equal(a.el, fold);
+    assert.deepEqual(a.keyframes, recordFold(180, false).open.keyframes);
+    assert.deepEqual(a.options, recordFold(180, false).open.options);
+    assert.equal(fold.style.overflow, 'hidden', 'clipped while it moves');
+    a.end();
+    await tick();
+    assert.equal(fold.style.overflow, '', 'unclipped at the end');
+    assert.ok(row.classList.contains('open'));
+  } finally { s.unmount(); }
+});
+
+test('contact: a second click mid-open finishes the opening first, then folds; .folding stays until the fold ends', async () => {
+  const s = await mountedContact();
+  const { row, body } = s.first;
+  try {
+    row.click();
+    row.click();
+    assert.deepEqual(s.log.map(([k]) => k), ['animate', 'finish', 'animate'], 'finish before the new motion');
+    const [, b] = animates(s);
+    assert.deepEqual(b.keyframes, recordFold(180, false).close.keyframes);
+    assert.ok(!row.classList.contains('open') && !body.classList.contains('open'), '.open leaves at once');
+    assert.equal(row.getAttribute('aria-expanded'), 'false');
+    assert.ok(row.classList.contains('folding') && body.classList.contains('folding'));
+    await tick();
+    assert.ok(row.classList.contains('folding') && body.classList.contains('folding'), 'until the end');
+    b.end();
+    await tick();
+    assert.ok(!row.classList.contains('folding') && !body.classList.contains('folding'));
+    // and a third click while folding: the fold ends, the record opens again, nothing half open
+    row.click();
+    row.click();
+    assert.ok(!row.classList.contains('open') && row.classList.contains('folding'));
+    row.click();
+    assert.ok(row.classList.contains('open') && body.classList.contains('open'));
+    assert.ok(!row.classList.contains('folding') && !body.classList.contains('folding'));
+  } finally { s.unmount(); }
+});
+
+test('contact: Enter on a record clicks it once', async () => {
+  const s = await mountedContact();
+  const { row } = s.first;
+  let clicks = 0;
+  const click = row.click;
+  row.click = () => { clicks++; click(); };
+  try {
+    row.fire('keydown', { key: 'Enter', target: row });
+    assert.equal(clicks, 1);
+    assert.equal(animates(s).length, 1);
+    assert.ok(row.classList.contains('open'));
+  } finally { s.unmount(); }
+});
+
+test('contact: a record link opens at once, without motion: at mount, under the boot screen and through samepage', async () => {
+  for (const boot of [false, true]) {
+    const s = await mountedContact({ hash: '#ki-3-chart-flickers-on-resize', boot });
+    try {
+      assert.ok(s.row.classList.contains('open') && s.body.classList.contains('open'));
+      assert.equal(animates(s).length, 0);
+    } finally { s.unmount(); }
+  }
+  const s = await mountedContact();
+  try {
+    s.first.row.click(); // a motion of its own is running when the link comes
+    const ev = { detail: { route: { hash: '#ki-3-chart-flickers-on-resize' } }, defaultPrevented: false, preventDefault() { ev.defaultPrevented = true; } };
+    s.root.fire('samepage', ev);
+    assert.ok(ev.defaultPrevented);
+    assert.ok(s.row.classList.contains('open') && s.body.classList.contains('open'));
+    assert.equal(animates(s).length, 1, 'no motion for the link');
+    assert.equal(animates(s)[0].finishes, 1, 'the running one is brought to its end');
+  } finally { s.unmount(); }
+});
+
+test('contact: a product switch mid-fold finishes the motion, nothing half open', async () => {
+  const s = await mountedContact();
+  const { row, body } = s.first;
+  try {
+    row.click();
+    row.click(); // folding now
+    s.prodSpans[1].fire('click');
+    const [, b] = animates(s);
+    assert.equal(b.finishes, 1);
+    assert.ok(!row.classList.contains('folding') && !body.classList.contains('folding'));
+    assert.equal(s.page.dataset.product, 'ui-factory');
+  } finally { s.unmount(); }
+});
+
+test('contact: unmount mid-fold leaves no .folding and no motion running', async () => {
+  const s = await mountedContact();
+  const { row, body, fold } = s.first;
+  row.click();
+  row.click();
+  const [, b] = animates(s);
+  s.unmount();
+  assert.equal(b.finishes, 1);
+  assert.ok(!row.classList.contains('folding') && !body.classList.contains('folding'));
+  assert.equal(fold.style.overflow, '');
+});
+
+test('contact: with reduced motion a record only fades in and out', async () => {
+  const s = await mountedContact({ reducedMotion: true });
+  const { row } = s.first;
+  try {
+    row.click();
+    row.click();
+    const [a, b] = animates(s);
+    assert.deepEqual(a.keyframes, [{ opacity: 0 }, { opacity: 1 }]);
+    assert.deepEqual(b.keyframes, [{ opacity: 1 }, { opacity: 0 }]);
+    assert.equal(a.options.duration, 250);
+  } finally { s.unmount(); }
+});

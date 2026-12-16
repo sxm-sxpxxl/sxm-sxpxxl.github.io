@@ -12,6 +12,8 @@ import { mountTurnstile } from '../contact/turnstile.js';
 import { copyText, copySay } from '../copy.js';
 import { parseDeepLink, countsFor, listParts } from '../contact/issues.js';
 import { quietScene } from '../live/quiet.js';
+import { createFolder } from '../sxm/fold.js';
+import { recordFold } from '../contact/unfold.js';
 
 // the words of a type's hint that are a link, and the section each one scrolls to
 const HINT_LINKS = [['known issues ↓', '#ki'], ['FAQ ↓', '#faq']];
@@ -295,7 +297,11 @@ export function mount(root, ctx) {
   const rows = [...root.querySelectorAll('#ki .ki-r, #faq .ki-r')];
   const kiItems = [...root.querySelectorAll('#ki .ki-r')].map((r) => ({ product: r.dataset.prod, status: r.querySelector('.st').classList[1] }));
   const openSec = root.querySelector('.ki-unfixed'), fixedSec = root.querySelector('#kiFixedSec'), faqTable = root.querySelector('#faqList'); // absent when the whole list is empty
+  // the records' unfolding: one motion at a time (see setOpen)
+  const folder = createFolder({ animate: (el, kf, opts) => el.animate(kf, opts) });
+  off.push(() => folder.settle());
   const showRecords = ({ product: key, name }) => {
+    folder.settle(); // a record mid-fold ends where it was going before its product hides or shows
     for (const r of rows) r.classList.toggle('hide', r.dataset.prod !== key);
     for (const b of root.querySelectorAll('.cur-prod')) b.textContent = name;
     const { open, fixed } = countsFor(kiItems, key);
@@ -312,10 +318,24 @@ export function mount(root, ctx) {
   on(page, 'productchange', (e) => showRecords(e.detail));
   showRecords({ product, name: products.find((p) => p.key === product).name });
 
-  const setOpen = (r, yes) => {
+  // a record unfolds: its .ki-fold grows (or folds) clipped, border-box. `.open` goes at once on a fold, so the sign and
+  // the top of the branch leave in .15 s; the row and the body keep `.folding` until the fold ends. Every click first
+  // brings the running motion to its end, so no record is ever left half open
+  const setOpen = (r, yes, animated) => {
+    folder.settle();
+    const d = r.nextElementSibling, fold = d.querySelector('.ki-fold');
     r.classList.toggle('open', yes);
-    r.nextElementSibling.classList.toggle('open', yes);
+    d.classList.toggle('open', yes);
     r.setAttribute('aria-expanded', String(yes));
+    if (!animated || !fold || typeof fold.animate !== 'function') return;
+    if (!yes) { r.classList.add('folding'); d.classList.add('folding'); }
+    const plan = recordFold(fold.scrollHeight, ctx.reducedMotion)[yes ? 'open' : 'close'];
+    fold.style.overflow = 'hidden';
+    folder.run([{ el: fold, keyframes: plan.keyframes, options: plan.options, done: () => {
+      fold.style.overflow = '';
+      r.classList.remove('folding');
+      d.classList.remove('folding');
+    } }]);
   };
   for (const r of rows) {
     const a = document.createElement('a');
@@ -330,7 +350,7 @@ export function mount(root, ctx) {
       const ok = await copyText(location.origin + a.getAttribute('href'));
       copySay(a, ok, ok ? '# link copied ✓' : "# couldn't copy", '#');
     });
-    on(r, 'click', () => setOpen(r, !r.classList.contains('open')));
+    on(r, 'click', () => setOpen(r, !r.classList.contains('open'), true));
     on(r, 'keydown', (e) => {
       if (e.target !== r || (e.key !== 'Enter' && e.key !== ' ')) return;
       e.preventDefault();
@@ -346,7 +366,7 @@ export function mount(root, ctx) {
     switchTo(row.dataset.prod);
     const sec = row.closest('details');
     if (sec) sec.open = true;
-    setOpen(row, true);
+    setOpen(row, true, false); // a link lands on the open record: no motion
     if (land) row.scrollIntoView({ behavior: smooth && !ctx.reducedMotion ? 'smooth' : 'auto', block: 'start' });
     return true;
   };
