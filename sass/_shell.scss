@@ -20,7 +20,10 @@ body[data-tab="sxm"] .px { --lit: var(--cy); --act: var(--or); }
 // the living background fills the whole window width and the whole page height (the body), under the content column
 #bg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; display: block; }
 
-.bar { display: flex; align-items: center; justify-content: space-between; height: 62px; padding: 0 32px; border-bottom: 1px solid var(--line); }
+.bar { display: flex; align-items: center; justify-content: space-between; height: 62px; padding: 0 32px; border-bottom: 1px solid transparent; }
+// the line under the header fades into the background at both ends, so on a wide window it does not stop short
+.bar::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--line) 14%, var(--line) 86%, transparent); transition: opacity .6s; }
 
 .mark { display: inline-flex; align-items: baseline; white-space: nowrap; font-family: var(--f-mono); font-size: 13px; letter-spacing: .02em; }
 .mk-code { font: 500 14px var(--f-mono); }

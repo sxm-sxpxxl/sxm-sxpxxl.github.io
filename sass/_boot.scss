@@ -6,13 +6,12 @@
 html.boot, html.reveal {
   .tab, .snd { transition: color .15s, text-shadow .15s, opacity .3s; }
 }
-.bar { transition: border-color .6s; }
 
 // while the log runs, the tabs, the switch and the page are dark and do not answer the pointer (the logo under the log
 // neither flinches nor crackles); the text is in the page all the same, for search and screen readers
 html.js.boot {
   .tab, .snd, #page { opacity: 0; pointer-events: none; }
-  .bar { border-bottom-color: transparent; }
+  .bar::after { opacity: 0; }
   // the living background waits too: it fades in (as the page rises) once the boot is over
   #bg { opacity: 0; }
 }

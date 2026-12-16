@@ -219,7 +219,7 @@ test('the boot styles hide the page only under html.js.boot and have a still var
   assert.match(css, /html\.js\.boot #page\s*\{[^}]*opacity:\s*0/);
   assert.match(css, /html\.js\.boot[^{]*\.tab[^{]*\{[^}]*pointer-events:\s*none/);
   assert.match(css, /html\.js\.boot #page[^{]*\{[^}]*pointer-events:\s*none/);
-  assert.match(css, /html\.js\.boot \.bar\s*\{[^}]*border-bottom-color:\s*(?:transparent|rgba\(0,\s*0,\s*0,\s*0\))/);
+  assert.match(css, /html\.js\.boot \.bar::after\s*\{[^}]*opacity:\s*0/);
   assert.match(css, /#bootlog\s*\{[^}]*top:\s*190px/);
   assert.match(css, /#bootlog \.s\.wait\s*\{[^}]*animation:\s*blWait 1\.1s steps\(1/);
   assert.match(css, /\.tube\s*\{[^}]*animation:\s*tubeOn \.55s/);
@@ -233,4 +233,11 @@ test('the switch shows the off word under snd-off and keeps its layout', () => {
   assert.match(css, /html\.snd-off \.snd \.s-off\s*\{[^}]*display:\s*inline\b/);
   assert.match(css, /\.snd\s*\{[^}]*display:\s*inline-flex/);
   assert.match(css, /\.snd b\s*\{[^}]*width:\s*3ch/);
+});
+
+test('the line under the header fades into the background at both ends', () => {
+  const css = readOut('main.css');
+  assert.match(css, /\.bar\s*\{[^}]*border-bottom:\s*1px solid (?:transparent|rgba\(0,\s*0,\s*0,\s*0\))/);
+  assert.match(css, /\.bar::after\s*\{[^}]*bottom:\s*-1px[^}]*height:\s*1px[^}]*linear-gradient\(90deg,\s*(?:transparent|rgba\(0,\s*0,\s*0,\s*0\)),\s*var\(--line\) 14%,\s*var\(--line\) 86%,\s*(?:transparent|rgba\(0,\s*0,\s*0,\s*0\))\)/);
+  assert.match(css, /\.bar::after\s*\{[^}]*pointer-events:\s*none/);
 });
