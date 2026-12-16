@@ -268,6 +268,7 @@ test('glow: with an IntersectionObserver, a lit field out of sight asks for no f
   s.step();
   assert.equal(s.q.size, 0, 'out of sight: no frames');
   s.win.fire('scroll');
+  assert.equal(s.q.size, 0, 'a scroll asks for no frame: the observer will say when it is back');
   s.step(16, 5);
   assert.equal(s.q.size, 0);
   assert.equal(measured, 0, 'no layout read while it is away');
@@ -305,7 +306,7 @@ test('glow: the field\'s corner radius is read once, and again only after a resi
   s.glow.stop();
 });
 
-test('glow: under reduced motion the loop stops once the fade has settled; a scroll, resize or a field resized puts the still ring back', () => {
+test('glow: under reduced motion the loop stops once the fade has settled; a resize of the window, a field or the page puts the still ring back', () => {
   const s = scene({ reduced: true, observers: true });
   s.focus(s.msg);
   s.step(16, 60);
@@ -320,12 +321,11 @@ test('glow: under reduced motion the loop stops once the fade has settled; a scr
   assert.equal(ring.style.height, '202px', 'the ring is put back on the field');
   assert.equal(ring.style.background, still, 'still at its mean');
   assert.equal(s.q.size, 0, 'and rests again');
-  for (const ev of ['scroll', 'resize']) {
-    s.win.fire(ev);
-    assert.equal(s.q.size, 1, ev);
-    s.step();
-    assert.equal(s.q.size, 0, ev);
-  }
+  assert.ok(s.obs.ro.watched.includes(s.root), 'the page is watched too: a line shown above a field moves it');
+  s.win.fire('resize');
+  assert.equal(s.q.size, 1, 'resize');
+  s.step();
+  assert.equal(s.q.size, 0, 'resize');
   s.glow.stop();
 });
 

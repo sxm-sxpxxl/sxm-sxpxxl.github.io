@@ -12,10 +12,11 @@
 // No glow under the boot screen, on a hidden tab, for a field that isn't rendered, or once the form is sent. The frame
 // loop runs only while a glow is visible (or on its way in): an idle page asks for no frames, and neither does a lit
 // field scrolled out of sight (an IntersectionObserver tells when it comes back; without one, a scroll or resize looks
-// again). Whoever changes what can be lit (the boot ends, the type or product changes, the form comes back, the letter
-// starts or ends its flight) calls wake(); a focus, a visible tab, a field coming into view, a scroll, a resize of the
-// window or of a field wake it on their own. Under reduced motion the ring holds still at its mean and only fades in
-// and out; once the fade has settled the loop stops, and those wakes put the still ring back on its field.
+// again; with one, a scroll asks nothing: the layers sit in page coordinates). Whoever changes what can be lit (the
+// boot ends, the type or product changes, the form comes back, the letter starts or ends its flight) calls wake(); a
+// focus, a visible tab, a field coming into view, a resize of the window, of a field or of the page wake it on their
+// own. Under reduced motion the ring holds still at its mean and only fades in and out; once the fade has settled the
+// loop stops, and those wakes put the still ring back on its field.
 // Time, frames and the DOM come in from outside, so it runs in node tests.
 
 export const GLOW = 0.55;        // brightness
@@ -57,7 +58,8 @@ export function mountGlow({ root, fields, doc, win, raf, caf, now, reduced = fal
     }
     if (back) wake();
   }, { rootMargin: `${MARGIN}px` }) : null;
-  const ro = RO ? new RO(() => wake()) : null;
+  const ro = RO ? new RO(() => wake()) : null;   // a field or the page resized (a line shown above a field moves it)
+  if (ro) ro.observe(root);
 
   const glowOf = (f) => {
     let g = glows.find((x) => x.f === f);
@@ -144,7 +146,7 @@ export function mountGlow({ root, fields, doc, win, raf, caf, now, reduced = fal
   root.addEventListener('focusin', onFocus);
   doc.addEventListener('visibilitychange', onVisible);
   if (win.addEventListener) {
-    win.addEventListener('scroll', wake, { passive: true });
+    if (!io) win.addEventListener('scroll', wake, { passive: true });
     win.addEventListener('resize', onResize);
   }
 
@@ -159,7 +161,7 @@ export function mountGlow({ root, fields, doc, win, raf, caf, now, reduced = fal
       root.removeEventListener('focusin', onFocus);
       doc.removeEventListener('visibilitychange', onVisible);
       if (win.removeEventListener) {
-        win.removeEventListener('scroll', wake, { passive: true });
+        if (!io) win.removeEventListener('scroll', wake, { passive: true });
         win.removeEventListener('resize', onResize);
       }
       if (io) io.disconnect();
