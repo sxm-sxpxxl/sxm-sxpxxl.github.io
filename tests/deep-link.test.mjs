@@ -47,7 +47,9 @@ function contactPage({ hash = '', boot = false, reducedMotion = false } = {}) {
   const html = el(); if (boot) html.classList.add('boot');
   const doc = el({ documentElement: html });
   const synced = [], replaced = [];
-  const ctx = { params: new URLSearchParams(''), hash, reducedMotion, boot, sync: (h) => synced.push(h) };
+  const uses = [];
+  const live = { use: (sc) => uses.push(sc), canvas: () => ({}), dpr: 1 };
+  const ctx = { params: new URLSearchParams(''), hash, reducedMotion, boot, live, sync: (h) => synced.push(h) };
   const globals = {
     document: { createElement: (t) => el({ tagName: t.toUpperCase() }) },
     window: { turnstile: { render: () => 1, reset() {}, remove() {} } },
@@ -62,7 +64,7 @@ function contactPage({ hash = '', boot = false, reducedMotion = false } = {}) {
   const restore = () => {
     for (const [k, d] of Object.entries(saved)) { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; }
   };
-  return { root, doc, html, row, sec, cf: ids.cf, msg: ids.cfMsg, page: ids['p-contact'], prodSpans, ctx, synced, replaced, restore };
+  return { root, doc, html, row, sec, cf: ids.cf, msg: ids.cfMsg, page: ids['p-contact'], prodSpans, ctx, synced, replaced, uses, restore };
 }
 
 async function mounted(opts) {
@@ -130,6 +132,17 @@ test('contact: a product switch, by click or by a record link, tells the router 
   } finally { s.unmount(); }
   const r = await mounted({ hash: '#ki-3' });
   try { assert.equal(new URL(r.synced.at(-1)).searchParams.get('product'), 'ui-factory'); } finally { r.unmount(); }
+});
+
+test('contact: mount hands the live background a still scene, unmount takes it back', async () => {
+  const s = await mounted();
+  try {
+    assert.equal(s.uses.length, 1);
+    assert.equal(s.uses[0].still, true);
+    assert.equal(typeof s.uses[0].draw, 'function');
+  } finally { s.unmount(); }
+  assert.equal(s.uses.length, 2);
+  assert.equal(s.uses.at(-1), null);
 });
 
 // ---- landAfterBoot alone ----

@@ -11,6 +11,7 @@ import { sendReport } from '../contact/send.js';
 import { mountTurnstile } from '../contact/turnstile.js';
 import { copyText, copySay } from '../copy.js';
 import { parseDeepLink, countsFor, listParts } from '../contact/issues.js';
+import { quietScene } from '../live/quiet.js';
 
 // the words of a type's hint that are a link, and the section each one scrolls to
 const HINT_LINKS = [['known issues ↓', '#ki'], ['FAQ ↓', '#faq']];
@@ -33,6 +34,11 @@ export function mount(root, ctx) {
       el.click();
     });
   };
+  // the background is quiet: a still grain and darker edges
+  if (ctx.live) {
+    ctx.live.use(quietScene({ canvas: ctx.live.canvas }));
+    off.push(() => ctx.live.use(null));
+  }
   const $ = (id) => root.querySelector(`#${id}`);
   const page = root.querySelector('#p-contact');
   const cf = $('cf'), wrap = $('cfWrap'), msg = $('cfMsg'), unity = $('cfUnity');
