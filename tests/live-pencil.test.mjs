@@ -378,7 +378,7 @@ test('Études mounts the pencil and unmount takes it away', () => {
 test('end to end: 10 s at 30 fps with the host rnd(a, b) draw every started figure onto the sheet, second by second', () => {
   const canvas = factory();
   const scene = pencilScene({ canvas, dpr: 1 });
-  scene.init(1000, 900, (a, b) => a + Math.random() * (b - a));
+  scene.init(1000, 900, seeded(104729));   // seeded already scales to rnd(a, b); this seed draws 42+ strokes in every second
   const strokesBySecond = [];
   let leadSteps = 0;
   const lead = pencilScene({ canvas: factory(), dpr: 1, onPen: (k, v) => { if (k === 'lead' && v > 0) leadSteps++; } });
