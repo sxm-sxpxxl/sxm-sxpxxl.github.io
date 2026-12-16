@@ -119,16 +119,29 @@ test('the boot class is set in the head before the stylesheet, unless the visit 
   assert.ok(at >= 0 && at < head.indexOf('<link rel="stylesheet"'));
   const src = head.match(/<script>([^<]*persona-boot[^<]*)<\/script>/)[1];
   assert.match(src, /try\s*\{/);
-  const run = (sessionStorage) => {
-    const added = [];
-    const document = { documentElement: { classList: { add: (c) => added.push(c) } } };
-    vm.runInNewContext(src, { document, get sessionStorage() { return sessionStorage(); } });
+  const run = (sessionStorage, { booting = false } = {}) => {
+    const set = new Set(), timers = [];
+    const document = { documentElement: { classList: { add: (c) => set.add(c), remove: (c) => set.delete(c), contains: (c) => set.has(c) } } };
+    vm.runInNewContext(src, { document, setTimeout: (fn, ms) => timers.push([fn, ms]), get sessionStorage() { return sessionStorage(); } });
+    const added = [...set];
+    if (booting) set.add('booting');
+    run.last = { set, timers };
     return added;
   };
   assert.deepEqual(run(() => ({ getItem: () => null })), ['boot']);
   assert.deepEqual(run(() => ({ getItem: () => '1' })), []);
   assert.deepEqual(run(() => ({ getItem: () => { throw new Error('private'); } })), ['boot']);
   assert.deepEqual(run(() => { throw new Error('SecurityError'); }), ['boot']);
+  // the fail-safe: if the script never marks the page as booting within 3 s, the page is let through
+  run(() => ({ getItem: () => null }));
+  assert.equal(run.last.timers.length, 1);
+  assert.equal(run.last.timers[0][1], 3000);
+  run.last.timers[0][0]();
+  assert.ok(!run.last.set.has('boot'));
+  run(() => ({ getItem: () => null }), { booting: true });
+  run.last.set.add('booting');
+  run.last.timers[0][0]();
+  assert.ok(run.last.set.has('boot'), 'a boot that runs is left alone');
   // a browser without modules never runs app.js, so it must not be left behind the boot screen
   assert.match(head, /<script nomodule>[^<]*classList\.remove\('boot'\)[^<]*<\/script>/);
 });
@@ -140,6 +153,12 @@ test('the handle in the header is a span the boot types into, the log is in the 
   const page = html.match(/<main id="page"[^>]*>([\s\S]*?)<\/main>/)[1];
   assert.ok(textOf(page).length > 200, 'the whole text of the tab is in #page without javascript');
   assert.doesNotMatch(page, /\bhidden\b|display:\s*none/);
+});
+
+test('the tab transitions of the boot are scoped, so the phone menu keeps its own', () => {
+  const css = readOut('main.css');
+  assert.doesNotMatch(css, /(^|\})\.tab,\.snd\{transition/);
+  assert.match(css, /html\.(boot|reveal) \.tab[^{]*\{[^}]*transition:[^}]*opacity \.3s/);
 });
 
 test('the boot styles hide the page only under html.js.boot and have a still variant', () => {

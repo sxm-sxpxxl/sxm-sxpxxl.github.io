@@ -104,6 +104,7 @@ export function runBoot(doc, audio, { reduced = false, timers = realTimers, rnd 
   let booted = false;
   try { booted = !!(storage && storage.getItem(BOOTED)); } catch { /* private mode: it shows */ }
   if (!shouldBoot({ booted, js: true })) { root.classList.remove('boot'); return; }
+  root.classList.add('booting');                // tells the head's fail-safe that the script is running
 
   const typed = doc.getElementById('typed'), log = doc.getElementById('bootlog'), sndEl = doc.getElementById('snd');
   const tabEls = [...doc.querySelectorAll('.bar .tab[data-p]')];
@@ -150,11 +151,11 @@ export function runBoot(doc, audio, { reduced = false, timers = realTimers, rnd 
     typed.textContent = HANDLE;
     try { if (storage) storage.setItem(BOOTED, '1'); } catch { /* private mode: the boot may show again */ }
     const clear = () => { log.replaceChildren(); [...tabEls, sndEl].forEach((el) => el && el.classList.remove('tube')); };
-    root.classList.remove('boot');
+    root.classList.remove('boot', 'booting');
     if (!reveal) { clear(); return; }
     root.classList.add('reveal');
     const el = lit(tab);
-    if (el) el.classList.add('tube');           // the tab that opens lights up once more
+    if (el) { el.classList.remove('tube'); void el.offsetWidth; el.classList.add('tube'); }   // lights up once more, the flicker restarts
     timers.set(clear, 700);                     // the log has faded by then
     timers.set(() => root.classList.remove('reveal'), 1500);   // so that a later page swap does not rise again
   }
@@ -196,6 +197,8 @@ export function runBoot(doc, audio, { reduced = false, timers = realTimers, rnd 
   function onInput(e) {
     if (done) return;
     if (e.type === 'keydown') {
+      if (e.repeat) return;                                  // a held key is not a second press
+      if (/^F\d+$/.test(e.key)) return;                      // F5, F11 and the like are the browser's
       if (e.key === 'Escape' && phase !== 'after') return;   // Escape cannot wake the audio, so it does not log in
       if ((e.ctrlKey || e.metaKey || e.altKey) && !['Control', 'Meta', 'Alt'].includes(e.key)) return;   // a shortcut is not a login
     }
@@ -212,5 +215,6 @@ export function runBoot(doc, audio, { reduced = false, timers = realTimers, rnd 
   doc.addEventListener('keydown', onInput, true);
   doc.addEventListener('click', onInput, true);
   if (reduced) { stillBoot({ heard: false, wanted: true, open }).before.forEach(apply); phase = 'prompt'; return; }
+  typed.textContent = '';                       // only javascript empties the handle: without it the text stays
   run(beforeLogin(rnd, { prompt: wanted0 }));
 }

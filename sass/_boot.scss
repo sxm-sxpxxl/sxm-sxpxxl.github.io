@@ -2,7 +2,10 @@
 // the tabs light up like tubes, the page rises. Everything here hangs on html.js.boot / html.reveal, which only
 // the scripts set, so without javascript the page looks as it always does.
 
-.tab, .snd { transition: color .15s, text-shadow .15s, opacity .3s; }
+// scoped to the boot and the 1.5 s after it, so the phone menu keeps the tab transitions of its own
+html.boot, html.reveal {
+  .tab, .snd { transition: color .15s, text-shadow .15s, opacity .3s; }
+}
 .bar { transition: border-color .6s; }
 
 // while the log runs, the tabs, the switch and the page are dark and do not answer the pointer (the logo under the log

@@ -16,6 +16,9 @@ const audio = createSound({
   timers: { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) },
   files: soundFiles(),
 });
+if (document.documentElement.classList.contains('boot')) {
+  runBoot(document, audio, { reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, storage: sessionStorageOf(window) });
+}
 installSound(document, audio);
 installSfx(document, audio, { touch: matchMedia('(hover: none) and (pointer: coarse)').matches });
 audio.theme(THEME_OF[document.body.dataset.tab]); // before a gesture this only fetches the bytes (and only if sound is on)

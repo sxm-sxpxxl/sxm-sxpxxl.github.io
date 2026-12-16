@@ -186,7 +186,7 @@ function el(tag = 'div') {
 }
 function fakeDoc({ tab = 'sxm' } = {}) {
   const root = el('html'), typed = el('span'), bootlog = el('div'), snd = el('button');
-  root.classList.add('js', 'boot');
+  root.classList.add('js', 'boot'); typed.textContent = 'sxm-sxpxxl';
   const tabs = TABS.map(({ p, name }) => {
     const t = el('a'); t.dataset.p = p;
     t.textContent = name === 'sxm-tools' ? 'SXM Tools' : name === 'metta-corpse' ? 'Metta Corpse' : name[0].toUpperCase() + name.slice(1);
@@ -231,7 +231,7 @@ function boot({ wanted = true, allow = true, reduced = false, tab = 'sxm', throw
     ? { getItem() { throw new Error('private'); }, setItem() { throw new Error('private'); } }
     : { getItem: (k) => stored[k] ?? null, setItem: (k, v) => { stored[k] = v; } };
   const crackles = [];
-  runBoot(doc, audio, { reduced, timers, rnd: mid, storage, crackle: (a, r, o) => crackles.push(o) });
+  runBoot(doc, audio, { reduced, timers, rnd: mid, storage, crackle: (a, r, o) => { if (a.live()) crackles.push(o); } });
   return { doc, audio, timers, stored, crackles };
 }
 const PROMPT_BY = 3000;   // with a mid rnd the typing ends near 1.3 s and the prompt is up by 2.2 s
@@ -364,16 +364,18 @@ test('runBoot: the context does not wake in 700 ms, the login passes silently an
 });
 
 test('runBoot: sound switched off in the middle of the boot: not one more sound, and no theme is let in later', async () => {
-  const { doc, audio, timers } = boot();
+  const { doc, audio, timers, crackles } = boot();
   timers.run(PROMPT_BY);
   doc.fire('click', {});
   await flush();
   timers.run(600);
   const n = audio.plays.length;
   assert.ok(n > 0);
+  assert.equal(crackles.length, 0);
   audio.toggle();
   timers.run(60000);
   assert.equal(audio.plays.length, n);
+  assert.equal(crackles.length, 0, 'the neon tabs did not crackle after the switch-off');
   assert.ok(!doc.documentElement.has('boot'));
   assert.equal(audio.holds.at(-1), false);
 });
@@ -427,4 +429,57 @@ test('runBoot, reduced motion with sound off: straight in', () => {
   assert.ok(!doc.documentElement.has('boot'));
   assert.equal(stored['persona-boot'], '1');
   assert.equal(audio.plays.length, 0);
+});
+
+test('runBoot: the handle starts empty (only javascript clears it), typed from 500 ms; the page is marked as booting', () => {
+  const { doc, timers } = boot();
+  assert.equal(doc.typed.textContent, '');
+  assert.ok(doc.documentElement.has('booting'));
+  timers.run(499); assert.equal(doc.typed.textContent, '');
+  timers.run(1); assert.equal(doc.typed.textContent, 's');
+});
+
+test('runBoot: booting is lifted when the boot finishes', async () => {
+  const { doc, timers } = boot();
+  timers.run(PROMPT_BY);
+  doc.fire('click', {});
+  await flush();
+  timers.run(60000);
+  assert.ok(!doc.documentElement.has('booting'));
+});
+
+test('runBoot: a held key (auto-repeat) is not a login and does not skip', async () => {
+  const { doc, audio, timers } = boot();
+  timers.run(PROMPT_BY);
+  const r = doc.fire('keydown', { key: 'a', repeat: true });
+  assert.equal(audio.gestures, 0);
+  assert.equal(r.stopped, false);
+  doc.fire('keydown', { key: 'a' });
+  await flush();
+  timers.run(300);
+  doc.fire('keydown', { key: 'a', repeat: true });
+  assert.ok(doc.documentElement.has('boot'), 'the repeat did not skip the rest');
+});
+
+test('runBoot: function keys pass untouched (F5, F11)', () => {
+  const { doc, audio, timers } = boot();
+  timers.run(PROMPT_BY);
+  for (const key of ['F5', 'F11', 'F12']) {
+    const e = doc.fire('keydown', { key });
+    assert.equal(e.stopped, false); assert.equal(e.prevented, false);
+  }
+  assert.equal(audio.gestures, 0);
+});
+
+test('the open tab lights again at the reveal: the tube class is restarted with a reflow', async () => {
+  const { doc, timers } = boot();
+  const sxm = doc.tabs.find((t) => t.dataset.p === 'sxm');
+  let reflows = 0;
+  Object.defineProperty(sxm, 'offsetWidth', { get() { reflows++; return 0; } });
+  timers.run(PROMPT_BY);
+  doc.fire('click', {});
+  await flush();
+  timers.run(2600);
+  assert.ok(reflows >= 1);
+  assert.ok(sxm.has('tube'));
 });
