@@ -23,9 +23,9 @@ test('About: LinkedIn and GitHub are not shown while their addresses are empty',
 });
 test('credits: everyone named, the long group folded', () => {
   const html = readPage('/about/'), t = prose(html);
-  for (const who of ['Kevin MacLeod', 'Memoraphile', 'Jovica', 'Badgie42', 'Nosebleed Cinema', 'bassimat (MANTICE)', 'Sadiquecat', 'DeVern', 'steaq', 'BrainClaim', '3bagbrew', 'heyheytheree', 'KorgMS2000B', 'TRP', 'samwd', 'oscaraudiogeek']) assert.ok(t.includes(who), who);
-  assert.equal([...html.matchAll(/class="cr-p"/g)].length, 16);
-  assert.equal([...html.matchAll(/href="https:\/\/(incompetech\.com|opengameart\.org|freesound\.org)[^"]+"/g)].length, 20);
+  for (const who of ['Kevin MacLeod', 'Memoraphile', 'Jovica', 'Badgie42', 'Nosebleed Cinema', 'bassimat (MANTICE)', 'Sadiquecat', 'DeVern', 'steaq', 'BrainClaim', '3bagbrew', 'heyheytheree', 'KorgMS2000B', 'TRP', 'samwd', 'oscaraudiogeek', 'rylandbrooks']) assert.ok(t.includes(who), who);
+  assert.equal([...html.matchAll(/class="cr-p"/g)].length, 17);
+  assert.equal([...html.matchAll(/href="https:\/\/(incompetech\.com|opengameart\.org|freesound\.org)[^"]+"/g)].length, 21);
   assert.equal([...html.matchAll(/<details class="cr-more"/g)].length, 1);
   assert.match(html, /<details class="cr-more"[\s\S]*Jovica[\s\S]*<\/details>/);
   assert.ok(t.includes('+ show the recordings') && t.includes('− hide'));
@@ -46,7 +46,7 @@ test('credits: groups, lead, links in a new tab, licences', () => {
   assert.ok(t.includes('“Limit 70”') && t.includes('the SXM Tools theme, looped') && t.includes('(music by Erik Satie)'));
   assert.ok(t.includes('freesound.org · CC BY 4.0') && t.includes('incompetech.com · CC BY 4.0'));
   const ext = [...html.matchAll(/<a[^>]*href="https:[^"]*"[^>]*>/g)].map(m => m[0]);
-  assert.ok(ext.length >= 36 && ext.every(a => /target="_blank"/.test(a) && /rel="noopener"/.test(a)));
+  assert.ok(ext.length >= 38 && ext.every(a => /target="_blank"/.test(a) && /rel="noopener"/.test(a)));
   assert.match(html, /href="https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/"[^>]*>CC BY 4\.0</);
   assert.match(html, /href="https:\/\/creativecommons\.org\/publicdomain\/zero\/1\.0\/"[^>]*>CC0</);
   assert.match(html, /href="https:\/\/freesound\.org\/s\/126088\/"/);

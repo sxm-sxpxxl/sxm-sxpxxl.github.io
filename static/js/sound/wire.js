@@ -6,7 +6,7 @@ export { readPref };
 export function soundFiles(base = '/audio/') {
   const theme = {}, sample = {};
   for (const n of ['sxm', 'etudes', 'base', 'metta']) theme[n] = `${base}theme-${n}.webm`;
-  for (const n of ['ui-tab', 'ui-click', 'neon-crackle', 'neon-hum', 'ash-brush']) sample[n] = `${base}${n}.mp3`;
+  for (const n of ['ui-tab', 'ui-click', 'neon-crackle', 'neon-hum', 'ash-brush', 'pencil-rustle']) sample[n] = `${base}${n}.mp3`;
   return { theme, sample };
 }
 

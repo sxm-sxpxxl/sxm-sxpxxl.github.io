@@ -536,6 +536,7 @@
 | sounds | TRP | «Light switch, fluorescent flickering electric bulb» — `…/s/574100/` | the crackle of the neon logo | CC0 |
 | sounds | samwd | «flourescent light» — `…/s/457438/` | the hum of the neon logo | CC0 |
 | sounds | oscaraudiogeek | «hand brush small rocks» — `…/s/328937/` | wiping the ash off the games | CC0 |
+| sounds | rylandbrooks | «Pencil Drawing on Paper» — `…/s/387926/` | the pencil's rustle on Études | CC0 |
 
 Лицензии: CC BY 4.0 — `https://creativecommons.org/licenses/by/4.0/`, CC0 — `https://creativecommons.org/publicdomain/zero/1.0/`.
 Шрифты под OFL указывать не обязательно. Мастер списка слоёв темы — `D:\media-pool\davinci-projects\metta-corpse-theme\LICENSES.md`.

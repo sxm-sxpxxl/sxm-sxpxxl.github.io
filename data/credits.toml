@@ -151,3 +151,11 @@ group = "sounds"
 work = [
   { t = "hand brush small rocks", url = "https://freesound.org/s/328937/", use = "wiping the ash off the games", lic = "cc0" },
 ]
+
+[[person]]
+who = "rylandbrooks"
+site = "freesound.org"
+group = "sounds"
+work = [
+  { t = "Pencil Drawing on Paper", url = "https://freesound.org/s/387926/", use = "the pencil's rustle on Études", lic = "cc0" },
+]
