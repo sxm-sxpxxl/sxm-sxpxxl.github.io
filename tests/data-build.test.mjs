@@ -103,6 +103,19 @@ test('buildData reproduces the sample files', async () => {
   for (const text of Object.values(files)) assert.ok(text.endsWith('}\n') && text.startsWith('{\n  '));
 });
 
+test('a web link in a known issue or FAQ body opens in a new tab with rel=noopener; the page adds nothing at run time', async () => {
+  const f = fakes({ imageUrl: null });
+  const link = blk('paragraph', [run('See '), { plain_text: 'the docs', href: 'https://example.com/docs', annotations: {} }, run('.')]);
+  const first = f.notion.blocksAll;
+  f.notion.blocksAll = async (id) => (id === 'ki-1' || id === 'faq-1' ? [...(await first(id)), link] : first(id));
+  const { files } = await buildData({ ...f, sources, products });
+  const a = '<a href="https://example.com/docs" target="_blank" rel="noopener">the docs</a>';
+  assert.ok(JSON.parse(files['known-issues.json']).items.find((r) => r.id === 1).body_html.includes(a));
+  assert.ok(JSON.parse(files['faq.json']).items.find((r) => r.id === 1).answer_html.includes(a));
+  const page = readFileSync(new URL('../static/js/pages/contact.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(page, /\.ki-body a\[href/, 'no runtime pass over record links');
+});
+
 test('records come out sorted by id', async () => {
   const { files } = await build({ imageUrl: null });
   assert.deepEqual(JSON.parse(files['known-issues.json']).items.map((r) => r.id), [1, 2, 3, 4]);

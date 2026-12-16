@@ -13,7 +13,7 @@ import { createNeonSound } from './sound/neon-sound.js';
 import { installTabsFx } from './tabs-fx.js';
 
 installDragGuard(document);
-// the paper of every tab breathes (it shows under the boot screen too; it only moves once the boot is over)
+// the paper of every tab breathes, under the boot screen too; it stays still only on a hidden tab and under reduced motion
 mountBreath(document, { raf: (fn) => requestAnimationFrame(fn), now: () => performance.now(), reduced: matchMedia('(prefers-reduced-motion: reduce)').matches });
 
 const audio = createSound({

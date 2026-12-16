@@ -44,7 +44,9 @@ test('Études: the title is text, with the pen\'s SVG over it hidden from screen
   assert.match(svg, /aria-hidden="true"/);
   assert.match(svg, /focusable="false"/);
   assert.match(svg, /viewBox="0 -334 830.8 454"/);
-  for (const id of ['etPenMask', 'etPenRub', 'etPenSweep', 'etPenCut']) assert.match(h1, new RegExp(`<mask id="${id}"`), id);
+  for (const id of ['etPenMask', 'etPenSweep', 'etPenCut']) assert.match(h1, new RegExp(`<mask id="${id}"`), id);
+  for (const id of ['etPenRub', 'etPenSoft']) assert.doesNotMatch(h1, new RegExp(`id="${id}"`), `${id}: the eraser's unused mask is gone`);
+  assert.doesNotMatch(h1, /class="et-er"/);
   assert.match(h1, /<g class="et-ms"/);
   assert.match(h1, /<path class="et-sw"/);
   assert.match(h1, /<text class="et-t" x="0" y="0">Études<\/text>/);
