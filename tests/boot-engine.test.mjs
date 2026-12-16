@@ -21,10 +21,7 @@ function page({ stored = null, tab = 'sxm' } = {}) {
     timers, files: soundFiles(),
   });
   const doc = fakeDoc({ tab });
-  const bootStore = {};
-  runBoot(doc, audio, {
-    timers, rnd: () => 0.5, storage: { getItem: (k) => bootStore[k] ?? null, setItem: (k, v) => { bootStore[k] = v; } },
-  });
+  runBoot(doc, audio, { timers, rnd: () => 0.5 });
   audio.theme(tab === 'about' || tab === 'contact' ? 'base' : tab);   // what app.js does right after runBoot
   return { ctx, timers, fetches, audio, doc, contexts: () => contexts, themes: () => ctx.sources.filter((s) => s.loop) };
 }

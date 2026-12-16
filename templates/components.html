@@ -8,10 +8,11 @@
 <div class="muted desc">{{ p.description }}</div>
 <div class="acts">{% if p.store %}{% if l.asset_store_url == "" %}{{< link_or_nothing url={p.docs_url} text="Docs →" class="neon" />}}{% else %}{{< link_or_nothing url={l.asset_store_url} text="Asset Store →" class="neon" />}}{{< link_or_nothing url={p.docs_url} text="Docs ↗" class="lnk" />}}{% endif %}{% else %}{{< link_or_nothing url={p.github_url} text="GitHub →" class="neon" />}}{{< link_or_nothing url={p.openupm_url} text="OpenUPM ↗" class="lnk" />}}{% endif %}</div>
 <div class="gal" data-i="0" data-frames="{% for f in p.frames %}/img/sxm/{{ f }}{% if not loop.last %} {% endif %}{% endfor %}">
-<div class="shot"><div class="view"><img src="/img/sxm/{{ p.frames | first }}" alt=""></div>
-<span class="arr l"><span class="c"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6 8.5 12l6 6"/></svg></span></span>
-<span class="arr r"><span class="c"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg></span></span></div>
-<div class="dots">{% for f in p.frames %}<span class="dot{% if loop.first %} on{% endif %}"></span>{% endfor %}</div>
+<div class="shot"><button type="button" class="view" aria-label="Open frame full screen"><img src="/img/sxm/{{ p.frames | first }}" alt="" draggable="false"></button>
+<button type="button" class="arr l" aria-label="Previous frame"><span class="c"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6 8.5 12l6 6"/></svg></span></button>
+<button type="button" class="arr r" aria-label="Next frame"><span class="c"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg></span></button></div>
+<div class="dots">{% for f in p.frames %}<button type="button" class="dot{% if loop.first %} on{% endif %}" aria-label="Frame {{ loop.index }} of {{ p.frames | length }}"{% if loop.first %} aria-current="true"{% endif %}></button>{% endfor %}</div>
+<span class="sr live" role="status" aria-live="polite"></span>
 </div>
 </div>
 </div>{% endcomponent %}

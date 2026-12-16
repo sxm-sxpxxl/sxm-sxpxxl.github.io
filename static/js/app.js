@@ -1,11 +1,15 @@
 import { installDragGuard } from './behaviour.js';
 import { createRouter, routeOf, isOpenTabClick } from './router.js';
 import { installPhoneMenu } from './phone-menu.js';
-import { PAGE_MODULES, makeContext, createMounter } from './pages.js';
+import { PAGE_MODULES, makeContext, createMounter, landAfterBoot } from './pages.js';
 import { createSound, THEME_OF } from './sound/engine.js';
 import { installSfx } from './sound/sfx.js';
-import { runBoot, sessionStorageOf } from './boot.js';
+import { runBoot } from './boot.js';
 import { soundFiles, installSound, safeStorage } from './sound/wire.js';
+import { createLiveHost, watchSize } from './live/host.js';
+import { trackPointer } from './live/chart.js';
+import { createNeonSound } from './sound/neon-sound.js';
+import { installTabsFx } from './tabs-fx.js';
 
 installDragGuard(document);
 
@@ -17,18 +21,42 @@ const audio = createSound({
   files: soundFiles(),
 });
 if (document.documentElement.classList.contains('boot')) {
-  runBoot(document, audio, { reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, storage: sessionStorageOf(window) });
+  runBoot(document, audio, { reduced: matchMedia('(prefers-reduced-motion: reduce)').matches });
 }
 installSound(document, audio);
 installSfx(document, audio, { touch: matchMedia('(hover: none) and (pointer: coarse)').matches });
 audio.theme(THEME_OF[document.body.dataset.tab]); // before a gesture this only fetches the bytes (and only if sound is on)
+
+// the neon's crackle (behind its pace gate) and hum: one for the header tabs and the logo of SXM Tools (through the page context)
+const neonSound = createNeonSound(audio);
+// the project tabs of the header: neon, graphite and ash under the mouse, and a lure now and then
+installTabsFx(document, {
+  audio, sound: neonSound,
+  reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+  timers: { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) },
+  raf: (fn) => requestAnimationFrame(fn), caf: (id) => cancelAnimationFrame(id),
+});
 
 const origin = location.origin;
 const page = document.getElementById('page');
 const modules = {};
 const load = async (tab) => (modules[tab] ??= await PAGE_MODULES[tab]());
 const phoneMenu = installPhoneMenu(document.querySelector('.tabs'), { tab: document.body.dataset.tab, reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches });
-const mounter = createMounter({ load, root: page, context: (route) => makeContext(window, route, audio) });
+// the living background: one canvas behind the page; the tab module that wants a scene hands it over in mount() and takes it back in unmount()
+const stage = document.body; // the canvas fills the body: the whole window wide, the whole page tall
+const liveHost = createLiveHost({
+  canvas: document.getElementById('bg'),
+  raf: (fn) => requestAnimationFrame(fn),
+  now: () => performance.now(),
+  dpr: Math.min(2, window.devicePixelRatio || 1),
+  reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+  hidden: () => document.hidden || document.documentElement.classList.contains('boot'), // the chart starts fresh when the boot ends
+  size: () => stage.getBoundingClientRect(),
+});
+watchSize(liveHost, { container: stage, ResizeObserver: window.ResizeObserver, win: window, fonts: document.fonts }); // the page grows or shrinks: refit and redraw in that frame
+const mouse = trackPointer(window, () => performance.now(), () => stage.getBoundingClientRect());
+const live = { use: liveHost.use, pointer: mouse.pointer };
+const mounter = createMounter({ load, root: page, context: (route) => ({ ...makeContext(window, route, audio, live, neonSound), sync: (href) => router.sync(href) }) });
 
 async function fetchPage(path, signal) {
   const res = await fetch(path, { signal });
@@ -44,12 +72,18 @@ function scrollToHash(hash) {
   if (el) el.scrollIntoView(); else window.scrollTo(0, 0);
 }
 
+let swaps = 0;   // pages swapped in since the load
 function render(next, route, { push }) {
+  swaps++;
   mounter.release();
   page.innerHTML = next.html;
   document.title = next.title;
   document.body.dataset.tab = next.tab;
-  for (const a of document.querySelectorAll('.tab')) a.classList.toggle('on', a.dataset.p === next.tab);
+  for (const a of document.querySelectorAll('.tab')) {
+    const open = a.dataset.p === next.tab;
+    a.classList.toggle('on', open);
+    if (open) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  }
   phoneMenu.update(next.tab);
   audio.theme(THEME_OF[next.tab]);
   if (push) history.pushState(null, '', route.path + route.search + route.hash);
@@ -58,7 +92,8 @@ function render(next, route, { push }) {
   page.classList.add('enter');
   page.focus({ preventScroll: true });
   scrollToHash(route.hash);
-  mounter.show(route);
+  liveHost.resize(); // the new page has its own height, scene or not
+  mounter.show(route).then(() => liveHost.resize()); // and the module may change it once mounted
 }
 
 function onSamePage(route, { push }) {
@@ -82,4 +117,10 @@ document.addEventListener('click', (e) => {
 addEventListener('popstate', () => go(location.href, { push: false }));
 
 const first = routeOf(location.href, origin);
-if (first) mounter.show(first);
+if (first) {
+  mounter.show(first).then(() => {
+    liveHost.resize();
+    // under the boot screen the page stays at the top; its hash (a product, a record, #cfMsg, any id) is reached after
+    landAfterBoot({ doc: document, page, route: first, scroll: scrollToHash, still: () => swaps === 0 });
+  });
+}

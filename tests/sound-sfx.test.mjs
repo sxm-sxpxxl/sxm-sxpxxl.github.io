@@ -23,6 +23,11 @@ test('clickKind: a tab other than the open one is a tab sound, the open one is s
   assert.equal(clickKind(el({ inside: [TAB], p: 'etudes' }), 'sxm'), 'tab');
 });
 
+test('clickKind: what the keys click is a click: role=button controls, buttons', () => {
+  for (const is of [['[role="button"]'], ['button']]) assert.equal(clickKind(el({ is }), 'sxm'), 'click', is[0]);
+  assert.equal(clickKind(el({ inside: ['[role="button"]'] }), 'sxm'), 'click');
+});
+
 test('clickKind: the sound switch is silent', () => {
   assert.equal(clickKind(el({ is: ['#snd', 'button'] }), 'sxm'), null);
   assert.equal(clickKind(el({ inside: ['#snd', 'button'] }), 'sxm'), null);

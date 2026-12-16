@@ -29,6 +29,7 @@ export function fakeDoc({ tab = 'sxm' } = {}) {
     createElement: (t) => el(t),
     addEventListener(t, fn) { (L[t] ||= []).push(fn); },
     removeEventListener(t, fn) { L[t] = (L[t] || []).filter((f) => f !== fn); },
+    dispatchEvent(ev) { return doc.fire(ev.type, ev); },
     fire(t, e = {}) {
       const ev = { type: t, stopped: false, prevented: false, stopPropagation() { ev.stopped = true; }, preventDefault() { ev.prevented = true; }, ...e };
       (L[t] || []).slice().forEach((fn) => fn(ev));

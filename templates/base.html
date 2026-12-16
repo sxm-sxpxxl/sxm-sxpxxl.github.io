@@ -6,25 +6,28 @@
 <title>persona=sxm-sxpxxl / {{ doc.title | lower }}</title>
 <script>document.documentElement.classList.add('js')</script>
 <script>try{if(localStorage.getItem('persona-sound')==='off')document.documentElement.classList.add('snd-off')}catch(e){}</script>
-<script>(function(d){var c=d.documentElement.classList;try{if(!sessionStorage.getItem('persona-boot'))c.add('boot')}catch(e){c.add('boot')}setTimeout(function(){if(!c.contains('booting'))c.remove('boot')},3000)})(document)</script>
+<script>(function(d){var c=d.documentElement.classList;try{history.scrollRestoration='manual'}catch(e){}c.add('boot');setTimeout(function(){if(!c.contains('booting'))c.remove('boot')},3000)})(document)</script>
 <script nomodule>document.documentElement.classList.remove('boot')</script>
 <link rel="stylesheet" href="/main.css">
 <script type="module" src="/js/app.js"></script>
 </head>
 <body data-tab="{{ doc.extra.tab }}">
+<canvas id="bg" aria-hidden="true"></canvas>
 <div class="px" id="px">
 <header class="bar">
+<svg class="tfx-defs" width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute;width:0;height:0"><filter id="tabBoil" x="-10%" y="-40%" width="120%" height="180%"><feTurbulence id="tabBoilT" type="fractalNoise" baseFrequency=".07" numOctaves="2" seed="1" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.6" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <span class="mark"><span class="mk-code"><span class="a">persona</span><span class="b">=</span><span id="typed">sxm-sxpxxl</span><span class="k"></span></span></span>
 <nav class="tabs">
-<a class="tab{% if doc.extra.tab == "about" %} on{% endif %}" data-p="about" href="/about/">About</a>
+<a class="tab{% if doc.extra.tab == "about" %} on{% endif %}" data-p="about" href="/about/"{% if doc.extra.tab == "about" %} aria-current="page"{% endif %}>About</a>
 <span class="tproj">
-<a class="tab{% if doc.extra.tab == "sxm" %} on{% endif %}" data-p="sxm" href="/" data-st="{{ config.extra.projects.sxm }}"><span class="tl"><span class="t-o">SXM</span> Tools</span></a>
-<a class="tab{% if doc.extra.tab == "etudes" %} on{% endif %}" data-p="etudes" href="/etudes/" data-st="{{ config.extra.projects.etudes }}">Études</a>
-<a class="tab{% if doc.extra.tab == "metta" %} on{% endif %}" data-p="metta" href="/metta-corpse/" data-st="{{ config.extra.projects.metta }}">Metta Corpse</a>
+<a class="tab{% if doc.extra.tab == "sxm" %} on{% endif %}" data-p="sxm" href="/" data-st="{{ config.extra.projects.sxm }}"{% if doc.extra.tab == "sxm" %} aria-current="page"{% endif %}><span class="tl"><span class="t-o">SXM</span> Tools</span></a>
+<a class="tab{% if doc.extra.tab == "etudes" %} on{% endif %}" data-p="etudes" href="/etudes/" data-st="{{ config.extra.projects.etudes }}"{% if doc.extra.tab == "etudes" %} aria-current="page"{% endif %}><span class="tt">Études</span><svg class="t-scrib" aria-hidden="true" focusable="false"><path d=""/></svg></a>
+<a class="tab{% if doc.extra.tab == "metta" %} on{% endif %}" data-p="metta" href="/metta-corpse/" data-st="{{ config.extra.projects.metta }}"{% if doc.extra.tab == "metta" %} aria-current="page"{% endif %}><span class="tt">Metta Corpse</span></a>
 </span>
-<a class="tab{% if doc.extra.tab == "contact" %} on{% endif %}" data-p="contact" href="/contact/">Contact</a>
+<a class="tab{% if doc.extra.tab == "contact" %} on{% endif %}" data-p="contact" href="/contact/"{% if doc.extra.tab == "contact" %} aria-current="page"{% endif %}>Contact</a>
 <button class="snd" id="snd" type="button">sound=<b class="s-on">on</b><b class="s-off">off</b></button>
 </nav>
+<canvas id="tabFx" aria-hidden="true"></canvas>
 </header>
 <main id="page" tabindex="-1">{% block content %}{% endblock %}</main>
 <div id="bootlog" aria-hidden="true"></div>

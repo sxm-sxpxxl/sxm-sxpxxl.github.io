@@ -24,13 +24,13 @@ export function mount(root, ctx) {
     el.addEventListener(type, fn, opts);
     off.push(() => el.removeEventListener(type, fn, opts));
   };
-  // a segment button: a click, or Enter / Space on it
+  // a segment button: a click, or Enter / Space on it, which clicks it: the action runs once, and the click sound is heard
   const press = (el, fn) => {
     on(el, 'click', fn);
     on(el, 'keydown', (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       e.preventDefault();
-      fn();
+      el.click();
     });
   };
   const $ = (id) => root.querySelector(`#${id}`);
@@ -103,7 +103,8 @@ export function mount(root, ctx) {
     refreshType();
     const url = new URL(location.href);
     url.searchParams.set('product', product);
-    history.replaceState(history.state, '', url); // the router is not involved: same page, same tab
+    history.replaceState(history.state, '', url); // same page, same tab; the router only needs to know the new address
+    if (ctx.sync) ctx.sync(url.href);
     announce();
   };
   for (const s of prodSpans) press(s, () => switchTo(s.dataset.p));
@@ -327,12 +328,12 @@ export function mount(root, ctx) {
     on(r, 'keydown', (e) => {
       if (e.target !== r || (e.key !== 'Enter' && e.key !== ' ')) return;
       e.preventDefault();
-      setOpen(r, !r.classList.contains('open'));
+      r.click(); // through the click listener: once, with the click sound
     });
   }
 
-  // a link to a record: its product, open, in view. Unknown records and other hashes do nothing (false).
-  const openRecord = (hash, smooth) => {
+  // a link to a record: its product, open, and in view unless `land` is false. Unknown records and other hashes do nothing (false).
+  const openRecord = (hash, smooth, land = true) => {
     const d = parseDeepLink(hash);
     const row = d && rows.find((r) => r.id.split('-', 2).join('-') === `${d.kind}-${d.id}`);
     if (!row) return false;
@@ -340,21 +341,23 @@ export function mount(root, ctx) {
     const sec = row.closest('details');
     if (sec) sec.open = true;
     setOpen(row, true);
-    row.scrollIntoView({ behavior: smooth && !ctx.reducedMotion ? 'smooth' : 'auto', block: 'start' });
+    if (land) row.scrollIntoView({ behavior: smooth && !ctx.reducedMotion ? 'smooth' : 'auto', block: 'start' });
     return true;
   };
   // "Write to me": the message field takes the focus and the form scrolls to the middle of the screen
-  const writeToMe = (hash, smooth) => {
+  const writeToMe = (hash, smooth, land = true) => {
     if (hash !== '#cfMsg') return false;
     msg.focus({ preventScroll: true });
-    cf.scrollIntoView({ behavior: smooth && !ctx.reducedMotion ? 'smooth' : 'auto', block: 'center' });
+    if (land) cf.scrollIntoView({ behavior: smooth && !ctx.reducedMotion ? 'smooth' : 'auto', block: 'center' });
     return true;
   };
   on(root, 'samepage', (e) => {
     const hash = e.detail.route.hash;
     if (writeToMe(hash, true) || openRecord(hash, true)) e.preventDefault();
   });
-  if (!writeToMe(ctx.hash, true)) openRecord(ctx.hash, false);
+  // under the boot screen the page is pinned to the top: the record opens now, the scroll comes when the boot ends
+  // (app.js sends 'samepage' then)
+  if (!writeToMe(ctx.hash, true, !ctx.boot)) openRecord(ctx.hash, false, !ctx.boot);
 }
 
 export function unmount() {

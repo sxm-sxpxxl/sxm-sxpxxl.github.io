@@ -17,6 +17,38 @@ for (const [tab, path] of ORDER) test(`header on ${path}`, () => {
   assert.match(html, /id="snd"[^>]*>sound=<b class="s-on">on<\/b><b class="s-off">off<\/b>/);
 });
 
+for (const [tab, path] of ORDER) test(`aria-current="page" marks only the open tab on ${path}`, () => {
+  const html = readPage(path);
+  const nav = html.match(/<nav class="tabs">[\s\S]*?<\/nav>/)[0];
+  const marked = [...nav.matchAll(/<a class="tab[^"]*"([^>]*)>/g)].filter((m) => /aria-current="page"/.test(m[1]));
+  assert.equal(marked.length, 1);
+  assert.match(marked[0][1], new RegExp(`data-p="${tab}"`));
+  assert.match(marked[0][0], /class="tab on"/);
+});
+
+test('the header carries the tab effects: the boil filter, the name wrappers, the stroke and the flake canvas', () => {
+  const html = readPage('/');
+  const header = html.match(/<header class="bar">[\s\S]*?<\/header>/)[0];
+  assert.match(header, /<filter id="tabBoil"[^>]*>\s*<feTurbulence id="tabBoilT"[^>]*>\s*<feDisplacementMap/);
+  assert.match(header, /<a class="tab[^"]*" data-p="etudes"[^>]*><span class="tt">Études<\/span>/);
+  assert.match(header, /<a class="tab[^"]*" data-p="metta"[^>]*><span class="tt">Metta Corpse<\/span>/);
+  assert.match(header, /<svg class="t-scrib" aria-hidden="true"[^>]*><path[ />]/);
+  assert.match(header, /<canvas id="tabFx" aria-hidden="true"><\/canvas>/);
+  assert.match(header, /<span class="tl"><span class="t-o">SXM<\/span> Tools<\/span>/);
+});
+
+test('the tab effects styles: the colours of the moods, the boil, the tremor, no motion when reduced', () => {
+  const css = readOut('main.css');
+  assert.match(css, /\.tt\.boil\s*\{[^}]*filter:\s*url\(#tabBoil\)/);
+  assert.match(css, /#tabFx\s*\{[^}]*pointer-events:\s*none/);
+  assert.match(css, /@keyframes tabTwitch/);
+  assert.match(css, /\.tab\.tw \.tl\s*\{[^}]*animation:\s*tabTwitch/);
+  assert.match(css, /\.tt\.shake\s*\{[^}]*animation:\s*mcFilm/);
+  assert.match(css, /#9aa0a8/i); assert.match(css, /#e2e5ea/i); assert.match(css, /#8e887f/i); assert.match(css, /#d6d1c8/i);
+  assert.match(css, /78%/);
+  assert.match(css, /prefers-reduced-motion:\s*reduce\)\s*\{[^}]*\.tt\.boil\s*\{\s*filter:\s*none/);
+});
+
 test('the metro line states come from the config', () => {
   const html = readPage('/');
   for (const [p, st] of [['sxm', 'done'], ['etudes', 'wip'], ['metta', 'seed']]) {
@@ -112,33 +144,31 @@ test('the inline head script run with stubs: off sets snd-off, anything else and
   assert.deepEqual(run(() => { throw new Error('SecurityError'); }), []);
 });
 
-test('the boot class is set in the head before the stylesheet, unless the visit already booted (storage in try)', () => {
+test('the boot class is set in the head before the stylesheet, on every load, with nothing read from storage', () => {
   const html = readPage('/');
   const head = html.match(/<head>([\s\S]*?)<\/head>/)[1];
-  const at = head.search(/<script>[^<]*persona-boot[^<]*<\/script>/);
+  const at = head.search(/<script>[^<]*booting[^<]*<\/script>/);
   assert.ok(at >= 0 && at < head.indexOf('<link rel="stylesheet"'));
-  const src = head.match(/<script>([^<]*persona-boot[^<]*)<\/script>/)[1];
-  assert.match(src, /try\s*\{/);
-  const run = (sessionStorage, { booting = false } = {}) => {
+  const src = head.match(/<script>([^<]*booting[^<]*)<\/script>/)[1];
+  assert.doesNotMatch(src, /Storage/, 'nothing is remembered between loads');
+  const run = () => {
     const set = new Set(), timers = [];
     const document = { documentElement: { classList: { add: (c) => set.add(c), remove: (c) => set.delete(c), contains: (c) => set.has(c) } } };
-    vm.runInNewContext(src, { document, setTimeout: (fn, ms) => timers.push([fn, ms]), get sessionStorage() { return sessionStorage(); } });
-    const added = [...set];
-    if (booting) set.add('booting');
+    vm.runInNewContext(src, { document, setTimeout: (fn, ms) => timers.push([fn, ms]) });
     run.last = { set, timers };
-    return added;
+    return [...set];
   };
-  assert.deepEqual(run(() => ({ getItem: () => null })), ['boot']);
-  assert.deepEqual(run(() => ({ getItem: () => '1' })), []);
-  assert.deepEqual(run(() => ({ getItem: () => { throw new Error('private'); } })), ['boot']);
-  assert.deepEqual(run(() => { throw new Error('SecurityError'); }), ['boot']);
+  assert.deepEqual(run(), ['boot'], 'it always adds boot');
+  const hist = {};
+  vm.runInNewContext(src, { document: { documentElement: { classList: { add() {}, remove() {}, contains: () => false } } }, setTimeout() {}, history: hist });
+  assert.equal(hist.scrollRestoration, 'manual', 'a reload does not bring the old scroll back');
   // the fail-safe: if the script never marks the page as booting within 3 s, the page is let through
-  run(() => ({ getItem: () => null }));
+  run();
   assert.equal(run.last.timers.length, 1);
   assert.equal(run.last.timers[0][1], 3000);
   run.last.timers[0][0]();
   assert.ok(!run.last.set.has('boot'));
-  run(() => ({ getItem: () => null }), { booting: true });
+  run();
   run.last.set.add('booting');
   run.last.timers[0][0]();
   assert.ok(run.last.set.has('boot'), 'a boot that runs is left alone');
@@ -166,12 +196,29 @@ test('the tab transitions of the boot are scoped, so the phone menu keeps its ow
   assert.match(css, /html\.(boot|reveal) \.tab[^{]*\{[^}]*transition:[^}]*opacity \.3s/);
 });
 
+test('the background canvas is the first child of the body and fills it, so it spans the whole window; the column has no ground of its own', () => {
+  const html = readPage('/about/');
+  assert.match(html, /<body[^>]*>\s*<canvas id="bg" aria-hidden="true"><\/canvas>\s*<div class="px" id="px">/);
+  const css = readOut('main.css');
+  assert.match(css, /(^|\})body\s*\{[^}]*position:\s*relative/);
+  assert.match(css, /#bg\s*\{[^}]*position:\s*absolute[^}]*inset:\s*0/);
+  assert.doesNotMatch(css.match(/(^|\})\.px\s*\{[^}]*\}/)[0], /background/);
+});
+
+test('the background canvas waits behind the boot screen and fades in with the page; the scene is not stepped meanwhile', () => {
+  const css = readOut('main.css');
+  assert.match(css, /html\.js\.boot #bg\s*\{[^}]*opacity:\s*0/);
+  assert.match(css, /(^|\})#bg\s*\{[^}]*transition:\s*opacity \.6s/);
+  assert.match(css, /prefers-reduced-motion:\s*reduce\)\s*\{[^@]*#bg\s*\{[^}]*transition:\s*none/);
+  assert.match(readFileSync('static/js/app.js', 'utf8'), /hidden:\s*\(\) => document\.hidden \|\| document\.documentElement\.classList\.contains\('boot'\)/);
+});
+
 test('the boot styles hide the page only under html.js.boot and have a still variant', () => {
   const css = readOut('main.css');
   assert.match(css, /html\.js\.boot #page\s*\{[^}]*opacity:\s*0/);
   assert.match(css, /html\.js\.boot[^{]*\.tab[^{]*\{[^}]*pointer-events:\s*none/);
   assert.match(css, /html\.js\.boot #page[^{]*\{[^}]*pointer-events:\s*none/);
-  assert.match(css, /html\.js\.boot \.bar\s*\{[^}]*border-bottom-color:\s*(?:transparent|rgba\(0,\s*0,\s*0,\s*0\))/);
+  assert.match(css, /html\.js\.boot \.bar::after\s*\{[^}]*opacity:\s*0/);
   assert.match(css, /#bootlog\s*\{[^}]*top:\s*190px/);
   assert.match(css, /#bootlog \.s\.wait\s*\{[^}]*animation:\s*blWait 1\.1s steps\(1/);
   assert.match(css, /\.tube\s*\{[^}]*animation:\s*tubeOn \.55s/);
@@ -185,4 +232,11 @@ test('the switch shows the off word under snd-off and keeps its layout', () => {
   assert.match(css, /html\.snd-off \.snd \.s-off\s*\{[^}]*display:\s*inline\b/);
   assert.match(css, /\.snd\s*\{[^}]*display:\s*inline-flex/);
   assert.match(css, /\.snd b\s*\{[^}]*width:\s*3ch/);
+});
+
+test('the line under the header fades into the background at both ends', () => {
+  const css = readOut('main.css');
+  assert.match(css, /\.bar\s*\{[^}]*border-bottom:\s*1px solid (?:transparent|rgba\(0,\s*0,\s*0,\s*0\))/);
+  assert.match(css, /\.bar::after\s*\{[^}]*bottom:\s*-1px[^}]*height:\s*1px[^}]*linear-gradient\(90deg,\s*(?:transparent|rgba\(0,\s*0,\s*0,\s*0\)),\s*var\(--line\) 14%,\s*var\(--line\) 86%,\s*(?:transparent|rgba\(0,\s*0,\s*0,\s*0\))\)/);
+  assert.match(css, /\.bar::after\s*\{[^}]*pointer-events:\s*none/);
 });

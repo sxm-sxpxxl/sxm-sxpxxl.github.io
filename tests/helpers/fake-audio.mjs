@@ -50,6 +50,18 @@ class AudioBufferSourceNode extends Node {
   get stopped() { return this.stopCalls.length > 0; }
 }
 
+// A buffer with data: channel arrays are made on first use (a quiet sine, different per channel), so a test that
+// never looks at the samples pays nothing.
+export function fakeBuffer(duration, sampleRate = 44100, channels = 2, length = Math.round(duration * sampleRate)) {
+  const data = [];
+  return {
+    duration, sampleRate, length, numberOfChannels: channels,
+    getChannelData(c) {
+      return data[c] ||= Float32Array.from({ length }, (_, i) => 0.5 * Math.sin(i * 0.01 * (c + 1)));
+    },
+  };
+}
+
 // Bytes a test can hand out: the "audio" is just its duration in seconds.
 export const bytesFor = (seconds) => new Float64Array([seconds]).buffer;
 
@@ -59,11 +71,12 @@ export const bytesFor = (seconds) => new Float64Array([seconds]).buffer;
 export function fakeContext() {
   const ctx = {
     currentTime: 0, state: 'suspended', decodeMode: 'ok', decodeStyle: 'promise', resumeTo: 'running',
-    gains: [], filters: [], sources: [], decodeCalls: [], pendingDecodes: [], resumeCalls: 0,
+    buffers: [], gains: [], filters: [], sources: [], decodeCalls: [], pendingDecodes: [], resumeCalls: 0,
     destination: { kind: 'destination', out: [] },
     advance(s) { ctx.currentTime += s; },
     createGain() { const n = new GainNode(ctx); ctx.gains.push(n); return n; },
     createBiquadFilter() { const n = new BiquadFilterNode(ctx); ctx.filters.push(n); return n; },
+    createBuffer(channels, length, sampleRate) { const b = fakeBuffer(length / sampleRate, sampleRate, channels, length); ctx.buffers.push(b); return b; },
     createBufferSource() { const n = new AudioBufferSourceNode(ctx); ctx.sources.push(n); return n; },
     resume() { ctx.resumeCalls++; ctx.state = ctx.resumeTo; return Promise.resolve(); },
     decodeAudioData(bytes, ok, fail) {
@@ -71,7 +84,7 @@ export function fakeContext() {
       const copy = structuredClone(bytes, { transfer: [bytes] });
       const duration = new Float64Array(copy)[0];
       ctx.decodeCalls.push({ duration });
-      const buffer = { duration, numberOfChannels: 2 };
+      const buffer = fakeBuffer(duration);
       const settle = (resolve, reject) => {
         if (ctx.decodeMode === 'fail') reject(new Error('EncodingError'));
         else if (ctx.decodeMode === 'manual') ctx.pendingDecodes.push({ resolve: () => resolve(buffer), reject: (e) => reject(e || new Error('EncodingError')) });
