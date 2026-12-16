@@ -102,10 +102,11 @@
 .ask h3 { font-weight: 800; font-size: 30px; letter-spacing: -.02em; line-height: 1.1; margin: 0 0 8px; text-transform: uppercase; }
 
 // full-screen frame: a click closes it
-.lb { position: fixed; inset: 0; background: #0b0c0eee; display: none; align-items: center; justify-content: center; z-index: 1000; cursor: zoom-out; padding: 24px; overscroll-behavior: contain; touch-action: none; }
+// the bottom padding keeps the row of dots clear of the image; one finger swipes (the script reads it), two fingers zoom
+.lb { position: fixed; inset: 0; background: #0b0c0eee; display: none; align-items: center; justify-content: center; z-index: 1000; cursor: zoom-out;
+  padding: 24px 72px 51px; overscroll-behavior: contain; touch-action: pinch-zoom; }
 .lb.on { display: flex; }
 .lb:focus { outline: none; }
-.lb { padding: 24px 72px 51px; } // the bottom keeps the row of dots clear of the image
 .lb-arr { width: 72px; cursor: pointer; }
 .lb-arr.l { left: 0; }
 .lb-arr.r { right: 0; }
@@ -117,7 +118,6 @@
 .lb-dot.on { background: var(--act); }
 .lb-dot:hover { background: var(--act); }
 .lb-dot:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--act) 35%, transparent); }
-html { scrollbar-gutter: stable; } // locking the page for the full screen frame does not shift it
 html.lb-open { overflow: hidden; }
 .lb img { max-width: 100%; max-height: 100%; min-height: 0; border: 1px solid #1c1e23; border-radius: 16px;
   box-shadow: 0 0 4px 2px rgba(0, 0, 0, .30), 0 0 12px 8px rgba(0, 0, 0, .22), 0 0 24px 18px rgba(0, 0, 0, .16), 0 0 40px 32px rgba(0, 0, 0, .10); }

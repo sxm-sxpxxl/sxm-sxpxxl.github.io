@@ -258,7 +258,7 @@ test('carousel: the frame label is spoken after a change, not at mount', async (
 // ---- paging in the full screen frame ----
 const target = (arrow) => ({ target: { closest: (q) => (q === '.lb-arr' ? arrow : null) } });
 const open = async (s) => { s.view.fire('click'); await tick(); };
-test('lightbox: the arrows page round both ends, the counter and the live region follow, the carousel behind follows at once', async () => {
+test('lightbox: the arrows page round both ends, the dots and the live region follow, the carousel behind follows at once', async () => {
   const { mount, unmount } = await import('../static/js/pages/sxm.js');
   const s = setup(); mount(s.root, s.ctx); await open(s);
   assert.equal(s.lbBox.children.length, 4);
@@ -321,6 +321,50 @@ test('lightbox: Tab and Shift+Tab cycle through the arrows and the dots and neve
   assert.ok(tab(false)); assert.equal(s.doc.activeElement, s.lbL);
   assert.ok(tab(true)); assert.equal(s.doc.activeElement, s.lbBox.children[3]);
   unmount();
+});
+test('lightbox: a held arrow key pages once, its repeats do nothing (and the page does not scroll)', async () => {
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  const s = setup(); mount(s.root, s.ctx); await open(s);
+  let prevented = 0;
+  const key = (k, repeat) => s.doc.fire('keydown', { key: k, repeat, preventDefault() { prevented++; } });
+  key('ArrowRight', false); key('ArrowRight', true); key('ArrowRight', true);
+  assert.equal(s.lbImg.src, 'f1.png'); assert.equal(s.clicks.lb, 1);
+  key('ArrowLeft', true); assert.equal(s.lbImg.src, 'f1.png');
+  assert.equal(prevented, 4);
+  unmount();
+});
+test('lightbox: a second finger makes it a pinch, not a swipe', async () => {
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  const s = setup(); mount(s.root, s.ctx); await open(s);
+  s.lb.fire('touchstart', { touches: [{ clientX: 200 }] });
+  s.lb.fire('touchstart', { touches: [{ clientX: 200 }, { clientX: 260 }] });
+  s.lb.fire('touchend', { changedTouches: [{ clientX: 60 }] });
+  assert.equal(s.lbImg.src, 'f0.png'); assert.equal(s.clicks.lb, 0);
+  unmount();
+});
+test('lightbox: with one frame Tab keeps the focus on the dialog itself', async () => {
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  const s = setup(); s.gal.dataset.frames = 'only.png'; mount(s.root, s.ctx); await open(s);
+  s.doc.activeElement = null;
+  for (const shiftKey of [false, true]) {
+    let p = false;
+    s.doc.fire('keydown', { key: 'Tab', shiftKey, preventDefault() { p = true; } });
+    assert.ok(p); assert.equal(s.doc.activeElement, s.lb);
+  }
+  unmount();
+});
+test('lightbox styles: two fingers may zoom (one swipes), the page behind does not scroll-chain, one padding rule; the scrollbar gutter is global', async () => {
+  const { readOut } = await import('./helpers/site.mjs');
+  const css = readOut('main.css');
+  const lb = css.match(/(^|\})\.lb\s*\{[^}]*\}/g);
+  assert.equal(lb.length, 1, 'one .lb rule outside the media queries');
+  assert.match(lb[0], /touch-action:\s*pinch-zoom/);
+  assert.match(lb[0], /overscroll-behavior:\s*contain/);
+  assert.match(lb[0], /padding:\s*24px 72px 51px/);
+  assert.equal(css.match(/scrollbar-gutter/g).length, 1);
+  const { readFileSync } = await import('node:fs');
+  assert.match(readFileSync('sass/_shell.scss', 'utf8'), /html\s*\{\s*scrollbar-gutter:\s*stable/);
+  assert.doesNotMatch(readFileSync('sass/_sxm.scss', 'utf8'), /scrollbar-gutter/);
 });
 test('lightbox: a product with one frame shows no arrows; unmount while open releases everything', async () => {
   const { mount, unmount } = await import('../static/js/pages/sxm.js');

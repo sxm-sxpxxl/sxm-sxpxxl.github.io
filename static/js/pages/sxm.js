@@ -284,7 +284,8 @@ export function mount(root, ctx) {
     else closeZoom(true);
   });
   let lx0 = null;
-  on(lb, 'touchstart', (e) => { lx0 = e.touches[0].clientX; }, { passive: true });
+  // one finger swipes; a second finger makes it a pinch (the browser zooms), which is not a swipe
+  on(lb, 'touchstart', (e) => { lx0 = e.touches.length > 1 ? null : e.touches[0].clientX; }, { passive: true });
   on(lb, 'touchend', (e) => {
     if (lx0 === null) return;
     const dx = e.changedTouches[0].clientX - lx0;
@@ -294,12 +295,14 @@ export function mount(root, ctx) {
   on(doc, 'keydown', (e) => {
     if (!zoomFrom) return;
     if (e.key === 'Escape') closeZoom(true);
-    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); clickLbArrow(e.key === 'ArrowLeft' ? -1 : 1); }
-    else if (e.key === 'Tab') { // the dialog holds the focus: Tab cycles through its buttons
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      if (!e.repeat) clickLbArrow(e.key === 'ArrowLeft' ? -1 : 1); // a held key pages once, it does not rattle
+    } else if (e.key === 'Tab') { // the dialog holds the focus: Tab cycles through its buttons
       e.preventDefault();
       const box = lb.querySelector('.lb-dots');
       const btns = [...lbArrows().filter((a) => !a.hidden), ...(box ? box.children : [])];
-      if (!btns.length) return;
+      if (!btns.length) { if (lb.focus) lb.focus(); return; } // one frame: no buttons, the dialog itself keeps it
       const at = btns.indexOf(doc.activeElement);
       const next = at < 0 ? (e.shiftKey ? btns.length - 1 : 0) : (at + (e.shiftKey ? -1 : 1) + btns.length) % btns.length;
       btns[next].focus();
