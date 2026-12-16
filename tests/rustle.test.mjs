@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRustle } from '../static/js/sound/rustle.js';
+import { activeFrames } from '../static/js/sound/grains.js';
 import { gainOf, filterOf } from './helpers/fake-audio.mjs';
 import { seeded, stubAudio, settle } from './helpers/stand-in-audio.mjs';
 import { mount, unmount } from '../static/js/pages/etudes.js';
@@ -14,14 +15,16 @@ async function ready(opts) {
   return { a, r };
 }
 
-test('createRustle: the title\'s pen is twice as loud as the pencil behind the page', async () => {
+test('createRustle: the title\'s pen at 0.4 of the grain formula, twice as loud as the pencil behind the page', async () => {
   const { a, r } = await ready();
   r.pen('title', 'lead', 340, 1);
   const title = a.c.sources.slice();
   r.pen('bg', 'lead', 340, 1);
   const bg = a.c.sources.slice(title.length);
   assert.ok(title.length > 0 && bg.length > 0);
-  const p = peakOf(title[0]);
+  // the title at 0.4 of the grain formula (the author's level by ear), the background half of that
+  const b = a.buffer, { norm } = activeFrames(b.getChannelData(0), b.sampleRate, b.duration);
+  const p = 0.5 * 0.5 * norm * 0.4;
   for (const s of title) near(peakOf(s), p);
   for (const s of bg) near(peakOf(s), p / 2);
   assert.deepEqual(a.asked.every((n) => n === 'pencil-rustle'), true);
