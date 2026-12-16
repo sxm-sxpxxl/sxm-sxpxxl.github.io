@@ -132,3 +132,74 @@ test('the scene fades the lines at the limit and draws the grid over the whole p
   const moves = g.calls.filter((c) => c[0] === 'lineTo' && c[1] === 80.5 && c[2] === 900);
   assert.equal(moves.length, 1);
 });
+
+test('snap never picks a point that is still flying in', () => {
+  const m = chartModel(200, LIM, mid, 1500);
+  const s = m.series[0];
+  s.ys[s.ys.length - 1] = 0;
+  s.arr = { t: 0 };
+  const lastX = (s.ys.length - 1) * 30 - m.off + m.m;
+  const hit = snap(m, lastX, sy(s, 0), false);
+  assert.ok(hit.x < lastX);
+  s.arr = null;
+  assert.equal(snap(m, lastX, sy(s, 0), true).x, lastX);
+});
+
+test('the crosshair tags stay inside the canvas', () => {
+  const g = fakeCtx();
+  const scene = chartScene({ limit: () => 500, pointer: () => ({ x: 995, y: 2, idle: 0 }), palette: PALETTE.dark });
+  scene.init(W, 900, mid);
+  for (let i = 0; i < 80; i++) scene.step(0.05, 0.05 * i);
+  scene.draw(g, W, 900);
+  const tags = g.calls.filter((c) => c[0] === 'fillRect' && c[4] === 21);
+  assert.equal(tags.length, 2);
+  for (const [, x, y, w] of tags) { assert.ok(x >= 0 && x + w <= W, `x ${x}+${w}`); assert.ok(y >= 0, `y ${y}`); }
+});
+
+test('the fade erases 0..lim with destination-out, and the grid is drawn after it', () => {
+  const ops = [];
+  const g = new Proxy({}, {
+    get(t, k) {
+      if (k === 'measureText') return (s) => ({ width: String(s).length * 7 });
+      if (k === 'createLinearGradient') return (...a) => { ops.push(['gradient', ...a]); return { addColorStop() {} }; };
+      if (k in t) return t[k];
+      return (...a) => { ops.push([k, ...a, t.globalCompositeOperation]); };
+    },
+    set(t, k, v) { t[k] = v; if (k === 'globalCompositeOperation') ops.push(['op', v]); return true; },
+  });
+  const scene = chartScene({ limit: () => 500, pointer: () => null });
+  scene.init(W, 900, mid);
+  scene.draw(g, W, 900);
+  const erase = ops.findIndex((o) => o[0] === 'op' && o[1] === 'destination-out');
+  assert.ok(erase > 0);
+  assert.deepEqual(ops[erase + 1].slice(0, 5), ['gradient', 0, 390, 0, 500]);
+  const fade = ops.findIndex((o, i) => i > erase && o[0] === 'fillRect');
+  assert.deepEqual(ops[fade].slice(1, 5), [0, 390, W, 110]);
+  const back = ops.findIndex((o, i) => i > erase && o[0] === 'op' && o[1] !== 'destination-out');
+  const grid = ops.findIndex((o, i) => o[0] === 'lineTo' && o[1] === 80.5 && o[2] === 900);
+  assert.ok(back < 0 || grid > fade);
+  assert.ok(grid > fade, 'the grid comes after the fade');
+});
+
+test('sxm mount hands the chart scene to ctx.live and unmount takes it back', async () => {
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  const rect = (top) => ({ getBoundingClientRect: () => ({ top }), isConnected: true });
+  const row = rect(700), box = rect(100);
+  const lb = { addEventListener() {}, removeEventListener() {}, classList: { remove() {} } };
+  const doc = { getElementById: () => box, addEventListener() {}, removeEventListener() {} };
+  const root = {
+    ownerDocument: doc, closest: () => box, addEventListener() {}, removeEventListener() {},
+    querySelector: (q) => (q === '.prods' ? { closest: () => row } : q === '#lb' ? lb : null),
+    querySelectorAll: () => [],
+  };
+  const used = [];
+  const live = { use: (s) => used.push(s), pointer: () => null };
+  mount(root, { live, hash: '', reducedMotion: true });
+  assert.equal(used.length, 1);
+  assert.equal(typeof used[0].init, 'function');
+  used[0].init(1000, 1500, mid);
+  used[0].draw(fakeCtx(), 1000, 1500);   // the limit is row top - box top - 8
+  unmount();
+  assert.equal(used.length, 2);
+  assert.equal(used[1], null);
+});

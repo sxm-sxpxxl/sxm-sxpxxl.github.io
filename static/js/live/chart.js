@@ -83,10 +83,11 @@ export function snap(m, tx, ty, auto) {
   let best = null, bd = Infinity;
   const first = m.series[0];
   for (const s of m.series) {
+    const n = s.ys.length - (s.arr ? 1 : 0);   // a point still flying in is not a target yet
     let i = Math.round((tx + m.off - m.m) / m.step);
-    i = Math.max(0, Math.min(s.ys.length - 1, i));
+    i = Math.max(0, Math.min(n - 1, i));
     for (let k = i - 1; k <= i + 1; k++) {
-      if (k < 0 || k >= s.ys.length) continue;
+      if (k < 0 || k >= n) continue;
       const x = k * m.step - m.off + m.m, y = sy(s, s.ys[k]);
       const d = (x - tx) * (x - tx) + (auto && s !== first ? 1e9 : (y - ty) * (y - ty));
       if (d < bd) { bd = d; best = { x, y, s }; }
@@ -150,6 +151,7 @@ export function chartScene({ limit, pointer, palette = PALETTE.dark }) {
   }
   function tag(g, text, x, y) {
     const w = g.measureText(text).width + 12;
+    x = Math.max(0, Math.min(m.W - w, x)); y = Math.max(0, Math.min(m.H - 21, y));   // inside the canvas
     g.fillStyle = palette.tag; g.fillRect(x, y, w, 21);
     g.fillStyle = `rgba(${palette.gold},.95)`; g.fillText(text, x + 6, y + 15);
   }

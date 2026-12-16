@@ -61,7 +61,7 @@ test('a new height redraws in the same call; the same size does nothing', () => 
   assert.equal(s.host.resize(), true);
   assert.equal(s.log.draw.length, n + 1);
   assert.deepEqual(s.log.draw.at(-1), [400, 900]);
-  assert.equal(s.log.init.length, 2);
+  assert.equal(s.log.init.length, 1, 'the data stays');
   assert.equal(s.canvas.height, 900);
 });
 
@@ -111,4 +111,63 @@ test('no canvas or no 2d context: an inert host that never throws', () => {
     h.use({ init() {}, step() {}, draw() {} });
     h.resize(); h.use(null); h.stop();
   }
+});
+
+test('the canvas pixel size is the CSS size times dpr, drawn with a dpr transform', () => {
+  const s = setup({ dpr: 2 });
+  s.host.use(s.scene);
+  s.frame(0);
+  assert.equal(s.canvas.width, 800);
+  assert.equal(s.canvas.height, 600);
+  assert.deepEqual(s.g.calls.filter((c) => c[0] === 'setTransform').at(-1), ['setTransform', 2, 0, 0, 2, 0, 0]);
+  s.box.width = 401.2; s.box.height = 1699;
+  s.host.resize();
+  assert.equal(s.canvas.width, Math.round(401.2 * 2));
+  assert.equal(s.canvas.height, 3398);
+});
+
+test('a height-only change keeps the scene data (no init); a width change starts it over', () => {
+  const s = setup();
+  s.host.use(s.scene);
+  s.frame(0);
+  s.box.height = 900;
+  s.host.resize();
+  assert.equal(s.log.init.length, 1);
+  assert.deepEqual(s.log.draw.at(-1), [400, 900]);
+  s.box.width = 500;
+  s.host.resize();
+  assert.equal(s.log.init.length, 2);
+});
+
+test('with no scene the canvas still follows the page, growing and shrinking', () => {
+  const s = setup();
+  s.host.use(s.scene);
+  s.host.use(null);
+  s.box.height = 1699;
+  s.host.resize();
+  assert.equal(s.canvas.height, 1699);
+  s.box.height = 1627;
+  s.host.resize();
+  assert.equal(s.canvas.height, 1627);
+  s.box.height = 1625;   // a 2 px change counts
+  s.host.resize();
+  assert.equal(s.canvas.height, 1625);
+});
+
+test('a scene that throws is dropped with one warning and the loop stops', () => {
+  const warns = [];
+  const orig = console.warn;
+  console.warn = (...a) => warns.push(a);
+  try {
+    for (const where of ['init', 'step', 'draw']) {
+      warns.length = 0;
+      const s = setup();
+      const bad = { init() {}, step() {}, draw() {}, [where]() { throw new Error('boom'); } };
+      assert.doesNotThrow(() => { s.host.use(bad); s.frame(0); s.frame(100); s.host.resize(); });
+      const n = s.rafCount();
+      s.frame(200); s.frame(300);
+      assert.equal(s.rafCount(), n, where);
+      assert.equal(warns.length, 1, where);
+    }
+  } finally { console.warn = orig; }
 });
