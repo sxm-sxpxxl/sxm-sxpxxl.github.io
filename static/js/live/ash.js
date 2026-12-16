@@ -16,7 +16,7 @@ export function newFlake(rnd, at) {
   };
 }
 
-// One step of dt seconds. `wind` is a sideways push in px/s. A flake may also carry `vx` (sideways speed) and `g`
+// One step of dt seconds. The sway is sin(age * sw + ph) * amp (amp 7 unless the flake sets its own). `wind` is a sideways push in px/s. A flake may also carry `vx` (sideways speed) and `g`
 // (gravity in px/s²) for one that was thrown; ex/ey are an outside push (a stirring pointer) that dies down by itself.
 export function stepFlake(f, dt, wind = 0) {
   f.age += dt;
@@ -24,7 +24,7 @@ export function stepFlake(f, dt, wind = 0) {
   f.ex *= damp; f.ey *= damp;
   if (f.g) f.vy += f.g * dt;
   f.y += (f.vy + f.ey) * dt;
-  f.x += (Math.sin(f.age * f.sw + f.ph) * 7 + (f.vx || 0) + f.ex + wind) * dt;
+  f.x += (Math.sin(f.age * f.sw + f.ph) * (f.amp || 7) + (f.vx || 0) + f.ex + wind) * dt;
   f.rot += f.vr * dt;
   f.fl += f.vf * dt;
 }

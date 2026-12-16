@@ -158,11 +158,12 @@ export function installTabsFx(doc, opts = {}) {
     rafId = raf(tick);
   }
   function shed(n) {
-    if (!g || !bar || !canvas || !ttM || !shown(tab.metta)) return;
+    if (doc.hidden || !g || !bar || !canvas || !ttM || !shown(tab.metta)) return;
     const r = ttM.getBoundingClientRect(), b = bar.getBoundingClientRect();
     for (let i = 0; i < n; i++) {
       const f = newFlake(rnd, { x: r.left - b.left + rnd(0, r.width), y: r.top - b.top + rnd(r.height * 0.5, r.height * 0.85) });
       f.vx = rnd(-6, 6); f.vy = rnd(2, 8); f.g = 16;                       // it comes off the letters and falls
+      f.vr = rnd(-3, 3); f.vf = rnd(1, 3); f.sw = 1000 / 320; f.amp = 5;   // quicker than the background ash, like the prototype's tab flakes
       f.s = rnd(1.4, 2.5); f.a = rnd(0.65, 0.95); f.life = rnd(1.6, 2.6);
       flakes.push(f);
     }
@@ -202,11 +203,21 @@ export function installTabsFx(doc, opts = {}) {
     scheduleLure();
   }
 
+  // the pointer may still rest on a tab when the page is hidden (no pointerleave comes): the effects end there
+  function rest() {
+    overM = overE = false;
+    timers.clear(mT); mT = null; timers.clear(boilT); boilT = null; beats = 0; timers.clear(shakeT); shakeT = null;
+    if (ttM) ttM.classList.remove('shake');
+    if (ttE) ttE.classList.remove('boil');
+    if (scrib) scrib.classList.remove('on');
+  }
+
   // a hidden browser tab: the lure and the flakes stand; coming back starts a fresh delay, no catching up
   const onVisibility = () => {
     if (dead) return;
     if (doc.hidden) {
       timers.clear(lureT); lureT = null;
+      rest();
       gen++; running = false; if (rafId !== null && caf) caf(rafId); rafId = null;
     } else {
       scheduleLure();
@@ -233,5 +244,6 @@ export function installTabsFx(doc, opts = {}) {
       if (g) g.clearRect(0, 0, fw, fh);
     },
     state: () => ({ flakes: flakes.length, boiling: boilT !== null }),
+    flakesForTest: () => flakes,
   };
 }

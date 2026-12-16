@@ -240,6 +240,77 @@ test('hidden with flakes in the air: the loop stops and the flakes do not jump o
   assert.ok(s.fx.state().flakes >= n - 1, 'the step is short: the flakes did not all age out in one frame');
 });
 
+test('the frame step is capped: a frame that comes very late does not age the flakes out', () => {
+  const s = setup();
+  s.tabs.metta.fire('pointerenter', mouse); s.tabs.metta.fire('pointerleave', mouse);
+  s.frame(16); s.frame(32);
+  const n = s.fx.state().flakes;
+  assert.ok(n >= 4);
+  s.frame(600000);   // the page was frozen for ten minutes, visible all the while
+  assert.equal(s.fx.state().flakes, n, 'one short step, nobody ages out');
+});
+
+test('the mouse rests on METTA CORPSE and the browser tab is hidden: no ash piles up, no shake', () => {
+  const s = setup();
+  s.tabs.metta.fire('pointerenter', mouse);
+  s.doc.hidden = true; s.doc.emit('visibilitychange');
+  const n = s.fx.state().flakes;
+  assert.ok(!s.tt.metta.has('shake'));
+  s.timers.run(10000);
+  assert.equal(s.fx.state().flakes, n, 'the flake count does not grow while hidden');
+  assert.equal(s.timers.pending, 0);
+  s.doc.hidden = false; s.doc.emit('visibilitychange');
+  s.timers.run(1000);
+  assert.equal(s.fx.state().flakes, n, 'and nothing is shed on return until the pointer comes again');
+});
+
+test('the mouse rests on ETUDES and the browser tab is hidden: the boil stops', () => {
+  const s = setup();
+  s.tabs.etudes.fire('pointerenter', mouse);
+  s.timers.run(250);
+  s.doc.hidden = true; s.doc.emit('visibilitychange');
+  assert.ok(!s.tt.etudes.has('boil'));
+  assert.ok(!s.scrib.has('on'));
+  assert.equal(s.fx.state().boiling, false);
+  assert.equal(s.timers.pending, 0);
+});
+
+test('shed does nothing while the page is hidden', () => {
+  const s = setup();
+  s.doc.hidden = true;
+  s.tabs.metta.fire('pointerenter', mouse);
+  assert.equal(s.fx.state().flakes, 0);
+  assert.equal(s.rafQ.length, 0);
+});
+
+test('tab flakes spin and flip like the prototype ones, and sway by sin(t/320)*5', () => {
+  const s = setup();
+  s.tabs.metta.fire('pointerenter', mouse);
+  const f = s.fx.flakesForTest();
+  assert.ok(f.length >= 4);
+  for (const k of f) {
+    assert.ok(Math.abs(k.vr) <= 3, 'vr in +-3');
+    assert.ok(k.vf >= 1 && k.vf <= 3, 'vf in 1..3');
+    assert.equal(k.amp, 5);
+    assert.ok(Math.abs(k.sw - 1000 / 320) < 1e-9);
+  }
+});
+
+test('the open tab is never lured', () => {
+  for (const open of ['sxm', 'etudes', 'metta']) {
+    const s = setup({ open });
+    const seen = { sxm: 0, etudes: 0, metta: 0 };
+    for (let ms = 0; ms < 120000; ms += 20) {
+      s.timers.run(20);
+      if (s.tabs.sxm.has('tw')) seen.sxm++;
+      if (s.tt.etudes.has('boil')) seen.etudes++;
+      if (s.tt.metta.has('shake')) seen.metta++;
+    }
+    assert.equal(seen[open], 0, 'the open ' + open + ' stayed quiet');
+    assert.ok(Object.entries(seen).filter(([k]) => k !== open).every(([, v]) => v > 0), 'the others were lured');
+  }
+});
+
 test('stop() takes everything off', () => {
   const s = setup();
   s.tabs.sxm.fire('pointerenter', mouse); s.tabs.etudes.fire('pointerenter', mouse); s.tabs.metta.fire('pointerenter', mouse);

@@ -49,3 +49,10 @@ test('drawFlake: fills one polygon with the given colour and alpha, and restores
   assert.deepEqual(calls.find((c) => c[0] === 'set' && c[1] === 'fillStyle')[2], 'rgba(214,209,200,0.5)');
   assert.equal(names.filter((n) => n === 'lineTo').length, f.pts.length / 2 - 1);
 });
+
+test('stepFlake: the sway amplitude and rate can be set on the flake (the header tab flakes sway by sin(t*sw)*amp)', () => {
+  const f = { ...newFlake(seeded(4), { x: 0, y: 0 }), sw: 3.125, amp: 5, ph: 0, vy: 0, ex: 0, ey: 0 };
+  const dt = 0.1;
+  stepFlake(f, dt, 0);
+  assert.ok(Math.abs(f.x - Math.sin(dt * 3.125) * 5 * dt) < 1e-9);
+});
