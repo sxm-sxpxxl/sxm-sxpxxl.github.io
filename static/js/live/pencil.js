@@ -1,12 +1,15 @@
 // The Etudes background: a pencil sketches figures on dotted paper, an eraser rubs at old ones, and when the sheet is
 // full a soft sweep wipes it clean. The model (figure, advancePencil, ...) is pure and takes time and randomness as
-// arguments; pencilScene draws its strokes onto an off-screen sheet and lays the sheet over the dots.
+// arguments; pencilScene draws its strokes onto an off-screen sheet as tall as the page and lays it over the dots.
+// New figures come where the reader is looking: the scene hands the model the band of the page in the window.
 
 export const DOT = 24;          // px between the dots of the paper
 export const LEAD = '226,229,236';
 export const INK = '238,240,245';
-export const SHEET_MAX_H = 1250;
-export const SHEET_MAX_PX = 4e6;
+export const SHEET_MAX_PX = 8e6; // the sheet's pixels at most, as the host's canvas (MAX_AREA)
+const SHEET_MAX_SIDE = 8192;    // and its backing store no taller than this
+const SHEET_BUCKET = 512;       // the sheet's height goes up in steps of this many CSS px, as the host's canvas
+export const HATCH_VOICE = 0.1; // how loud hatching is heard against its pen speed (its lines come fast)
 const HATCH_LINE = 0.05;        // s a hatching line takes
 const DISC = 0.45;              // s a disc of a stack takes
 const EDGE = 80;                // px of the sweep's soft edge
@@ -52,12 +55,13 @@ export function clip(a, b, x0, y0, x1, y1) {
   return [[a[0] + t0 * dx, a[1] + t0 * dy], [a[0] + t1 * dx, a[1] + t1 * dy]];
 }
 
-// a figure at (x, y): its segments, each with the second from the figure's start when it is drawn, and its length
+// a figure at (x, y): its segments, each with the second from the figure's start when it is drawn, its length, and
+// its voice (how much of its pen speed is heard)
 export function figure(kind, x, y, rnd) {
   if (kind === 'curve') {
     const pts = bezierPts([x, y], [x + rnd(-220, 220), y + rnd(-130, 130)], [x + rnd(-220, 220), y + rnd(-130, 130)],
       [x + rnd(-280, 280), y + rnd(-70, 70)], 60);
-    return path(pts, rnd(2.5, 4));
+    return { ...path(pts, rnd(2.5, 4)), voice: 1 };
   }
   if (kind === 'circle') {
     const r = rnd(22, 70), pts = [];
@@ -65,7 +69,7 @@ export function figure(kind, x, y, rnd) {
       const a = -1.57 + i / 64 * 6.6;
       pts.push([x + Math.cos(a) * (r + jitter(rnd, 3)), y + Math.sin(a) * (r + jitter(rnd, 3))]);
     }
-    return path(pts, rnd(2, 3));
+    return { ...path(pts, rnd(2, 3)), voice: 1 };
   }
   if (kind === 'scribble') {   // a tight looping zig-zag
     const pts = [];
@@ -76,7 +80,7 @@ export function figure(kind, x, y, rnd) {
       cy += Math.sin(ang) * 6 + Math.cos(j * 1.1) * 4;
       pts.push([cx, cy]);
     }
-    return path(pts, rnd(1.6, 2.6));
+    return { ...path(pts, rnd(1.6, 2.6)), voice: 1 };
   }
   if (kind === 'hatch') {      // hatching in a box, sometimes cross-hatching
     const w = rnd(60, 150), h = rnd(40, 110), ang = rnd(-1.1, -0.4), gap = rnd(5, 8), segs = [];
@@ -90,7 +94,7 @@ export function figure(kind, x, y, rnd) {
     };
     hatch(ang);
     if (rnd(0, 1) < 0.4) hatch(ang + 1.3);
-    return { segs, end: segs.length * HATCH_LINE };
+    return { segs, end: segs.length * HATCH_LINE, voice: HATCH_VOICE };
   }
   // a stack of 3..5 discs, narrower going up
   const n = Math.min(5, 3 + Math.floor(rnd(0, 3))), w0 = rnd(90, 150), segs = [];
@@ -99,7 +103,7 @@ export function figure(kind, x, y, rnd) {
     segs.push({ x1: x0, y1: y0, x2: x1, y2: y0, at, k: 1 }, { x1, y1: y0, x2: x1, y2: y1, at, k: 1 },
       { x1, y1, x2: x0, y2: y1, at, k: 1 }, { x1: x0, y1, x2: x0, y2: y0, at, k: 1 });
   }
-  return { segs, end: n * DISC };
+  return { segs, end: n * DISC, voice: 1 };
 }
 
 const limitOf = (rnd) => Math.round(rnd(14, 18));
@@ -135,8 +139,10 @@ const rubAt = (e, t) => {
 };
 
 // One step of `dt` seconds. Returns the segments to draw on the sheet now, where the eraser rubs, how far the sweep
-// has got, whether the sheet fades, and the speeds of the pen (px/s drawn) and of the eraser or the sweep.
-export function advancePencil(m, dt, rnd) {
+// has got, whether the sheet fades, and the speeds of the pen (px/s drawn, weighed by each figure's voice) and of the
+// eraser or the sweep. `band` ({ top, bottom }, page px) is the part of the page in the window: new figures come in it
+// and the eraser prefers places in it; with no band figures come near the top of the page.
+export function advancePencil(m, dt, rnd, band) {
   const out = { segs: [], rub: null, wipe: null, fade: false, lead: 0, rubSpeed: 0 };
   m.spawn -= dt;
   // once the sheet holds enough figures, a soft sweep wipes it clean and drawing starts over
@@ -149,7 +155,9 @@ export function advancePencil(m, dt, rnd) {
       m.wipe = null; m.count = 0; m.marks = []; m.limit = limitOf(rnd); m.spawn = 1.2; m.nextErase = rnd(6, 9);
     }
   } else if (m.count < m.limit && m.spawn <= 0 && m.strokes.length < 3) {
-    const x = rnd(80, m.W - 80), y = rnd(90, Math.min(m.H, 1100) - 80);
+    let lo = 90, hi = Math.min(m.H, 1100) - 80;
+    if (band && Math.min(band.bottom, m.H - 80) > Math.max(band.top, 90)) { lo = Math.max(band.top, 90); hi = Math.min(band.bottom, m.H - 80); }
+    const x = rnd(80, m.W - 80), y = rnd(lo, hi);
     m.strokes.push(startStroke(figure(pickKind(rnd(0, 1)), x, y, rnd)));
     m.marks.push([x, y]);
     if (m.marks.length > 12) m.marks.shift();
@@ -160,15 +168,17 @@ export function advancePencil(m, dt, rnd) {
   m.strokes = m.strokes.filter((s) => {
     const before = drawn(s, s.age);
     s.age += dt;
-    pen += drawn(s, s.age) - before;
+    pen += s.voice * (drawn(s, s.age) - before);
     for (; s.i < s.segs.length && s.segs[s.i].at <= s.age; s.i++) out.segs.push(s.segs[s.i]);
     return s.age < s.end;
   });
   if (dt > 0) out.lead = pen / dt;
-  // the eraser rubs back and forth over an earlier place, never one of the last two
+  // the eraser rubs back and forth over an earlier place, never one of the last two, one in view if there is one
   m.nextErase -= dt;
   if (!m.wipe && !m.eraser && m.nextErase <= 0 && m.marks.length > 3) {
-    const [x0, y0] = m.marks[Math.min(m.marks.length - 3, Math.floor(rnd(0, m.marks.length - 2)))];
+    const old = m.marks.slice(0, -2), seen = band ? old.filter(([, y]) => y >= band.top && y <= band.bottom) : [];
+    const pool = seen.length ? seen : old;
+    const [x0, y0] = pool[Math.min(pool.length - 1, Math.floor(rnd(0, pool.length)))];
     m.eraser = { x0, y0, t: 0, dur: rnd(1.8, 2.8), ang: rnd(-0.5, 0.5) };
     m.nextErase = rnd(7, 11);
   }
@@ -206,18 +216,26 @@ export function dotTile(canvas) {
 }
 
 // `canvas(w, h)` makes an off-screen canvas (ctx.live.canvas); `onPen(kind, speed, dt)` hears the pen ('lead') and the
-// eraser or the sweep ('rub') on every step. The sheet is made on the first step, not in init: init runs at mount,
-// under the boot screen too, and the host takes no steps until the boot is over.
+// eraser or the sweep ('rub') on every step; `view()` gives the part of the page in the window, { top, bottom } in the
+// canvas's CSS px. The sheet is made on the first step, not in init: init runs at mount, under the boot screen too,
+// and the host takes no steps until the boot is over.
+// The host inits only on a new width; a taller or shorter page reaches the scene through draw(g, W, H), and the sheet
+// is made again (with its drawing laid on) when the page's height crosses a 512 px step.
 // `rnd(a, b)` is a number in [a, b), as the host hands to init (a [0, 1) generator gives an all but empty sheet).
-export function pencilScene({ canvas, dpr = 1, onPen, rnd }) {
-  let tile = null, pat = null, patG = null, r = rnd, m = null, sheet = null, sg = null, sw = 0, sh = 0, rub = null;
+export function pencilScene({ canvas, dpr = 1, onPen, rnd, view }) {
+  let tile = null, pat = null, patG = null, r = rnd, m = null, sheet = null, sg = null, sw = 0, sh = 0, rub = null, pageH = 0;
 
   const makeSheet = () => {
-    sw = m.W; sh = Math.min(m.H, SHEET_MAX_H);
-    const scale = Math.min(dpr, Math.sqrt(SHEET_MAX_PX / (sw * sh)));
-    sheet = canvas(Math.max(1, Math.round(sw * scale)), Math.max(1, Math.round(sh * scale)));
+    const old = sheet, ow = sw, oh = sh;
+    sw = m.W; sh = Math.ceil(m.H / SHEET_BUCKET) * SHEET_BUCKET;
+    const scale = Math.min(dpr, SHEET_MAX_SIDE / sh, Math.sqrt(SHEET_MAX_PX / (sw * sh)));
+    sheet = canvas(Math.max(1, Math.floor(sw * scale)), Math.max(1, Math.floor(sh * scale)));
     sg = sheet.getContext('2d');
     sg.setTransform(scale, 0, 0, scale, 0, 0);
+    if (old) {
+      sg.drawImage(old, 0, 0, ow, oh);
+      old.width = old.height = 0;   // let the old backing store go now, not at the next GC
+    }
   };
   const out = (fill, x, y, w, h) => {
     sg.save();
@@ -232,12 +250,14 @@ export function pencilScene({ canvas, dpr = 1, onPen, rnd }) {
       if (!r) r = hostRnd;
       if (!tile) tile = dotTile(canvas(DOT, DOT));
       m = pencilModel(W, H, r);   // a new width: a new, clean sheet on the next step
+      pageH = H;
       if (sheet) sheet.width = sheet.height = 0;   // let the old backing store go now, not at the next GC
       sheet = sg = null; rub = null;
     },
     step(dt) {
-      if (!sheet) makeSheet();
-      const s = advancePencil(m, dt, r);
+      m.H = pageH;
+      if (!sheet || Math.ceil(pageH / SHEET_BUCKET) * SHEET_BUCKET !== sh) makeSheet();
+      const s = advancePencil(m, dt, r, view ? view() : undefined);
       if (s.wipe) {
         if (s.wipe.x - EDGE > sw) sg.clearRect(0, 0, sw, sh);
         else {
@@ -261,6 +281,7 @@ export function pencilScene({ canvas, dpr = 1, onPen, rnd }) {
     },
     draw(g, W, H) {
       // the dotted paper, the drawing, the eraser itself
+      pageH = H;
       if (patG !== g) { pat = g.createPattern(tile, 'repeat'); patG = g; }
       g.fillStyle = pat;
       g.fillRect(DOT, DOT, W - DOT, H - DOT);

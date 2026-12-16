@@ -26,11 +26,14 @@ export function mount(root, ctx, { rustle: makeRustle = createRustle } = {}) {
     unsub = ctx.audio.subscribe((s) => { if (s && s.wanted) rustle.need(); });
   }
   const voice = (source) => (rustle ? (kind, speed, dt) => rustle.pen(source, kind, speed, dt) : undefined);
+  const doc = root && root.ownerDocument, h1 = root && root.querySelector && root.querySelector('h1.big');
   if (ctx.live) {
-    ctx.live.use(pencilScene({ canvas: ctx.live.canvas, dpr: ctx.live.dpr, onPen: voice('bg') }));
+    // the part of the page in the window, in the background canvas's px: new figures come where the reader is
+    const bg = doc && doc.getElementById && doc.getElementById('bg'), win = doc && doc.defaultView;
+    const view = bg && win ? () => { const top = -bg.getBoundingClientRect().top; return { top, bottom: top + win.innerHeight }; } : undefined;
+    ctx.live.use(pencilScene({ canvas: ctx.live.canvas, dpr: ctx.live.dpr, onPen: voice('bg'), view }));
     off.push(() => ctx.live.use(null));
   }
-  const doc = root && root.ownerDocument, h1 = root && root.querySelector && root.querySelector('h1.big');
   if (h1 && doc && doc.defaultView) {
     const pen = mountPen(h1, { doc, win: doc.defaultView, reduced: !!ctx.reducedMotion, onPen: voice('title') });
     off.push(() => pen.stop());

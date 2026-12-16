@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { figure, pickKind, pencilModel, advancePencil, pencilScene } from '../static/js/live/pencil.js';
+import { figure, pickKind, pencilModel, advancePencil, pencilScene, HATCH_VOICE, SHEET_MAX_PX } from '../static/js/live/pencil.js';
 import { mount, unmount } from '../static/js/pages/etudes.js';
 
 const near = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) < e, `${a} vs ${b}`);
@@ -282,15 +282,15 @@ test('pencilScene: before any step it draws only the dotted paper, as a pattern,
   assert.equal(canvas.made.length, 1);
 });
 
-test('pencilScene: the sheet is made on the first step, at most 1250 px tall and 4 Mpx, and the strokes go on it', () => {
+test('pencilScene: the sheet is made on the first step, spans the page in 512 px steps within 8 Mpx, and the strokes go on it', () => {
   const canvas = factory();
   const scene = pencilScene({ canvas, dpr: 2 });
   scene.init(1600, 3000, seeded());
   scene.step(0.31, 0.31);
   assert.equal(canvas.made.length, 2);
   const sheet = canvas.made[1];
-  assert.ok(sheet.width * sheet.height <= 4e6 + 4000, `${sheet.width} x ${sheet.height}`);
-  near(sheet.width / sheet.height, 1600 / 1250, 0.01);
+  assert.ok(sheet.width * sheet.height <= SHEET_MAX_PX + 8000, `${sheet.width} x ${sheet.height}`);
+  near(sheet.width / sheet.height, 1600 / 3072, 0.01);
   for (let i = 0; i < 60; i++) scene.step(1 / 30, 0.31 + i / 30);
   assert.ok(sheet.g.calls.filter((c) => c.op === 'stroke').length > 0, 'strokes on the sheet');
   const g = fakeCtx();
@@ -299,12 +299,137 @@ test('pencilScene: the sheet is made on the first step, at most 1250 px tall and
   const img = g.calls.filter((c) => c.op === 'drawImage');
   assert.equal(img.length, 1);
   assert.equal(img[0].a[0], sheet);
-  assert.deepEqual(img[0].a.slice(1), [0, 0, 1600, 1250]);
+  assert.deepEqual(img[0].a.slice(1), [0, 0, 1600, 3072]);
   // a short page gets a short sheet at the full ratio
   const c2 = factory(), s2 = pencilScene({ canvas: c2, dpr: 2 });
   s2.init(800, 600, seeded());
   s2.step(0.1, 0.1);
-  assert.deepEqual([c2.made[1].width, c2.made[1].height], [1600, 1200]);
+  assert.deepEqual([c2.made[1].width, c2.made[1].height], [1600, 2048]);
+});
+
+test('pencilScene: a very tall page gets a sheet down to its bottom, no more than 8 Mpx and 8192 px high', () => {
+  assert.equal(SHEET_MAX_PX, 8e6);
+  const canvas = factory();
+  const scene = pencilScene({ canvas, dpr: 2 });
+  scene.init(1200, 20000, seeded());
+  scene.step(0.31, 0.31);
+  const sheet = canvas.made[1];
+  assert.ok(sheet.height <= 8192, `${sheet.height}`);
+  assert.ok(sheet.width * sheet.height <= 8e6, `${sheet.width} x ${sheet.height}`);
+  near(sheet.width / sheet.height, 1200 / 20480, 0.002);
+  const g = fakeCtx();
+  scene.draw(g, 1200, 20000);
+  assert.deepEqual(g.calls.find((c) => c.op === 'drawImage').a.slice(1), [0, 0, 1200, 20480]);
+  // the wipe, the fade and the eraser's rub reach the bottom of the sheet
+  for (let i = 0; i < 40; i++) scene.step(1 / 30, 0.31 + i / 30);
+  const fade = sheet.g.calls.find((c) => c.op === 'fillRect' && c.comp === 'destination-out' && c.fill === 'rgba(0,0,0,.012)');
+  assert.deepEqual(fade.a, [0, 0, 1200, 20480]);
+});
+
+test('pencilScene: the page grows or shrinks without an init: the sheet follows in 512 px steps and keeps its drawing', () => {
+  const canvas = factory();
+  let band = { top: 0, bottom: 800 };
+  const scene = pencilScene({ canvas, dpr: 1, view: () => band });
+  scene.init(1000, 2000, seeded());
+  scene.step(0.31, 0.31);
+  const first = canvas.made[1];
+  assert.equal(first.height, 2048);
+  // a fold inside the same bucket: the same sheet
+  scene.draw(fakeCtx(), 1000, 2040);
+  scene.step(1 / 30, 0.34);
+  assert.equal(canvas.made.length, 2);
+  // past the bucket: a taller sheet with the old drawing laid on it, the old store let go
+  scene.draw(fakeCtx(), 1000, 2600);
+  scene.step(1 / 30, 0.37);
+  assert.equal(canvas.made.length, 3);
+  const next = canvas.made[2];
+  assert.equal(next.height, 3072);
+  const copy = next.g.calls.find((c) => c.op === 'drawImage');
+  assert.equal(copy.a[0], first);
+  assert.deepEqual(copy.a.slice(1), [0, 0, 1000, 2048]);
+  assert.deepEqual([first.width, first.height], [0, 0]);
+  const g = fakeCtx();
+  scene.draw(g, 1000, 2600);
+  assert.deepEqual(g.calls.find((c) => c.op === 'drawImage').a, [next, 0, 0, 1000, 3072]);
+  // and the model knows the new height: scrolled below the old bottom, figures come there
+  band = { top: 2200, bottom: 2500 };
+  const before = next.g.calls.length;
+  for (let i = 0; i < 30 * 10; i++) scene.step(1 / 30, 1 + i / 30);
+  const ys = next.g.calls.slice(before).filter((c) => c.op === 'moveTo').map((c) => c.a[1]);
+  assert.ok(ys.some((y) => y > 2100), `lowest ${Math.max(...ys)}`);
+});
+
+test('advancePencil: figures come inside the visible band of the page, 80 px from the sides', () => {
+  const rnd = seeded(17);
+  const m = pencilModel(1200, 8000, rnd);
+  m.limit = 1000;
+  const band = { top: 5000, bottom: 5800 };
+  for (let i = 0; i < 30 * 60; i++) advancePencil(m, 1 / 30, rnd, band);
+  assert.equal(m.marks.length, 12);
+  for (const [x, y] of m.marks) {
+    assert.ok(x >= 80 && x <= 1120, `x ${x}`);
+    assert.ok(y >= 5000 && y <= 5800, `y ${y}`);
+  }
+  // at the very bottom the band is cut at H - 80
+  const b = pencilModel(1200, 8000, rnd);
+  b.limit = 1000;
+  for (let i = 0; i < 30 * 60; i++) advancePencil(b, 1 / 30, rnd, { top: 7500, bottom: 8300 });
+  for (const [, y] of b.marks) assert.ok(y >= 7500 && y <= 8000 - 80, `y ${y}`);
+  // and at the top at 90
+  const t = pencilModel(1200, 8000, rnd);
+  t.limit = 1000;
+  for (let i = 0; i < 30 * 60; i++) advancePencil(t, 1 / 30, rnd, { top: 0, bottom: 700 });
+  for (const [, y] of t.marks) assert.ok(y >= 90 && y <= 700, `y ${y}`);
+});
+
+test('advancePencil: with no band the figures keep to the top of the page', () => {
+  const rnd = seeded(19);
+  const m = pencilModel(1200, 8000, rnd);
+  m.limit = 1000;
+  let low = 0;
+  for (let i = 0; i < 30 * 60; i++) { advancePencil(m, 1 / 30, rnd); for (const [, y] of m.marks) low = Math.max(low, y); }
+  for (const [, y] of m.marks) assert.ok(y >= 90 && y <= 1100 - 80, `y ${y}`);
+  assert.ok(low <= 1020);
+});
+
+test('advancePencil: the eraser picks a place the reader sees when there is one, else any earlier place', () => {
+  const marks = [[100, 100], [200, 5200], [300, 300], [400, 5400], [500, 500], [600, 600]];
+  const band = { top: 5000, bottom: 5800 };
+  const seen = new Set();
+  for (let seed = 1; seed < 40; seed++) {
+    const rnd = seeded(seed);
+    const m = pencilModel(1200, 8000, rnd);
+    m.spawn = 100; m.marks = marks.map((p) => p.slice()); m.nextErase = 0.01;
+    advancePencil(m, 1 / 30, rnd, band);
+    assert.ok([200, 400].includes(m.eraser.x0), `x0 ${m.eraser.x0}`);
+    seen.add(m.eraser.x0);
+  }
+  assert.equal(seen.size, 2);
+  // none in view (the last two do not count): any earlier one
+  const rnd = seeded(3);
+  const m = pencilModel(1200, 8000, rnd);
+  m.spawn = 100; m.marks = [[100, 100], [200, 200], [300, 300], [400, 5400], [500, 5500]]; m.nextErase = 0.01;
+  advancePencil(m, 1 / 30, rnd, band);
+  assert.ok([100, 200, 300].includes(m.eraser.x0), `x0 ${m.eraser.x0}`);
+});
+
+test('advancePencil: hatching speaks at HATCH_VOICE of its pen speed, every other figure at full', () => {
+  assert.equal(HATCH_VOICE, 0.1);
+  assert.equal(figure('hatch', 500, 400, seeded()).voice, HATCH_VOICE);
+  for (const kind of ['curve', 'circle', 'scribble', 'stack']) assert.equal(figure(kind, 500, 400, seeded()).voice, 1, kind);
+  // a model whose every pick in [0, 1) is `pick`: the first figure is pickKind(pick)
+  const run = (pick) => {
+    const base = seeded(23), rnd = (a, b) => (a === 0 && b === 1 ? pick : base(a, b));
+    const m = pencilModel(1200, 3000, rnd);
+    m.limit = 1; m.spawn = 0; m.nextErase = 1e9;
+    let sum = advancePencil(m, 1 / 30, rnd).lead / 30;
+    const s = m.strokes[0];
+    while (m.strokes.length) sum += advancePencil(m, 1 / 30, rnd).lead / 30;
+    return { sum, len: s.lens.reduce((a, b) => a + b, 0) };
+  };
+  const h = run(0.7), c = run(0.1);
+  near(h.sum, HATCH_VOICE * h.len, 1e-6);
+  near(c.sum, c.len, 1e-6);
 });
 
 test('pencilScene: a new init (a new width) gives a new clean sheet on the next step', () => {
@@ -370,6 +495,24 @@ test('Études mounts the pencil and unmount takes it away', () => {
   unmount();
   assert.equal(used.length, 2, 'a second unmount does nothing');
   assert.doesNotThrow(() => mount(root, {}), 'a page without the live host still mounts');
+  unmount();
+});
+
+test('Études hands the pencil the part of the page in the window, read from the #bg canvas', () => {
+  const used = [], made = [];
+  const live = { use: (s) => used.push(s), pointer: () => null, canvas: (w, h) => { const c = fakeCanvas(w, h); made.push(c); return c; }, dpr: 1 };
+  let top = -5000;
+  const bg = { getBoundingClientRect: () => ({ top, left: 0, width: 1200, height: 8000 }) };
+  const doc = { getElementById: (id) => (id === 'bg' ? bg : null), defaultView: { innerHeight: 800 } };
+  const root = { ownerDocument: doc, querySelectorAll: () => [], querySelector: () => null };
+  mount(root, { live });
+  const scene = used[0];
+  scene.init(1200, 8000, seeded(29));
+  for (let i = 0; i < 30 * 20; i++) scene.step(1 / 30, i / 30);
+  const ys = made[1].g.calls.filter((c) => c.op === 'moveTo').map((c) => c.a[1]);
+  assert.ok(ys.length > 0);
+  // figures reach at most ~300 px from their place
+  for (const y of ys) assert.ok(y >= 5000 - 320 && y <= 5800 + 320, `y ${y}`);
   unmount();
 });
 
