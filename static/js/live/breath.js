@@ -1,7 +1,7 @@
 // The breathing paper: one fixed layer over the living background and under the page, on every tab. A 180 px tile of
 // black and white specks with random alpha, laid as its background at a faint opacity; three times a second the tile
-// jumps to a random offset, so the paper seems to breathe. The shuffle waits on a hidden tab and under the boot screen
-// (the grain itself shows: it is the paper); under reduced motion the paper stays still. Time and randomness come in
+// jumps to a random offset, so the paper seems to breathe, the boot screen included. The shuffle waits only on a hidden
+// tab; under reduced motion the paper stays still. Time and randomness come in
 // from outside, so it runs in node tests.
 
 export const GRAIN_TILE = 180;
@@ -23,8 +23,8 @@ export function noiseTile(canvas, rnd = defaultRnd) {
   return canvas;
 }
 
-// the shell's own pause: a hidden browser tab, or the boot screen still up
-export const pausedOf = (doc) => () => !!doc.hidden || doc.documentElement.classList.contains('boot');
+// the only pause: a hidden browser tab (the boot screen breathes too)
+export const pausedOf = (doc) => () => !!doc.hidden;
 
 // moves `el`'s background to a random whole-pixel offset GRAIN_FPS times a second. Returns { stop }.
 export function breathe(el, { raf, now, paused = () => false, reduced = false, rnd = defaultRnd }) {

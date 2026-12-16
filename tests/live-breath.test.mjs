@@ -59,7 +59,7 @@ test('the grain moves GRAIN_FPS times a second, to whole-pixel offsets inside th
   }
 });
 
-test('a hidden tab or the boot screen holds the grain where it is, and it goes on after', () => {
+test('a hidden tab holds the grain where it is, and it goes on after', () => {
   let hide = true;
   const s = setup({ paused: () => hide });
   s.run(2000);
@@ -69,16 +69,16 @@ test('a hidden tab or the boot screen holds the grain where it is, and it goes o
   assert.ok(s.moves.length > 4);
 });
 
-test('the pause is a hidden tab or html.boot', () => {
+test('the pause is a hidden tab only: the boot screen breathes too', () => {
   const classes = new Set(['js']);
   const doc = { hidden: false, documentElement: { classList: { contains: (c) => classes.has(c) } } };
   const paused = pausedOf(doc);
   assert.equal(paused(), false);
-  classes.add('boot'); assert.equal(paused(), true);
-  classes.delete('boot'); doc.hidden = true; assert.equal(paused(), true);
+  classes.add('boot'); assert.equal(paused(), false);
+  doc.hidden = true; assert.equal(paused(), true);
 });
 
-test('under the boot screen the mounted grain is painted but does not move', () => {
+test('under the boot screen the mounted grain is painted and breathes', () => {
   const classes = new Set(['js', 'boot']);
   const moves = [], style = { set backgroundPosition(v) { moves.push(v); } };
   const doc = {
@@ -91,10 +91,7 @@ test('under the boot screen the mounted grain is painted but does not move', () 
   assert.equal(style.backgroundImage, 'url(data:image/png;base64,TILE)');
   assert.equal(Number(style.opacity), GRAIN_OPACITY);
   for (; clock < 2000; clock += 16) queue.splice(0).forEach((fn) => fn());
-  assert.equal(moves.length, 1);
-  classes.delete('boot');
-  for (; clock < 4000; clock += 16) queue.splice(0).forEach((fn) => fn());
-  assert.ok(moves.length > 4);
+  assert.ok(moves.length > 4, `${moves.length} moves under boot`);
 });
 
 test('under reduced motion the grain stays still: one place, no frames asked for', () => {
