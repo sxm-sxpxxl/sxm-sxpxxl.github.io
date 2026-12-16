@@ -5,6 +5,9 @@
 export const FRAME_MS = 1000 / 30;
 export const MAX_DT = 0.1;   // after a hidden spell the scene advances by this much, not by the whole gap
 const MAX_SIDE = 8192;       // a very tall page lowers the pixel ratio instead of asking for a huge canvas
+export const MAX_AREA = 8e6; // nor more pixels than this in all (the canvas is the window wide and the page tall)
+export const BUCKET = 512;   // the backing store's height goes up in steps of this many CSS px, so a fold does not
+                             // reallocate it on every tick; the drawing is stretched onto the CSS box exactly
 
 const defaultRnd = (a, b) => a + Math.random() * (b - a);
 
@@ -27,8 +30,13 @@ export function createLiveHost({ canvas, raf, now, dpr = 1, reduced = false, hid
   const g = canvas && canvas.getContext ? canvas.getContext('2d') : null;
   if (!g) return { use() {}, resize: () => false, stop() {} };
 
-  let scene = null, ready = false, gen = 0, last = null, t = 0, W = 0, H = 0, scale = 1, warned = false;
+  let scene = null, ready = false, gen = 0, last = null, t = 0, W = 0, H = 0, warned = false;
   const measure = size || (() => canvas.getBoundingClientRect());
+  // the backing store: assigned only when it changes, since every assignment clears and reallocates it
+  const store = (w, h) => {
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+  };
 
   // refits the canvas to the container; returns null when nothing changed, else { wide } (did the width change)
   const fit = (force) => {
@@ -38,9 +46,9 @@ export function createLiveHost({ canvas, raf, now, dpr = 1, reduced = false, hid
     const wide = force || Math.abs(w - W) >= 1;
     if (!force && !wide && Math.abs(h - H) < 1) return null;
     W = w; H = h;
-    scale = Math.min(dpr, MAX_SIDE / Math.max(W, H));
-    canvas.width = Math.round(W * scale);
-    canvas.height = Math.round(H * scale);
+    const hb = Math.ceil(H / BUCKET) * BUCKET;   // the scale follows the bucket too, or the width would change on every tick
+    const scale = Math.min(dpr, MAX_SIDE / Math.max(W, hb), Math.sqrt(MAX_AREA / (W * hb)));
+    store(Math.max(1, Math.round(W * scale)), Math.max(1, Math.round(hb * scale)));
     return { wide };
   };
   // a scene that throws must not take the page with it: warn once, drop it, stop the loop
@@ -53,7 +61,7 @@ export function createLiveHost({ canvas, raf, now, dpr = 1, reduced = false, hid
     }
   };
   const paint = () => guard(() => {
-    g.setTransform(scale, 0, 0, scale, 0, 0);
+    g.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);   // the store onto the page's W x H, whatever its bucket
     g.clearRect(0, 0, W, H);
     scene.draw(g, W, H);
   });
@@ -81,6 +89,8 @@ export function createLiveHost({ canvas, raf, now, dpr = 1, reduced = false, hid
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, canvas.width, canvas.height);
   };
+  // no scene: no pixels at all (the next scene refits from nothing)
+  const empty = () => { W = H = 0; store(0, 0); };
 
   return {
     use(next) {
@@ -88,10 +98,10 @@ export function createLiveHost({ canvas, raf, now, dpr = 1, reduced = false, hid
       scene = next || null;
       ready = false;
       clear();
-      if (scene) begin();
+      if (scene) begin(); else empty();
     },
     resize() {
-      if (!scene) return !!fit(false);   // no scene: the empty canvas still follows the page
+      if (!scene) { empty(); return false; }
       if (!ready) { begin(); return ready; }
       const f = fit(false);
       if (!f) return false;
