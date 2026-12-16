@@ -1,0 +1,135 @@
+// The magnifier over the About portrait: a copy of the page, 1.7 times larger, in a circle with a handle. The mouse
+// moves it over the photo; on a phone a finger on the photo puts it there and drags it, a touch elsewhere hides it.
+// The copy is built lazily, on the first hover or touch, never at mount (the boot screen may still be up).
+
+export const LENS = { R: 95, S: 1.7 };
+
+// where the lens, its contents and its handle go for the point (x, y), counted from the top left of #page
+export function lensPlace(x, y) {
+  const { R, S } = LENS;
+  return {
+    left: x - R,
+    top: y - R,
+    inner: `translate(${R - x * S}px,${R - y * S}px) scale(${S})`,
+    handle: { left: x + R * 0.68, top: y + R * 0.68 - 6 },
+  };
+}
+
+// a deep copy of #page for the lens: without the lens itself (each copy would nest the one before), without ids,
+// inert and hidden from screen readers, laid out at the page's own width
+export function lensCopy(page) {
+  const c = page.cloneNode(true);
+  for (const n of c.querySelectorAll('.lens, .lens-handle')) n.remove();
+  c.removeAttribute('id');
+  for (const n of c.querySelectorAll('[id]')) n.removeAttribute('id');
+  c.setAttribute('inert', '');
+  c.setAttribute('aria-hidden', 'true');
+  c.style.width = `${page.offsetWidth}px`;
+  c.style.maxWidth = 'none';
+  return c;
+}
+
+export function mountLens(root, { doc, win }) {
+  const portrait = root && root.querySelector && root.querySelector('.portrait');
+  if (!portrait) return { stop() {} };
+  const html = doc.documentElement;
+  const booting = () => html.classList.contains('boot');
+  let lens = null, inner = null, handle = null, copyW = -1, stale = true, shown = false;
+  let point = null;   // { x, y } on the screen, and whose it is: 'mouse' or 'touch'
+  let kind = null;
+
+  const over = (x, y) => {
+    const r = portrait.getBoundingClientRect();
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  };
+  function hide() {
+    shown = false;
+    if (lens) { lens.classList.remove('on'); handle.classList.remove('on'); }
+  }
+  function build() {
+    if (!lens) {
+      lens = doc.createElement('div'); lens.className = 'lens';
+      inner = doc.createElement('div'); inner.className = 'lens-in';
+      handle = doc.createElement('div'); handle.className = 'lens-handle';
+      lens.appendChild(inner);
+      root.appendChild(handle);
+      root.appendChild(lens);
+    }
+    // the copy is laid out at the width it was built at, and shows the <details> as they were: build it again
+    if (stale || copyW !== root.offsetWidth) {
+      copyW = root.offsetWidth;
+      inner.replaceChildren(lensCopy(root));
+      stale = false;
+    }
+  }
+  // show the lens at the screen point, or hide it when the point is off the photo
+  function show(x, y) {
+    if (!over(x, y)) { hide(); return; }
+    build();
+    const r = root.getBoundingClientRect();
+    const p = lensPlace(x - r.left, y - r.top);
+    lens.style.left = `${p.left}px`; lens.style.top = `${p.top}px`;
+    inner.style.transform = p.inner;
+    handle.style.left = `${p.handle.left}px`; handle.style.top = `${p.handle.top}px`;
+    handle.style.transform = 'rotate(45deg)';
+    lens.classList.add('on'); handle.classList.add('on');
+    shown = true;
+  }
+
+  const onMove = (e) => {
+    if (booting() || e.pointerType === 'touch') return;
+    kind = 'mouse'; point = { x: e.clientX, y: e.clientY };
+    show(point.x, point.y);
+  };
+  // the page scrolls under a still mouse: what is under the cursor changed
+  const onScroll = () => {
+    if (booting() || kind !== 'mouse' || !point) return;
+    show(point.x, point.y);
+  };
+  const onLeave = (e) => {
+    if (e.pointerType === 'touch' || kind !== 'mouse') return;
+    point = null; hide();
+  };
+  const onTouchDown = (e) => {
+    if (booting() || e.pointerType !== 'touch') return;
+    if (portrait.setPointerCapture) portrait.setPointerCapture(e.pointerId);
+    kind = 'touch'; point = { x: e.clientX, y: e.clientY };
+    show(point.x, point.y);
+  };
+  const onTouchMove = (e) => {
+    if (booting() || e.pointerType !== 'touch' || kind !== 'touch') return;
+    point = { x: e.clientX, y: e.clientY };
+    show(point.x, point.y);
+  };
+  // a touch outside the photo hides the lens; the scroll it starts goes on (no preventDefault)
+  const onDocDown = (e) => {
+    if (booting() || e.pointerType !== 'touch' || over(e.clientX, e.clientY)) return;
+    hide();
+  };
+  // a group of the credits opened or closed: the copy is out of date. A <details> inside the copy is not the page
+  const onToggle = (e) => {
+    if (booting() || (lens && e.target && lens.contains(e.target))) return;
+    stale = true;
+    if (shown) build();   // on the screen now: a fresh copy in the same place
+  };
+
+  const on = [
+    [win, 'pointermove', onMove],
+    [win, 'scroll', onScroll],
+    [html, 'pointerleave', onLeave],
+    [portrait, 'pointerdown', onTouchDown],
+    [portrait, 'pointermove', onTouchMove],
+    [doc, 'pointerdown', onDocDown],
+    [root, 'toggle', onToggle, true],
+  ];
+  for (const [t, type, fn, capture] of on) t.addEventListener(type, fn, capture ? true : { passive: true });
+
+  return {
+    stop() {
+      for (const [t, type, fn, capture] of on) t.removeEventListener(type, fn, capture ? true : undefined);
+      on.length = 0;
+      if (lens) { lens.remove(); handle.remove(); }
+      lens = inner = handle = null; point = null; shown = false;
+    },
+  };
+}

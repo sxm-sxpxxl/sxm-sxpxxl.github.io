@@ -1,0 +1,288 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { LENS, lensPlace, lensCopy, mountLens } from '../static/js/about/lens.js';
+import { clickKind } from '../static/js/sound/sfx.js';
+
+// A small DOM: elements with classes and attributes, a real deep clone, simple selectors (`tag`, `.a.b`, `[attr]`
+// and comma lists), listeners kept per type, and a rect the test sets (the screen position)
+function matches(n, sel) {
+  return sel.split(',').map((s) => s.trim()).some((s) => {
+    const m = s.match(/^([a-z]*)((?:\.[\w-]+)*)((?:\[[\w-]+\])*)$/);
+    if (!m) throw new Error(`selector ${s}`);
+    const [, tag, cls, attrs] = m;
+    if (tag && n.tag !== tag) return false;
+    for (const c of cls.split('.').filter(Boolean)) if (!n.classList.contains(c)) return false;
+    for (const a of attrs.match(/[\w-]+/g) || []) if (!n.hasAttribute(a)) return false;
+    return true;
+  });
+}
+function listeners() {
+  const L = {};
+  return {
+    L,
+    addEventListener(t, fn, opt) { (L[t] ||= []).push({ fn, capture: opt === true || !!(opt && opt.capture) }); },
+    removeEventListener(t, fn, opt) {
+      const capture = opt === true || !!(opt && opt.capture);
+      L[t] = (L[t] || []).filter((l) => !(l.fn === fn && l.capture === capture));
+    },
+    fire(t, e = {}) {
+      const ev = { type: t, prevented: false, preventDefault() { ev.prevented = true; }, ...e };
+      (L[t] || []).slice().forEach((l) => l.fn(ev));
+      return ev;
+    },
+    count: () => Object.values(L).reduce((s, a) => s + a.length, 0),
+  };
+}
+class El {
+  constructor(tag, { cls = [], attrs = {}, doc = null } = {}) {
+    this.tag = tag; this.ownerDocument = doc; this.parentNode = null; this.children = []; this.style = {};
+    this.attrs = new Map(Object.entries(attrs)); this.cls = new Set(cls); this.rect = null; this.offsetWidth = 0;
+    this.captured = [];
+    const set = this.cls;
+    this.classList = {
+      add: (...c) => c.forEach((x) => set.add(x)), remove: (...c) => c.forEach((x) => set.delete(x)),
+      contains: (c) => set.has(c), toggle: (c, f) => ((f ?? !set.has(c)) ? set.add(c) : set.delete(c)),
+    };
+    Object.assign(this, listeners());
+  }
+  get className() { return [...this.cls].join(' '); }
+  set className(v) { this.cls.clear(); v.split(/\s+/).filter(Boolean).forEach((c) => this.cls.add(c)); }
+  setAttribute(k, v) { this.attrs.set(k, String(v)); }
+  getAttribute(k) { return this.attrs.has(k) ? this.attrs.get(k) : null; }
+  hasAttribute(k) { return this.attrs.has(k); }
+  removeAttribute(k) { this.attrs.delete(k); }
+  appendChild(c) { if (c.parentNode) c.remove(); c.parentNode = this; this.children.push(c); return c; }
+  replaceChildren(...cs) { for (const c of this.children.slice()) c.remove(); cs.forEach((c) => this.appendChild(c)); }
+  remove() { if (!this.parentNode) return; const p = this.parentNode; p.children = p.children.filter((c) => c !== this); this.parentNode = null; }
+  contains(n) { for (let x = n; x; x = x.parentNode) if (x === this) return true; return false; }
+  all() { return this.children.flatMap((c) => [c, ...c.all()]); }
+  querySelectorAll(sel) { return this.all().filter((n) => matches(n, sel)); }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  getBoundingClientRect() { return this.rect; }
+  setPointerCapture(id) { this.captured.push(id); }
+  cloneNode(deep) {
+    const c = new El(this.tag, { cls: [...this.cls], attrs: Object.fromEntries(this.attrs), doc: this.ownerDocument });
+    c.style = { ...this.style }; c.rect = this.rect; c.offsetWidth = this.offsetWidth;
+    if (deep) for (const k of this.children) c.appendChild(k.cloneNode(true));
+    return c;
+  }
+}
+const rect = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top });
+
+// #page at (100, 50) on the screen, 900 px wide; the portrait at (600, 250), 300 × 400; a credits group below
+function aboutPage({ boot = false } = {}) {
+  const doc = Object.assign(listeners(), { documentElement: null });
+  doc.documentElement = new El('html', { cls: boot ? ['js', 'boot'] : ['js'], doc });
+  doc.createElement = (t) => new El(t, { doc });
+  const win = listeners();
+  const make = (tag, opts, kids = []) => { const e = new El(tag, { ...opts, doc }); kids.forEach((k) => e.appendChild(k)); return e; };
+  const img = make('img', { attrs: { src: '/img/about/portrait.jpg', alt: 'Alexey Pestov' } });
+  const portrait = make('div', { cls: ['portrait', 'photo'] }, [img]);
+  const details = make('details', { cls: ['cr-more'] }, [make('summary', {})]);
+  const p = make('div', { cls: ['page', 'on'], attrs: { id: 'p-about' } }, [
+    make('div', { cls: ['two'] }, [make('p', { attrs: { id: 'x1' } }), portrait]),
+    make('div', { cls: ['cr'] }, [details]),
+  ]);
+  const root = make('main', { attrs: { id: 'page', tabindex: '-1' } }, [p]);
+  root.rect = rect(100, 50, 900, 2000); root.offsetWidth = 900;
+  portrait.rect = rect(600, 250, 300, 400);
+  img.rect = portrait.rect;
+  // scrolling moves everything up by dy on the screen
+  const scroll = (dy) => { root.rect = rect(100, root.rect.top - dy, 900, 2000); portrait.rect = rect(600, portrait.rect.top - dy, 300, 400); win.fire('scroll'); };
+  return { doc, win, root, portrait, img, details, scroll };
+}
+const lensOf = (s) => s.root.children.find((c) => c.classList.contains('lens')) || null;
+const handleOf = (s) => s.root.children.find((c) => c.classList.contains('lens-handle')) || null;
+const copyOf = (s) => { const l = lensOf(s); return l ? (l.querySelector('.lens-in').children[0] || null) : null; };
+const isOn = (s) => !!lensOf(s) && lensOf(s).classList.contains('on') && handleOf(s).classList.contains('on');
+const mouse = (s, x, y) => s.win.fire('pointermove', { pointerType: 'mouse', clientX: x, clientY: y, pointerId: 1 });
+const touch = (s, on, type, x, y) => on.fire(type, { pointerType: 'touch', clientX: x, clientY: y, pointerId: 7, target: on });
+
+test('LENS: a 190 px circle, 1.7 times larger', () => {
+  assert.deepEqual(LENS, { R: 95, S: 1.7 });
+});
+
+test('lensPlace: the circle centred on the point, the copy shifted so that point is in the middle, the handle at 45°', () => {
+  assert.deepEqual(lensPlace(200, 300), {
+    left: 105, top: 205, inner: 'translate(-245px,-415px) scale(1.7)', handle: { left: 264.6, top: 358.6 },
+  });
+});
+
+test('lensCopy: a deep copy of the page without ids, inert, hidden from readers, as wide as the page, without the lens', () => {
+  const s = aboutPage();
+  const old = new El('div', { cls: ['lens'] }); old.appendChild(new El('div', { cls: ['lens-in'] })).appendChild(s.root.cloneNode(true));
+  s.root.appendChild(old); s.root.appendChild(new El('div', { cls: ['lens-handle'] }));
+  const c = lensCopy(s.root);
+  assert.notEqual(c, s.root);
+  assert.equal(c.hasAttribute('id'), false);
+  assert.equal(c.querySelectorAll('[id]').length, 0);
+  assert.ok(c.hasAttribute('inert'));
+  assert.equal(c.getAttribute('aria-hidden'), 'true');
+  assert.equal(c.style.width, '900px');
+  assert.equal(c.querySelectorAll('.lens, .lens-handle').length, 0);
+  assert.equal(c.querySelectorAll('.portrait').length, 1, 'the portrait is in the copy');
+  assert.equal(s.root.querySelectorAll('[id]').length > 0, true, 'the page keeps its ids');
+});
+
+test('mouse: over the portrait the lens shows under the cursor; the copy is built on the first hover, once', () => {
+  const s = aboutPage();
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win });
+  assert.equal(lensOf(s), null, 'nothing is built at mount');
+  mouse(s, 700, 350);   // page point (600, 300)
+  assert.ok(isOn(s));
+  const p = lensPlace(600, 300);
+  assert.equal(lensOf(s).style.left, `${p.left}px`);
+  assert.equal(lensOf(s).style.top, `${p.top}px`);
+  assert.equal(lensOf(s).querySelector('.lens-in').style.transform, p.inner);
+  assert.equal(handleOf(s).style.left, `${p.handle.left}px`);
+  assert.equal(handleOf(s).style.top, `${p.handle.top}px`);
+  const copy = copyOf(s);
+  assert.ok(copy && copy.querySelector('.portrait'));
+  mouse(s, 710, 360);
+  assert.equal(copyOf(s), copy, 'the second hover keeps the copy');
+  assert.equal(lensOf(s).style.left, `${lensPlace(610, 310).left}px`);
+  lens.stop();
+});
+
+test('mouse: off the photo the lens hides; scrolling under a still mouse places it again by the last cursor point', () => {
+  const s = aboutPage();
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win });
+  mouse(s, 300, 350);
+  assert.ok(!lensOf(s) || !isOn(s), 'not over the photo: nothing shows');
+  assert.equal(copyOf(s), null, 'and nothing is built');
+  mouse(s, 700, 500);   // page point (600, 450)
+  assert.ok(isOn(s));
+  s.scroll(100);        // the cursor stands, the page moves up: under it is page point (600, 550)
+  assert.ok(isOn(s));
+  assert.equal(lensOf(s).style.top, `${lensPlace(600, 550).top}px`);
+  s.scroll(100);        // the photo has gone up from under the cursor
+  assert.ok(!isOn(s));
+  mouse(s, 700, 400);
+  assert.ok(isOn(s));
+  mouse(s, 950, 400);   // right of the photo
+  assert.ok(!isOn(s));
+  lens.stop();
+});
+
+test('mouse: a new page width or an opened <details> builds the copy again', () => {
+  const s = aboutPage();
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win });
+  mouse(s, 700, 350);
+  const first = copyOf(s);
+  s.root.offsetWidth = 700;
+  mouse(s, 701, 350);
+  const second = copyOf(s);
+  assert.notEqual(second, first, 'the width changed');
+  assert.equal(second.style.width, '700px');
+  mouse(s, 702, 350);
+  assert.equal(copyOf(s), second);
+  s.details.setAttribute('open', '');
+  s.root.fire('toggle', { target: s.details });
+  mouse(s, 703, 350);
+  const third = copyOf(s);
+  assert.notEqual(third, second, 'a details opened');
+  assert.ok(third.querySelector('details').hasAttribute('open'));
+  assert.equal(third.querySelectorAll('.lens, .lens-handle').length, 0, 'no lens inside the copy after two rebuilds');
+  assert.equal(s.root.querySelectorAll('.lens').length, 1, 'one lens on the page');
+  // a <details> inside the copy that announces itself is not a change of the page
+  s.root.fire('toggle', { target: third.querySelector('details') });
+  mouse(s, 704, 350);
+  assert.equal(copyOf(s), third);
+  lens.stop();
+});
+
+test('touch: a finger on the photo puts the lens there and drags it; a touch outside hides it and still scrolls', () => {
+  const s = aboutPage();
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win });
+  const down = touch(s, s.portrait, 'pointerdown', 650, 300);   // page point (550, 250)
+  assert.ok(isOn(s));
+  assert.deepEqual(s.portrait.captured, [7], 'the finger is captured by the photo');
+  assert.equal(lensOf(s).style.left, `${lensPlace(550, 250).left}px`);
+  touch(s, s.portrait, 'pointermove', 700, 500);
+  assert.ok(isOn(s));
+  assert.equal(lensOf(s).style.top, `${lensPlace(600, 450).top}px`);
+  assert.equal(down.prevented, false);
+  // the document also hears the finger that went down on the photo: it does not hide the lens
+  touch(s, s.doc, 'pointerdown', 700, 500);
+  assert.ok(isOn(s));
+  touch(s, s.portrait, 'pointerup', 700, 500);
+  assert.ok(isOn(s), 'the lens stays where the finger left it');
+  s.scroll(80);
+  assert.equal(lensOf(s).style.top, `${lensPlace(600, 450).top}px`, 'a parked lens scrolls with the page');
+  const out = touch(s, s.doc, 'pointerdown', 200, 300);
+  assert.ok(!isOn(s), 'a touch outside the photo hides it');
+  assert.equal(out.prevented, false, 'and does not stop the scroll');
+  lens.stop();
+});
+
+test('touch moves on the window are not the mouse', () => {
+  const s = aboutPage();
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win });
+  s.win.fire('pointermove', { pointerType: 'touch', clientX: 700, clientY: 350, pointerId: 7 });
+  assert.equal(lensOf(s), null);
+  lens.stop();
+});
+
+test('under the boot screen the lens answers nothing and builds nothing', () => {
+  const s = aboutPage({ boot: true });
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win });
+  mouse(s, 700, 350);
+  touch(s, s.portrait, 'pointerdown', 700, 350);
+  s.root.fire('toggle', { target: s.details });
+  assert.equal(lensOf(s), null);
+  assert.deepEqual(s.portrait.captured, []);
+  s.doc.documentElement.classList.remove('boot');
+  mouse(s, 700, 350);
+  assert.ok(isOn(s), 'once the boot ends it works');
+  lens.stop();
+});
+
+test('stop() removes the lens, the handle and the copy and every listener', () => {
+  const s = aboutPage();
+  const before = s.win.count() + s.doc.count() + s.root.count() + s.portrait.count() + s.doc.documentElement.count();
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win });
+  touch(s, s.portrait, 'pointerdown', 700, 350);
+  assert.ok(isOn(s));
+  lens.stop();
+  assert.equal(lensOf(s), null);
+  assert.equal(handleOf(s), null);
+  assert.equal(s.root.querySelectorAll('.lens, .lens-in, .lens-handle').length, 0);
+  assert.equal(s.win.count() + s.doc.count() + s.root.count() + s.portrait.count() + s.doc.documentElement.count(), before);
+  mouse(s, 700, 350);
+  assert.equal(lensOf(s), null, 'nothing comes back after stop');
+  assert.doesNotThrow(() => lens.stop(), 'a second stop is harmless');
+});
+
+test('stop() after the page was wiped does not throw', () => {
+  const s = aboutPage();
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win });
+  mouse(s, 700, 350);
+  s.root.replaceChildren();
+  assert.doesNotThrow(() => lens.stop());
+});
+
+test('a page without a portrait mounts nothing', () => {
+  const s = aboutPage();
+  s.portrait.remove();
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win });
+  mouse(s, 700, 350);
+  assert.equal(lensOf(s), null);
+  lens.stop();
+});
+
+test('the about page mounts the lens and unmount takes it away', async () => {
+  const s = aboutPage();
+  s.doc.defaultView = s.win;
+  const { mount, unmount } = await import('../static/js/pages/about.js');
+  mount(s.root, {});
+  mouse(s, 700, 350);
+  assert.ok(isOn(s));
+  unmount();
+  assert.equal(lensOf(s), null);
+  assert.equal(s.win.count() + s.doc.count() + s.root.count() + s.portrait.count() + s.doc.documentElement.count(), 0);
+});
+
+test('clickKind: a touch or a click on the portrait picture is not a click', () => {
+  const img = { matches: () => false, closest: () => null, dataset: {} };
+  assert.equal(clickKind(img, 'about'), null);
+});

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readPage, textOf } from './helpers/site.mjs';
+import { readPage, readOut, textOf } from './helpers/site.mjs';
+import { readFileSync } from 'node:fs';
 
 // textOf puts a space where a tag was, so a link followed by a full stop reads "Tools .": close that gap
 const prose = (html) => textOf(html).replace(/ ([.,’])/g, '$1');
@@ -49,4 +50,26 @@ test('credits: groups, lead, links in a new tab, licences', () => {
   assert.match(html, /href="https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/"[^>]*>CC BY 4\.0</);
   assert.match(html, /href="https:\/\/creativecommons\.org\/publicdomain\/zero\/1\.0\/"[^>]*>CC0</);
   assert.match(html, /href="https:\/\/freesound\.org\/s\/126088\/"/);
+});
+test('the portrait is styled by classes only, so the lens copy (without ids) looks the same', () => {
+  const src = readFileSync('sass/_about.scss', 'utf8').replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  const sels = [...src.matchAll(/([^{};]+)\{/g)].map((m) => m[1].trim()).filter((s) => s.includes('#'));
+  for (const s of sels) assert.doesNotMatch(s, /\.two|\.portrait|\.ab-text|\.acts/, s);
+});
+test('the lens styles: a 190 px circle that lets the pointer through, a handle, the photo keeps the finger', () => {
+  const css = readOut('main.css');
+  assert.match(css, /\.js \.portrait\s*\{[^}]*touch-action:\s*none/);
+  const lens = css.match(/\.lens\s*\{([^}]*)\}/)?.[1] ?? '';
+  for (const p of [/width:\s*190px/, /height:\s*190px/, /border-radius:\s*50%/, /pointer-events:\s*none/, /overflow:\s*hidden/, /background:\s*var\(--ground\)/,
+    /border:\s*2px solid color-mix\(in srgb, var\(--ink\) 55%, (transparent|rgba\(0,\s*0,\s*0,\s*0\))\)/, /0 10px 40px rgba\(0,\s*0,\s*0,\s*\.45\)/]) assert.match(lens, p);
+  const handle = css.match(/\.lens-handle\s*\{([^}]*)\}/)?.[1] ?? '';
+  for (const p of [/width:\s*70px/, /height:\s*12px/, /border-radius:\s*6px/, /pointer-events:\s*none/, /var\(--ink\) 45%/]) assert.match(handle, p);
+  assert.match(css, /\.lens\.on\s*,\s*\.lens-handle\.on\s*\{[^}]*display:\s*block/);
+});
+test('#page clips sideways (clip, not hidden: hidden would break sticky and the anchors), so the lens at the edge adds no scroll', () => {
+  const css = readOut('main.css');
+  const page = [...css.matchAll(/(?:^|[}\s])#page\s*\{([^}]*)\}/g)].map((m) => m[1]).join(';');
+  assert.match(page, /overflow-x:\s*clip/);
+  assert.match(page, /position:\s*relative/);
+  assert.doesNotMatch(page, /overflow(-x)?:\s*hidden/);
 });

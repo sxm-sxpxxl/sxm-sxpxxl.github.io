@@ -120,6 +120,9 @@ h1.big { font-weight: 900; font-size: 104px; line-height: .9; letter-spacing: -.
 // pages and section rows
 .page { display: none; }
 .page.on { display: block; }
+// the page holds the About lens; it clips sideways so the lens at a phone's edge adds no scroll (clip, not hidden:
+// hidden would break position: sticky and scrolling to anchors)
+#page { position: relative; overflow-x: clip; }
 #page.enter { animation: fade .25s ease-out; }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 .row { display: grid; grid-template-columns: 1fr 3fr; padding: 0 32px; }
