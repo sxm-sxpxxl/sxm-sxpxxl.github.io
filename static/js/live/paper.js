@@ -1,4 +1,4 @@
-// The paper grain shared by the still scenes (and the lamp and the pencil sheet): a 160 px tile of grey noise, laid
+// The paper grain shared by the still scenes and the lamp: a 160 px tile of grey noise, laid
 // over the page as a pattern. Randomness comes in as an argument, so the tile is the same for the same rnd.
 
 export const GRAIN = 160;

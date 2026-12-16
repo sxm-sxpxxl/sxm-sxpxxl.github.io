@@ -372,3 +372,50 @@ test('Études mounts the pencil and unmount takes it away', () => {
   assert.doesNotThrow(() => mount(root, {}), 'a page without the live host still mounts');
   unmount();
 });
+
+// the host hands scenes rnd(a, b), a number in [a, b) (host.js defaultRnd); a [0, 1) generator that ignores a and b
+// gives a sheet limit of 0 or 1 and a sweep nearly every frame, which looks like "no figures"
+test('end to end: 10 s at 30 fps with the host rnd(a, b) draw every started figure onto the sheet, second by second', () => {
+  const canvas = factory();
+  const scene = pencilScene({ canvas, dpr: 1 });
+  scene.init(1000, 900, (a, b) => a + Math.random() * (b - a));
+  const strokesBySecond = [];
+  let leadSteps = 0;
+  const lead = pencilScene({ canvas: factory(), dpr: 1, onPen: (k, v) => { if (k === 'lead' && v > 0) leadSteps++; } });
+  lead.init(1000, 900, seeded(13));
+  for (let i = 0; i < 300; i++) {
+    scene.step(1 / 30, i / 30);
+    lead.step(1 / 30, i / 30);
+    if (i % 30 === 29) strokesBySecond.push(canvas.made[1].g.calls.filter((c) => c.op === 'stroke').length);
+  }
+  for (let s = 1; s < 10; s++) assert.ok(strokesBySecond[s] > strokesBySecond[s - 1], `new strokes in second ${s + 1}: ${strokesBySecond}`);
+  assert.ok(leadSteps > 200, `the pen moves in ${leadSteps} of 300 steps`);
+  // the model itself: each figure that started has put out its segments as its time went by
+  const rnd = seeded(21), m = pencilModel(1000, 900, rnd);
+  const started = [], out = new Set();
+  for (let i = 0; i < 300; i++) {
+    const before = new Set(m.strokes);
+    const r = advancePencil(m, 1 / 30, rnd);
+    for (const s of m.strokes) if (!before.has(s)) started.push(s);
+    for (const g of r.segs) out.add(g);
+  }
+  assert.ok(started.length >= 5, `${started.length} figures in 10 s`);
+  for (const s of started) if (!m.strokes.includes(s)) assert.ok(s.segs.every((g) => out.has(g)), 'a finished figure put out all its segments');
+});
+
+test('pencilScene: a new init lets go of the old sheet, and the dot pattern is made once per context', () => {
+  const canvas = factory();
+  const scene = pencilScene({ canvas, dpr: 1 });
+  scene.init(1200, 3000, seeded());
+  scene.step(0.31, 0.31);
+  const old = canvas.made[1];
+  scene.init(900, 3000);
+  assert.deepEqual([old.width, old.height], [0, 0]);
+  const g = fakeCtx();
+  scene.draw(g, 900, 3000);
+  scene.draw(g, 900, 3000);
+  assert.equal(g.pats.length, 1);
+  const g2 = fakeCtx();
+  scene.draw(g2, 900, 3000);
+  assert.equal(g2.pats.length, 1);
+});

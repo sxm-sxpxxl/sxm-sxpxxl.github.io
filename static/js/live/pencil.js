@@ -208,8 +208,9 @@ export function dotTile(canvas) {
 // `canvas(w, h)` makes an off-screen canvas (ctx.live.canvas); `onPen(kind, speed, dt)` hears the pen ('lead') and the
 // eraser or the sweep ('rub') on every step. The sheet is made on the first step, not in init: init runs at mount,
 // under the boot screen too, and the host takes no steps until the boot is over.
+// `rnd(a, b)` is a number in [a, b), as the host hands to init (a [0, 1) generator gives an all but empty sheet).
 export function pencilScene({ canvas, dpr = 1, onPen, rnd }) {
-  let tile = null, r = rnd, m = null, sheet = null, sg = null, sw = 0, sh = 0, rub = null;
+  let tile = null, pat = null, patG = null, r = rnd, m = null, sheet = null, sg = null, sw = 0, sh = 0, rub = null;
 
   const makeSheet = () => {
     sw = m.W; sh = Math.min(m.H, SHEET_MAX_H);
@@ -231,6 +232,7 @@ export function pencilScene({ canvas, dpr = 1, onPen, rnd }) {
       if (!r) r = hostRnd;
       if (!tile) tile = dotTile(canvas(DOT, DOT));
       m = pencilModel(W, H, r);   // a new width: a new, clean sheet on the next step
+      if (sheet) sheet.width = sheet.height = 0;   // let the old backing store go now, not at the next GC
       sheet = sg = null; rub = null;
     },
     step(dt) {
@@ -259,7 +261,8 @@ export function pencilScene({ canvas, dpr = 1, onPen, rnd }) {
     },
     draw(g, W, H) {
       // the dotted paper, the drawing, the eraser itself
-      g.fillStyle = g.createPattern(tile, 'repeat');
+      if (patG !== g) { pat = g.createPattern(tile, 'repeat'); patG = g; }
+      g.fillStyle = pat;
       g.fillRect(DOT, DOT, W - DOT, H - DOT);
       if (sheet) g.drawImage(sheet, 0, 0, sw, sh);
       if (rub) {
