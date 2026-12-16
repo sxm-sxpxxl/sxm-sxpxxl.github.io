@@ -6,7 +6,7 @@ import { createSound, THEME_OF } from './sound/engine.js';
 import { installSfx } from './sound/sfx.js';
 import { runBoot, sessionStorageOf } from './boot.js';
 import { soundFiles, installSound, safeStorage } from './sound/wire.js';
-import { createLiveHost } from './live/host.js';
+import { createLiveHost, watchSize } from './live/host.js';
 import { trackPointer } from './live/chart.js';
 
 installDragGuard(document);
@@ -41,7 +41,7 @@ const liveHost = createLiveHost({
   hidden: () => document.hidden,
   size: () => px.getBoundingClientRect(),
 });
-if (px && typeof ResizeObserver === 'function') new ResizeObserver(() => liveHost.resize()).observe(px); // the page grows: redraw in that frame
+watchSize(liveHost, { container: px, ResizeObserver: window.ResizeObserver, win: window, fonts: document.fonts }); // the page grows or shrinks: refit and redraw in that frame
 const mouse = trackPointer(window, () => performance.now(), () => px.getBoundingClientRect());
 const live = { use: liveHost.use, pointer: mouse.pointer };
 const mounter = createMounter({ load, root: page, context: (route) => makeContext(window, route, audio, live) });
@@ -74,7 +74,8 @@ function render(next, route, { push }) {
   page.classList.add('enter');
   page.focus({ preventScroll: true });
   scrollToHash(route.hash);
-  mounter.show(route);
+  liveHost.resize(); // the new page has its own height, scene or not
+  mounter.show(route).then(() => liveHost.resize()); // and the module may change it once mounted
 }
 
 function onSamePage(route, { push }) {
@@ -98,4 +99,4 @@ document.addEventListener('click', (e) => {
 addEventListener('popstate', () => go(location.href, { push: false }));
 
 const first = routeOf(location.href, origin);
-if (first) mounter.show(first);
+if (first) mounter.show(first).then(() => liveHost.resize());

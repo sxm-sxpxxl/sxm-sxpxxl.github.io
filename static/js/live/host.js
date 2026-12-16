@@ -8,6 +8,21 @@ const MAX_SIDE = 8192;       // a very tall page lowers the pixel ratio instead 
 
 const defaultRnd = (a, b) => a + Math.random() * (b - a);
 
+// Keeps the canvas on the page's size. A ResizeObserver on the container is not enough on its own (it may not fire in
+// a background pane, or before late fonts and images settle), so the window's resize and load and the fonts promise
+// refit as well. Returns a stop function.
+export function watchSize(host, { container, ResizeObserver: RO, win, fonts }) {
+  const run = () => host.resize();
+  let ro = null;
+  if (container && typeof RO === 'function') { ro = new RO(run); ro.observe(container); }
+  if (win) { win.addEventListener('resize', run); win.addEventListener('load', run); }
+  if (fonts && fonts.ready && fonts.ready.then) fonts.ready.then(run, () => {});
+  return () => {
+    if (ro) ro.disconnect();
+    if (win) { win.removeEventListener('resize', run); win.removeEventListener('load', run); }
+  };
+}
+
 export function createLiveHost({ canvas, raf, now, dpr = 1, reduced = false, hidden = () => false, size, rnd = defaultRnd }) {
   const g = canvas && canvas.getContext ? canvas.getContext('2d') : null;
   if (!g) return { use() {}, resize: () => false, stop() {} };
@@ -33,6 +48,7 @@ export function createLiveHost({ canvas, raf, now, dpr = 1, reduced = false, hid
     try { fn(); return true; } catch (e) {
       if (!warned) { warned = true; console.warn('live background stopped:', e); }
       gen++; scene = null; ready = false;
+      clear();   // no half-drawn frame stays on the canvas
       return false;
     }
   };

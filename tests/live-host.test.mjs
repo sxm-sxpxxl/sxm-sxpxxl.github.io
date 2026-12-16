@@ -167,7 +167,34 @@ test('a scene that throws is dropped with one warning and the loop stops', () =>
       const n = s.rafCount();
       s.frame(200); s.frame(300);
       assert.equal(s.rafCount(), n, where);
+      assert.equal(s.g.calls.filter((c) => c[0] === 'clearRect').at(-1)[4], 300, where + ': the canvas is cleared');
       assert.equal(warns.length, 1, where);
     }
   } finally { console.warn = orig; }
+});
+
+test('watchSize refits a scene-less canvas through the observer, window events and fonts', async () => {
+  const { watchSize } = await import('../static/js/live/host.js');
+  const s = setup();
+  s.host.use(s.scene); s.host.use(null);
+  let cb = null, disconnected = false;
+  class FakeRO { constructor(fn) { cb = fn; } observe() {} disconnect() { disconnected = true; } }
+  const ev = {};
+  const win = { addEventListener: (t, f) => { ev[t] = f; }, removeEventListener: (t) => { delete ev[t]; } };
+  let fontsDone; const fonts = { ready: new Promise((r) => { fontsDone = r; }) };
+  const stop = watchSize(s.host, { container: {}, ResizeObserver: FakeRO, win, fonts });
+  s.box.height = 1699.39; cb();
+  assert.equal(s.canvas.height, 1699);
+  s.box.height = 1631; cb();
+  assert.equal(s.canvas.height, 1631);
+  s.box.height = 1700; ev.load();
+  assert.equal(s.canvas.height, 1700);
+  s.box.height = 1650; ev.resize();
+  assert.equal(s.canvas.height, 1650);
+  s.box.height = 1600; fontsDone(); await fonts.ready;
+  assert.equal(s.canvas.height, 1600);
+  stop();
+  assert.ok(disconnected && !ev.load && !ev.resize);
+  const bare = watchSize(s.host, { container: null, ResizeObserver: undefined, win: null, fonts: null });
+  bare();
 });
