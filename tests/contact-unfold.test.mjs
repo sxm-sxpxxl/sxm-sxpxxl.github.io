@@ -152,6 +152,7 @@ test('contact: a product switch mid-unfold finishes the opening; the record stay
     s.prodSpans[1].fire('click');
     const [a] = animates(s);
     assert.equal(a.finishes, 1);
+    assert.equal(cellMotions(s).length, 2);
     for (const m of cellMotions(s)) assert.equal(m.finishes, 1);
     assert.ok(row.classList.contains('open') && body.classList.contains('open'));
     assert.ok(!row.classList.contains('folding') && !body.classList.contains('folding'));
