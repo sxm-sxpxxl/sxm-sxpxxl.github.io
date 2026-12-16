@@ -4,8 +4,8 @@ lead = "Almost everything you hear on this site was made by these people and sha
 
 # the two links under the "Write to me" button; empty until the author gives them, and an empty one shows no link
 [me]
-linkedin = ""
-github = ""
+linkedin = "https://www.linkedin.com/in/alexey-pestov/"
+github = "https://github.com/sxm-sxpxxl"
 
 [[group]]
 key = "music"

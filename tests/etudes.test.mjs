@@ -21,10 +21,19 @@ test('Études: lead, Hanoi Tower and six earlier études with videos', () => {
 test('Études: an empty repo shows no GitHub link, a filled one does', async () => {
   const { buildWith } = await import('./helpers/site.mjs');
   const { readFileSync } = await import('node:fs');
-  assert.doesNotMatch(readPage('/etudes/'), /GitHub ↗/);
-  const data = readFileSync('data/etudes.toml', 'utf8').replace('repo = ""', 'repo = "https://example.com/r"');
-  const out = buildWith({ 'data/etudes.toml': data });
-  assert.match(readFileSync(`${out}/etudes/index.html`, 'utf8'), /<a class="lnk" href="https:\/\/example.com\/r">GitHub ↗<\/a>/);
+  const src = readFileSync('data/etudes.toml', 'utf8');
+  // the real data: each of the six earlier études links to its own repo
+  const real = [...readPage('/etudes/').matchAll(/<a class="lnk" href="(https:\/\/github\.com\/sxm-sxpxxl\/[\w-]+)">GitHub ↗<\/a>/g)].map(m => m[1]);
+  assert.equal(real.length, 6);
+  assert.deepEqual(real, [...src.matchAll(/^repo = "([^"]+)"/gm)].map(m => m[1]));
+  // blank repos: no link at all
+  const blank = buildWith({ 'data/etudes.toml': src.replace(/^repo = .*$/gm, 'repo = ""') });
+  assert.doesNotMatch(readFileSync(`${blank}/etudes/index.html`, 'utf8'), /GitHub ↗/);
+  // only the first repo filled: exactly one link
+  const one = buildWith({ 'data/etudes.toml': src.replace(/^repo = .*$/gm, 'repo = ""').replace('repo = ""', 'repo = "https://example.com/r"') });
+  const html = readFileSync(`${one}/etudes/index.html`, 'utf8');
+  assert.match(html, /<a class="lnk" href="https:\/\/example.com\/r">GitHub ↗<\/a>/);
+  assert.equal([...html.matchAll(/GitHub ↗/g)].length, 1);
 });
 test('Études: the title is text, with the pen\'s SVG over it hidden from screen readers', () => {
   const html = readPage('/etudes/');
