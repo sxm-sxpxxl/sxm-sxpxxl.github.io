@@ -226,6 +226,31 @@ test('mountPen: the font in, the heading seen: written from nothing, the pen rep
   pen.stop();
 });
 
+test('mountPen: a path is written only when it changes: nothing in the hold, and a finished stroke is left alone', async () => {
+  const s = setup();
+  const pen = mountPen(s.h1, s.opts);
+  await settle();
+  const writes = new Map();
+  for (const e of [...s.ms.children, s.sw]) {
+    const set = e.setAttribute;
+    e.setAttribute = (k, v) => { if (k === 'd') writes.set(e, (writes.get(e) || 0) + 1); set(k, v); };
+  }
+  s.observers[0].send(true);
+  // writing: by the time the third stroke is under way the first is finished and no longer written
+  const first = s.ms.children[0];
+  s.set((GAP_ENTER + TL.strokes[0].t0 + TL.strokes[0].dur) * 1000 + 20); s.run(0);
+  const done = writes.get(first);
+  for (let i = 0; i < 10; i++) s.run();
+  assert.equal(writes.get(first), done, 'a finished stroke is not rewritten');
+  // the hold: the word whole and the shade in full, frame after frame, with no path written
+  s.set((HOLD_AT + 0.5) * 1000); s.run(0);
+  writes.clear();
+  for (let i = 0; i < 120; i++) s.run();
+  assert.ok(s.frames.size === 1, 'it is still running');
+  assert.equal([...writes.values()].reduce((a, b) => a + b, 0), 0, 'no path data written during the hold');
+  pen.stop();
+});
+
 test('mountPen: the font size is read again on a resize, so a turned phone keeps the pen\'s speed in px', async () => {
   const s = setup();
   let size = '104px';

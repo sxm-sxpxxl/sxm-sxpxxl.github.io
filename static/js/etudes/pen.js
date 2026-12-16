@@ -163,16 +163,19 @@ export function mountPen(h1, { doc, win, now, raf, caf, reduced = false, onPen }
   let alive = true, ok = false, seen = !IO, frame = 0, base = null, last = null, scale = 0, loud = false;
   const off = [];
 
+  // a path's data is written only when it changes (in the hold, and for every finished stroke, it does not)
+  const said = new Map();
+  const put = (e, d) => { if (said.get(e) !== d) { said.set(e, d); e.setAttribute('d', d); } };
   function draw(wt, h) {
     const on = wt !== Infinity;
     svg.classList.toggle('writing', on);
     if (on) {
       TL.strokes.forEach((s, i) => {
         const u = (wt - s.t0) / s.dur;
-        els[i].setAttribute('d', u >= 1 ? full[i] : u <= 0 ? '' : partPath(LINES[i], ease(u) * s.len));
+        put(els[i], u >= 1 ? full[i] : u <= 0 ? '' : partPath(LINES[i], ease(u) * s.len));
       });
     }
-    sw.setAttribute('d', partPath(SWEEP, Math.min(1, h) * SWEEP.len));
+    put(sw, partPath(SWEEP, Math.min(1, h) * SWEEP.len));
   }
   const tell = (kind, v, dt) => { loud = v > 0; if (onPen) onPen(kind, v, dt); };
   function frameAt(t) {
