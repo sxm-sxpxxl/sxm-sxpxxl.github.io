@@ -21,6 +21,9 @@ body[data-tab="sxm"] .px { --lit: var(--cy); --act: var(--or); }
 .px > * { position: relative; }
 // the living background fills the whole window width and the whole page height (the body), under the content column
 #bg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; display: block; }
+// the breathing paper of every tab: fixed over the window, over #bg (it comes after it) and under the content; its tile,
+// opacity and shuffle come from live/breath.js
+.grain { position: fixed; inset: 0; z-index: -1; pointer-events: none; background-repeat: repeat; }
 
 .bar { display: flex; align-items: center; justify-content: space-between; height: 62px; padding: 0 32px; border-bottom: 1px solid transparent; }
 // the line under the header fades into the background at both ends, so on a wide window it does not stop short

@@ -7,11 +7,14 @@ import { installSfx } from './sound/sfx.js';
 import { runBoot } from './boot.js';
 import { soundFiles, installSound, safeStorage } from './sound/wire.js';
 import { createLiveHost, watchSize } from './live/host.js';
+import { mountBreath } from './live/breath.js';
 import { trackPointer } from './live/chart.js';
 import { createNeonSound } from './sound/neon-sound.js';
 import { installTabsFx } from './tabs-fx.js';
 
 installDragGuard(document);
+// the paper of every tab breathes (it shows under the boot screen too; it only moves once the boot is over)
+mountBreath(document, { raf: (fn) => requestAnimationFrame(fn), now: () => performance.now(), reduced: matchMedia('(prefers-reduced-motion: reduce)').matches });
 
 const audio = createSound({
   createContext: () => new (window.AudioContext || window.webkitAudioContext)(),

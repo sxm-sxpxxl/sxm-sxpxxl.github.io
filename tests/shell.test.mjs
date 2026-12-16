@@ -198,7 +198,7 @@ test('the tab transitions of the boot are scoped, so the phone menu keeps its ow
 
 test('the background canvas is the first child of the body and fills it, so it spans the whole window; the column has no ground of its own', () => {
   const html = readPage('/about/');
-  assert.match(html, /<body[^>]*>\s*<canvas id="bg" aria-hidden="true"><\/canvas>\s*<div class="px" id="px">/);
+  assert.match(html, /<body[^>]*>\s*<canvas id="bg" aria-hidden="true"><\/canvas>\s*<div class="grain" id="grain" aria-hidden="true"><\/div>\s*<div class="px" id="px">/);
   const css = readOut('main.css');
   assert.match(css, /(^|\})body\s*\{[^}]*position:\s*relative/);
   assert.match(css, /#bg\s*\{[^}]*position:\s*absolute[^}]*inset:\s*0/);
