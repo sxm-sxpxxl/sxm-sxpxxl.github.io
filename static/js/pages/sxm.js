@@ -1,6 +1,7 @@
 // the sxm tab: products open one at a time, each carousel flips through its frames, a click on a frame shows it full screen.
 // Every listener is added through on() and removed by unmount().
 import { wrapIndex } from '../carousel.js';
+import { chartScene } from '../live/chart.js';
 
 const SWIPE = 40; // px
 
@@ -11,6 +12,14 @@ export function mount(root, ctx) {
     el.addEventListener(type, fn, opts);
     off.push(() => el.removeEventListener(type, fn, opts));
   };
+  // the chart plays behind the page, above the products row (8 px clear of it); the host clears it when this tab unmounts
+  const box = root.closest('.px') || root.ownerDocument.getElementById('px');
+  const row = root.querySelector('.prods')?.closest('.row');
+  if (ctx.live && box) {
+    const limit = () => (row && row.isConnected ? row.getBoundingClientRect().top - box.getBoundingClientRect().top - 8 : null);
+    ctx.live.use(chartScene({ limit, pointer: ctx.live.pointer }));
+    off.push(() => ctx.live.use(null));
+  }
   const prods = [...root.querySelectorAll('.prod')];
   const lb = root.querySelector('#lb');
 

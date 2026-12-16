@@ -8,10 +8,11 @@ export const PAGE_MODULES = {
   contact: () => import('./pages/contact.js'),
 };
 
-export function makeContext(win, route, audio = null) {
+export function makeContext(win, route, audio = null, live = null) {
   return {
     reducedMotion: win.matchMedia('(prefers-reduced-motion: reduce)').matches,
     audio,
+    live,
     now: () => win.performance.now(),
     params: new URLSearchParams(route.search),
     hash: route.hash,

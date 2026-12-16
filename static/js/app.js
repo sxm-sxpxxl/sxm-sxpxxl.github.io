@@ -6,6 +6,8 @@ import { createSound, THEME_OF } from './sound/engine.js';
 import { installSfx } from './sound/sfx.js';
 import { runBoot, sessionStorageOf } from './boot.js';
 import { soundFiles, installSound, safeStorage } from './sound/wire.js';
+import { createLiveHost } from './live/host.js';
+import { trackPointer } from './live/chart.js';
 
 installDragGuard(document);
 
@@ -28,7 +30,21 @@ const page = document.getElementById('page');
 const modules = {};
 const load = async (tab) => (modules[tab] ??= await PAGE_MODULES[tab]());
 const phoneMenu = installPhoneMenu(document.querySelector('.tabs'), { tab: document.body.dataset.tab, reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches });
-const mounter = createMounter({ load, root: page, context: (route) => makeContext(window, route, audio) });
+// the living background: one canvas behind the page; the tab module that wants a scene hands it over in mount() and takes it back in unmount()
+const px = document.getElementById('px');
+const liveHost = createLiveHost({
+  canvas: document.getElementById('bg'),
+  raf: (fn) => requestAnimationFrame(fn),
+  now: () => performance.now(),
+  dpr: Math.min(2, window.devicePixelRatio || 1),
+  reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+  hidden: () => document.hidden,
+  size: () => px.getBoundingClientRect(),
+});
+if (px && typeof ResizeObserver === 'function') new ResizeObserver(() => liveHost.resize()).observe(px); // the page grows: redraw in that frame
+const mouse = trackPointer(window, () => performance.now(), () => px.getBoundingClientRect());
+const live = { use: liveHost.use, pointer: mouse.pointer };
+const mounter = createMounter({ load, root: page, context: (route) => makeContext(window, route, audio, live) });
 
 async function fetchPage(path, signal) {
   const res = await fetch(path, { signal });

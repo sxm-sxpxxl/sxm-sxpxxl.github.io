@@ -26,7 +26,7 @@ test('the metro line states come from the config', () => {
 
 test('the page sits inside the px shell, after the header', () => {
   const html = readPage('/about/');
-  assert.match(html, /<div class="px" id="px">\s*<header class="bar">[\s\S]*<main id="page"[^>]*>[\s\S]*<\/main>\s*(?:<div id="bootlog"[^>]*><\/div>\s*)?<\/div>/);
+  assert.match(html, /<div class="px" id="px">\s*(?:<canvas id="bg" aria-hidden="true"><\/canvas>\s*)?<header class="bar">[\s\S]*<main id="page"[^>]*>[\s\S]*<\/main>\s*(?:<div id="bootlog"[^>]*><\/div>\s*)?<\/div>/);
 });
 
 // Zola 0.23 runs on Tera 2, which has no macros: label, badge and link_or_nothing are components (templates/components.html)
