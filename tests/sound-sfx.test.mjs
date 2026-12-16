@@ -23,11 +23,6 @@ test('clickKind: a tab other than the open one is a tab sound, the open one is s
   assert.equal(clickKind(el({ inside: [TAB], p: 'etudes' }), 'sxm'), 'tab');
 });
 
-test('clickKind: a phone menu item counts as a tab', () => {
-  assert.equal(clickKind(el({ is: [TAB], p: 'metta' }), 'sxm'), 'tab');
-  assert.equal(clickKind(el({ is: [TAB], p: 'sxm' }), 'sxm'), null);
-});
-
 test('clickKind: the sound switch is silent', () => {
   assert.equal(clickKind(el({ is: ['#snd', 'button'] }), 'sxm'), null);
   assert.equal(clickKind(el({ inside: ['#snd', 'button'] }), 'sxm'), null);
@@ -166,24 +161,22 @@ test('installSfx: typing in a field ticks for 120 ms; never on touch, never outs
   doc2.px.fire('input', { target: field(), inputType: 'insertText', isComposing: false });
   doc2.px.fire('focusin', { target: field() });
   assert.equal(audio2.plays.length, 0);
-  assert.deepEqual(audio2.samples, ['neon-crackle']);
+  assert.deepEqual(audio2.samples, []);
 });
 
 test('installSfx: focus in a field loads the click sample only while sound is wanted', () => {
   const doc = fakeDoc(), audio = fakeAudio();
   installSfx(doc, audio, { touch: false });
   doc.px.fire('focusin', { target: field() });
-  assert.deepEqual(audio.samples.filter((n) => n !== 'neon-crackle'), ['ui-click']);
+  assert.deepEqual(audio.samples, ['ui-click']);
   audio.state.wanted = false;
   doc.px.fire('focusin', { target: field() });
-  assert.deepEqual(audio.samples.filter((n) => n !== 'neon-crackle'), ['ui-click']);
+  assert.deepEqual(audio.samples, ['ui-click']);
 });
 
-test('installSfx: the crackle recording is warmed once sound becomes live', () => {
+test('installSfx: the crackle recording is not warmed here (the boot warms it)', () => {
   const doc = fakeDoc(), audio = fakeAudio({ live: false });
   installSfx(doc, audio, { touch: false });
-  audio.subs[0]({ wanted: true, live: false });
+  assert.equal(audio.subs.length, 0);
   assert.equal(audio.samples.length, 0);
-  audio.subs[0]({ wanted: true, live: true });
-  assert.deepEqual(audio.samples, ['neon-crackle']);
 });

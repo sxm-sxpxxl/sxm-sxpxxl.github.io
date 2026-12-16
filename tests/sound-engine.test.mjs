@@ -475,3 +475,83 @@ test('a sample still waiting for a context gives null when sound is turned off',
   t.audio.toggle(); await flush();
   assert.equal(got, null);
 });
+
+test('an off, on and sample while a load waits for the context: the entry that is cached afterwards stays cached', async () => {
+  const t = setup();
+  t.audio.sample('ui-tab'); await flush();       // bytes are in, waiting for a context
+  t.audio.toggle(); t.audio.toggle();            // off (the waiter gets null) and on again, in one go
+  assert.equal(await t.audio.sample('ui-tab'), null, 'the old load gave up');
+  assert.equal((await t.audio.sample('ui-tab')).duration, 0.5);
+  assert.equal((await t.audio.sample('ui-tab')).duration, 0.5);
+  assert.equal(t.fetches.filter((u) => u === URLS.sample['ui-tab']).length, 2, 'the new entry is kept, not fetched again');
+});
+
+test('a hover over a theme that is still sounding while another decodes leaves it alone', async () => {
+  const t = await started();
+  t.ctx.advance(2);
+  const ga = gainOf(t.ctx.sources[0]);
+  t.ctx.decodeMode = 'manual';
+  t.audio.theme('etudes'); await flush();        // etudes pending, sxm still sounds
+  const n = ga.gain.log.length;
+  t.audio.preview('sxm'); await flush();
+  t.audio.endPreview();
+  t.timers.run(3000);
+  assert.equal(ga.gain.log.length, n, 'not ducked, not left');
+  assert.equal(ga.gain.value, 1);
+  assert.ok(!t.ctx.sources[0].stopped);
+  assert.equal(filterOf(t.ctx.sources[0]).frequency.value, 20000);
+});
+
+test('a context that left running is resumed by the next gesture', async () => {
+  const t = await started();
+  assert.equal(t.audio.live(), true);
+  const n = t.ctx.resumeCalls;
+  t.audio.gesture();
+  assert.equal(t.ctx.resumeCalls, n, 'running: nothing to do');
+  t.ctx.state = 'suspended';
+  t.audio.gesture(); await flush();
+  assert.equal(t.ctx.resumeCalls, n + 1);
+  assert.equal(t.ctx.state, 'running');
+  t.ctx.state = 'interrupted';
+  t.ctx.resume = () => Promise.reject(new Error('not allowed'));
+  t.audio.gesture(); await flush();             // a refusal is not an unhandled rejection
+  assert.equal(t.audio.live(), true);
+});
+
+test('a context that cannot be created warns once, not on every gesture', async () => {
+  const warns = [], realWarn = console.warn;
+  console.warn = (...a) => warns.push(a);
+  try {
+    let tries = 0;
+    const audio = createSound({
+      createContext: () => { tries++; throw new Error('no audio'); },
+      fetchBytes: async () => bytesFor(0.5), storage: { getItem: () => null, setItem() {} }, timers: fakeTimers(), files: URLS,
+    });
+    const waiting = audio.sample('ui-tab');
+    await flush();
+    audio.gesture(); audio.gesture(); audio.gesture(); await flush();
+    assert.equal(tries, 1);
+    assert.equal(warns.length, 1);
+    assert.equal(audio.live(), false);
+    assert.equal(await waiting, null, 'a sample waiting for the context gives up');
+  } finally { console.warn = realWarn; }
+});
+
+test('a sample that failed is not fetched again by play(), an explicit sample() may retry', async () => {
+  const warns = [], realWarn = console.warn;
+  console.warn = (...a) => warns.push(a);
+  try {
+    const t = await started();
+    t.ctx.decodeMode = 'fail';
+    const url = URLS.sample['neon-crackle'], count = () => t.fetches.filter((u) => u === url).length;
+    for (let i = 0; i < 3; i++) { assert.equal(t.audio.play('neon-crackle'), null); await flush(); }
+    assert.equal(count(), 1);
+    assert.equal(warns.length, 1);
+    t.ctx.decodeMode = 'ok';
+    assert.equal(t.audio.play('neon-crackle'), null); await flush();
+    assert.equal(count(), 1, 'still remembered');
+    assert.equal((await t.audio.sample('neon-crackle')).duration, 0.5);
+    assert.equal(count(), 2, 'the explicit call tried again');
+    assert.ok(t.audio.play('neon-crackle'), 'and it plays now');
+  } finally { console.warn = realWarn; }
+});

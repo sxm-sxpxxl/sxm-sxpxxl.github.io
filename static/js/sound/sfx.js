@@ -1,7 +1,7 @@
 // The small sounds of the interface: a click, a tab, a tick for every key typed in the form, and the neon crackle
-// (task 5's boot screen calls it). The decisions are pure functions; installSfx only wires them to the page.
+// (the boot screen calls it). The decisions are pure functions; installSfx only wires them to the page.
 
-const TAB_SEL = '.tab[data-p], #mnuOv a[data-p]';
+const TAB_SEL = '.tab[data-p]';
 const CLICKABLE = 'button, a, summary, [role="button"]';
 const FIELD = 'textarea, input:not([type="file"]):not([type="checkbox"]):not([type="radio"])';
 
@@ -76,13 +76,4 @@ export function installSfx(doc, audio, { touch = false, now = () => performance.
       if (r.tick) audio.play('ui-click', { gain: r.tick.gain, rate: r.tick.rate, dur: 0.12 });
     });
   }
-
-  // gesture() warms the two UI recordings; the crackle waits for sound to go live so the boot's first one is heard
-  let warmed = false;
-  const warm = ({ live }) => {
-    if (!live) { warmed = false; return; }
-    if (!warmed) { warmed = true; audio.sample('neon-crackle'); }
-  };
-  audio.subscribe(warm);
-  warm({ live: audio.live() });
 }

@@ -22,7 +22,7 @@ const TAIL = 0.03;
 export function createSound({ createContext, fetchBytes, storage, timers, files }) {
   let on = readPref(storage);
 
-  let ctx = null, master = null, live = false, held = false;
+  let ctx = null, master = null, live = false, held = false, noContext = false;
   let curName = null;            // the theme of the tab the visitor is on (remembered before any gesture)
   let cur = null;                // the player that is (becoming) the playing theme
   let active = [];               // players that entered through play(); the old ones leave when the new one sounds
@@ -159,7 +159,7 @@ export function createSound({ createContext, fetchBytes, storage, timers, files 
   function preview(name) {
     if (!on || !live || held || !name) return;
     const P = player(name);
-    if (!P || P === cur || wall.P === P) return;
+    if (!P || P === cur || wall.P === P || active.includes(P)) return;   // still sounding (an old theme while the new one decodes): leave it be
     endPreview();
     wall.P = P;
     audible().forEach((Q) => vol(Q, DUCK, DUCK_IN));
@@ -179,9 +179,17 @@ export function createSound({ createContext, fetchBytes, storage, timers, files 
 
   // ---- the context ----
   function start() {   // inside a gesture
-    if (!on || live) return;
+    if (!on || noContext) return;
+    if (live) {   // the browser may have suspended or interrupted the context since (a phone call, a background tab)
+      if (ctx && ctx.state !== 'running') { try { Promise.resolve(ctx.resume()).catch(() => {}); } catch { /* ignore */ } }
+      return;
+    }
     if (!ctx) {
-      try { ctx = createContext(); } catch (e) { ctx = null; warn('no audio context', e); return; }
+      try { ctx = createContext(); } catch (e) {
+        ctx = null; noContext = true; warn('no audio context', e);   // once: a browser without one will not grow one
+        for (const r of ctxWaiters.splice(0)) r(null);
+        return;
+      }
       master = ctx.createGain(); master.gain.value = 0; master.connect(ctx.destination);
       for (const r of ctxWaiters.splice(0)) r(ctx);
     }
@@ -241,18 +249,18 @@ export function createSound({ createContext, fetchBytes, storage, timers, files 
       const url = files.sample && files.sample[name];
       if (!on || !url) return Promise.resolve(null);
       let S = samples[name];
-      if (S) return S.promise;
-      S = samples[name] = { buffer: null };
+      if (S && !S.failed) return S.promise;   // a failed one may be tried again by an explicit call
+      S = samples[name] = { buffer: null, failed: false };
       S.promise = (async () => {
         try {
           const bytes = await load(url);
           const c = ctx || await new Promise((r) => ctxWaiters.push(r));
-          if (!c) { delete samples[name]; return null; }
+          if (!c) { if (samples[name] === S) delete samples[name]; return null; }
           S.buffer = await decode(bytes);
           return S.buffer;
         } catch (e) {
           warn('sample ' + name, e);
-          if (samples[name] === S) delete samples[name];   // a later call may try again
+          S.failed = true;   // play() does not try again by itself; an explicit sample() may
           return null;
         }
       })();
@@ -263,7 +271,7 @@ export function createSound({ createContext, fetchBytes, storage, timers, files 
     play(name, { gain = 1, rate = 1, at = 0, offset = 0, dur, direct = false } = {}) {
       if (!live) return null;
       const S = samples[name];
-      if (!S || !S.buffer) { audio.sample(name); return null; }
+      if (!S || !S.buffer) { if (!S) audio.sample(name); return null; }
       const t0 = ctx.currentTime + at;
       const src = ctx.createBufferSource(), g = ctx.createGain();
       src.buffer = S.buffer; src.playbackRate.value = rate;

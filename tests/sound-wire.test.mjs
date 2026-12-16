@@ -45,17 +45,28 @@ function fakeAudio(wanted = true) {
   };
 }
 
-test('a press, a release and a key anywhere but on the switch are gestures, in the capture phase', () => {
+test('a press, a release, a click and a key anywhere but on the switch are gestures, in the capture phase', () => {
   const { doc, snd } = fakeDoc(), audio = fakeAudio();
   const phases = [];
   const orig = doc.addEventListener;
   doc.addEventListener = (t, fn, o) => { phases.push([t, o]); orig.call(doc, t, fn, o); };
   installSound(doc, audio, { timers: fakeTimers() });
-  for (const t of ['pointerdown', 'pointerup', 'keydown']) assert.ok(phases.find(([x, o]) => x === t && (o === true || (o && o.capture))), t);
+  for (const t of ['pointerdown', 'pointerup', 'click', 'keydown']) assert.ok(phases.find(([x, o]) => x === t && (o === true || (o && o.capture))), t);
   doc.fire('pointerdown', { target: {} });
   doc.fire('keydown', { target: {} });
+  doc.fire('click', { target: {} });   // WebKit may not count pointerup as the activation
   doc.fire('pointerup', { target: snd });
-  assert.deepEqual(audio.calls, ['gesture', 'gesture']);
+  doc.fire('click', { target: snd });
+  assert.deepEqual(audio.calls, ['gesture', 'gesture', 'gesture']);
+});
+
+test('Escape and the modifier keys alone are not gestures, other keys are', () => {
+  const { doc } = fakeDoc(), audio = fakeAudio();
+  installSound(doc, audio, { timers: fakeTimers() });
+  for (const key of ['Escape', 'Shift', 'Control', 'Alt', 'Meta']) doc.fire('keydown', { target: {}, key });
+  assert.deepEqual(audio.calls, []);
+  for (const key of ['a', 'Enter', 'Tab']) doc.fire('keydown', { target: {}, key });
+  assert.deepEqual(audio.calls, ['gesture', 'gesture', 'gesture']);
 });
 
 test('the switch toggles; html.snd-off follows the engine', () => {

@@ -2,9 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { shouldBoot, beforeLogin, afterLogin, stillBoot, OPEN_PATH, runBoot } from '../static/js/boot.js';
 import { fakeTimers } from './helpers/fake-audio.mjs';
+import { TABS, fakeDoc } from './helpers/fake-doc.mjs';
 
-const TABS = [['about', 'about'], ['sxm', 'sxm-tools'], ['etudes', 'études'], ['metta', 'metta-corpse'], ['contact', 'contact']]
-  .map(([p, name]) => ({ p, name }));
 const lo = () => 0, hi = () => 1, mid = () => 0.5;
 
 // what a list of events writes into the log: the lines as `key  value status`
@@ -173,42 +172,6 @@ test('stillBoot, not heard: no tab sound', () => {
 });
 
 // ---- runBoot on fake timers and a fake document ----
-function el(tag = 'div') {
-  const classes = new Set();
-  const e = {
-    tag, children: [], className: '', textContent: '', dataset: {},
-    classList: { add: (...c) => c.forEach((x) => classes.add(x)), remove: (...c) => c.forEach((x) => classes.delete(x)), contains: (c) => classes.has(c), toggle: (c, f) => (f ? classes.add(c) : classes.delete(c)) },
-    appendChild(c) { e.children.push(c); return c; },
-    replaceChildren() { e.children = []; },
-    has: (c) => classes.has(c),
-  };
-  return e;
-}
-function fakeDoc({ tab = 'sxm' } = {}) {
-  const root = el('html'), typed = el('span'), bootlog = el('div'), snd = el('button');
-  root.classList.add('js', 'boot'); typed.textContent = 'sxm-sxpxxl';
-  const tabs = TABS.map(({ p, name }) => {
-    const t = el('a'); t.dataset.p = p;
-    t.textContent = name === 'sxm-tools' ? 'SXM Tools' : name === 'metta-corpse' ? 'Metta Corpse' : name[0].toUpperCase() + name.slice(1);
-    return t;
-  });
-  const L = {};
-  const doc = {
-    documentElement: root, body: { dataset: { tab } }, L, tabs, typed, bootlog, snd,
-    getElementById: (id) => ({ typed, bootlog, snd }[id] || null),
-    querySelectorAll: () => tabs,
-    createElement: (t) => el(t),
-    addEventListener(t, fn) { (L[t] ||= []).push(fn); },
-    removeEventListener(t, fn) { L[t] = (L[t] || []).filter((f) => f !== fn); },
-    fire(t, e = {}) {
-      const ev = { type: t, stopped: false, prevented: false, stopPropagation() { ev.stopped = true; }, preventDefault() { ev.prevented = true; }, ...e };
-      (L[t] || []).slice().forEach((fn) => fn(ev));
-      return ev;
-    },
-    lines: () => bootlog.children.map((d) => d.children.map((s) => s.textContent).join(' ')),
-  };
-  return doc;
-}
 function fakeAudio({ wanted = true, allow = true } = {}) {
   const a = {
     w: wanted, isLive: false, allow, subs: new Set(), plays: [], holds: [], samples: [], gestures: 0,

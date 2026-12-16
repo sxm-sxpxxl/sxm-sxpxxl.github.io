@@ -25,8 +25,12 @@ export function installSound(doc, audio, { timers = realTimers } = {}) {
   const root = doc.documentElement;
 
   // every press and key is a chance to start the context, except on the switch itself (its click decides)
+  // (click too: WebKit may not count pointerup as the activation; start() is idempotent). Escape and a bare modifier are
+  // not an activation, a context made on them would start without one.
   const gesture = (e) => { if (snd && e.target && snd.contains(e.target)) return; audio.gesture(); };
-  for (const type of ['pointerdown', 'pointerup', 'keydown']) doc.addEventListener(type, gesture, true);
+  const NOT_A_GESTURE = ['Escape', 'Shift', 'Control', 'Alt', 'Meta'];
+  for (const type of ['pointerdown', 'pointerup', 'click']) doc.addEventListener(type, gesture, true);
+  doc.addEventListener('keydown', (e) => { if (!NOT_A_GESTURE.includes(e.key)) gesture(e); }, true);
 
   const show = (wanted) => {
     root.classList.toggle('snd-off', !wanted);
