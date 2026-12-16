@@ -13,7 +13,7 @@ import { copyText, copySay } from '../copy.js';
 import { parseDeepLink, countsFor, listParts } from '../contact/issues.js';
 import { quietScene } from '../live/quiet.js';
 import { createFolder } from '../sxm/fold.js';
-import { recordFold } from '../contact/unfold.js';
+import { recordFold, rowFold } from '../contact/unfold.js';
 
 // the words of a type's hint that are a link, and the section each one scrolls to
 const HINT_LINKS = [['known issues ↓', '#ki'], ['FAQ ↓', '#faq']];
@@ -319,7 +319,8 @@ export function mount(root, ctx) {
   showRecords({ product, name: products.find((p) => p.key === product).name });
 
   // a record unfolds: its .ki-fold grows (or folds) clipped, border-box. `.open` goes at once on a fold, so the sign and
-  // the top of the branch leave in .15 s; the row and the body keep `.folding` until the fold ends. Every click first
+  // the top of the branch leave in .15 s; the row and the body keep `.folding` until the fold ends
+  // (the body stays on screen; the row's padding is moved by the script). Every click first
   // brings the running motion to its end, so no record is ever left half open
   const setOpen = (r, yes, animated) => {
     folder.settle();
@@ -331,11 +332,18 @@ export function mount(root, ctx) {
     if (!yes) { r.classList.add('folding'); d.classList.add('folding'); }
     const plan = recordFold(fold.scrollHeight, ctx.reducedMotion)[yes ? 'open' : 'close'];
     fold.style.overflow = 'hidden';
-    folder.run([{ el: fold, keyframes: plan.keyframes, options: plan.options, done: () => {
+    const motions = [{ el: fold, keyframes: plan.keyframes, options: plan.options, done: () => {
       fold.style.overflow = '';
       r.classList.remove('folding');
       d.classList.remove('folding');
-    } }]);
+    } }];
+    // the title row's padding and line move with the fold, so the list below glides instead of jumping
+    const row = rowFold(ctx.reducedMotion);
+    if (row) {
+      const step = row[yes ? 'open' : 'close'];
+      for (const td of r.cells || []) if (typeof td.animate === 'function') motions.push({ el: td, keyframes: step.keyframes, options: step.options });
+    }
+    folder.run(motions);
   };
   for (const r of rows) {
     const a = document.createElement('a');

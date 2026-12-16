@@ -93,9 +93,10 @@ test('known issues and FAQ: an open record is one piece, with a branch growing f
   const css = readOut('main.css');
   const rule = (sel) => css.match(new RegExp(`${sel}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
   // no line between the title and what opened under it, only after the record
-  // the title keeps that look while the record folds (.folding), so the row does not jump mid-fold
-  const title = rule(String.raw`\.ki-r:is\(\.open,\s*\.folding\) td`);
+  // the script moves the title's padding and line with the fold, so nothing pins 6 px while it folds
+  const title = rule(String.raw`\.ki-r\.open td`);
   assert.match(title, /border-bottom-color:\s*(?:transparent|rgba\(0,\s*0,\s*0,\s*0\))/); assert.match(title, /padding-bottom:\s*6px/);
+  assert.doesNotMatch(css, /\.folding[^{}]*td\s*\{[^}]*padding-bottom:\s*6px/);
   // the paddings live on the fold, which moves; the cell has none
   assert.match(rule(String.raw`\.ki \.ki-d\s*>\s*td`), /padding:\s*0/);
   assert.match(rule(String.raw`\.ki-fold`), /padding:\s*4px 10px 22px 26px/);
@@ -117,8 +118,8 @@ test('known issues and FAQ: an open record is one piece, with a branch growing f
   assert.match(sign, /7px 1px/); assert.match(sign, /1px 7px/);
   assert.match(sign, /transition:\s*color \.15s[^;]*background-size \.15s/);
   assert.match(rule(String.raw`\.ki-r\.open td:first-child::before`), /1px 4px/);
-  // with reduced motion the sign and the top of the branch change at once
-  assert.match(css, /prefers-reduced-motion:\s*reduce\)\s*\{\s*\.ki-r td:first-child::before\s*\{\s*transition:\s*color \.15s\s*;?\s*\}\s*\.ki-r td:first-child::after\s*\{\s*transition:\s*background-color \.15s\s*;?\s*\}/);
+  // with reduced motion the sign changes at once and the top of the branch fades with the body (.25 s)
+  assert.match(css, /prefers-reduced-motion:\s*reduce\)\s*\{\s*\.ki-r td:first-child::before\s*\{\s*transition:\s*color \.15s\s*;?\s*\}\s*\.ki-r td:first-child::after\s*\{\s*transform:\s*scaleY\(1\)\s*;\s*opacity:\s*0\s*;\s*transition:\s*opacity \.25s\s*,\s*background-color \.15s\s*;?\s*\}\s*\.ki-r\.open td:first-child::after\s*\{\s*opacity:\s*1\s*;?\s*\}/);
   // a folding body is still on screen, and that rule comes after the one that hides closed bodies
   const hide = css.search(/\.js \.ki-d:not\(\.open\)\s*\{/), folding = css.search(/\.js \.ki-d\.folding\s*\{[^}]*display:\s*table-row/);
   assert.ok(hide >= 0 && folding > hide, '.js .ki-d.folding after .js .ki-d:not(.open)');

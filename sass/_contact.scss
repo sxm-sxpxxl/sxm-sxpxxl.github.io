@@ -170,12 +170,12 @@ table.ki { width: 100%; border-collapse: collapse; font-size: 14.5px; margin-bot
   transition: color .15s, background-size .15s, background-position .15s;
 }
 .ki-r.open td:first-child::before { background-position: .5px 3px, 3.5px 3px; background-size: 7px 1px, 1px 4px; }
-// an open record is one piece: no line between the title and what opened under it, only after the record (and while it
-// folds, so the row does not jump mid-fold); a branch of 1 px runs down from inside the «−» (together they read as «┬»,
-// the «+» opened up), at the middle of the sign, over the row border, to the record's bottom padding. Its top grows
-// down from the sign in .15 s; its bottom is the fold's and grows with the body. It lights up with the «−» on the title,
-// never from the open part
-.ki-r:is(.open, .folding) td { border-bottom-color: transparent; padding-bottom: 6px; }
+// an open record is one piece: no line between the title and what opened under it, only after the record (the script
+// moves the title's padding and line with the fold, so the list below glides); a branch of 1 px runs down from inside
+// the «−» (together they read as «┬», the «+» opened up), at the middle of the sign, over the row border, to the
+// record's bottom padding. Its top grows down from the sign in .15 s; its bottom is the fold's and grows with the body.
+// It lights up with the «−» on the title, never from the open part
+.ki-r.open td { border-bottom-color: transparent; padding-bottom: 6px; }
 .ki-r td:first-child::after {
   content: ""; position: absolute; left: 11.5px; top: 25px; bottom: -1px; width: 1px; background: #4f5159;
   transform: scaleY(0); transform-origin: top; transition: transform .15s, background-color .15s;
@@ -192,10 +192,11 @@ table.ki { width: 100%; border-collapse: collapse; font-size: 14.5px; margin-bot
 .ki-r.open:hover td:first-child::after, .ki-r.open:hover + .ki-d .ki-fold::before,
 .ki-r.open:focus-visible td:first-child::after, .ki-r.open:focus-visible + .ki-d .ki-fold::before { background: var(--ink); }
 .ki-r.hide, .ki-r.hide + .ki-d { display: none; }
-// reduced motion: the sign changes and the top of the branch comes and goes at once; the colours still fade
+// reduced motion: the sign changes at once; the top of the branch fades in and out with the body (.25 s)
 @media (prefers-reduced-motion: reduce) {
   .ki-r td:first-child::before { transition: color .15s; }
-  .ki-r td:first-child::after { transition: background-color .15s; }
+  .ki-r td:first-child::after { transform: scaleY(1); opacity: 0; transition: opacity .25s, background-color .15s; }
+  .ki-r.open td:first-child::after { opacity: 1; }
 }
 
 .ki-body { max-width: 640px; color: #CDD1D9; font-size: 14.5px; }

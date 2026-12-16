@@ -27,25 +27,29 @@ export function el(extra = {}) {
 export const PRODUCTS = [{ key: 'ui-line-chart', name: 'UI Line Chart', versions: ['0.9.14'] }, { key: 'ui-factory', name: 'UI Factory', versions: ['1.2.0'] }];
 
 // a record: the row (a button) and its body row, whose .ki-fold measures `height` and logs its motions to `log`
+// (the title row's cells log theirs too, as 'cell' and 'cell-finish')
 function record(id, prod, sec, log, height) {
-  const fold = el({ scrollHeight: height });
-  fold.animate = (keyframes, options) => {
+  const animated = (target, kind) => (keyframes, options) => {
     let resolve;
     const a = {
-      el: fold, keyframes, options, finished: new Promise((r) => { resolve = r; }), finishes: 0,
-      finish() { a.finishes++; log.push(['finish', a]); resolve(a); },
+      el: target, keyframes, options, finished: new Promise((r) => { resolve = r; }), finishes: 0,
+      finish() { a.finishes++; log.push([kind ? `${kind}-finish` : 'finish', a]); resolve(a); },
       end() { resolve(a); }, // the motion runs to its end by itself
     };
-    log.push(['animate', a]);
+    log.push([kind || 'animate', a]);
     return a;
   };
+  const fold = el({ scrollHeight: height });
+  fold.animate = animated(fold);
+  const cells = [el(), el()];
+  for (const c of cells) c.animate = animated(c, 'cell');
   const body = el();
   body.querySelector = (q) => (q === '.ki-fold' ? fold : body.stub(q));
-  const row = el({ id, nextElementSibling: body, closest: (q) => (q === 'details' ? sec : null) });
+  const row = el({ id, cells, nextElementSibling: body, closest: (q) => (q === 'details' ? sec : null) });
   row.dataset.prod = prod;
   row.querySelector = (q) => (q === '.st' ? { classList: ['st', 'investigating'] } : row.stub(q));
   row.click = () => row.fire('click');
-  return { row, body, fold };
+  return { row, body, fold, cells };
 }
 
 export function contactPage({ hash = '', boot = false, reducedMotion = false } = {}) {

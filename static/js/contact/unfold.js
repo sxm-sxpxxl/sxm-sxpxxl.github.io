@@ -24,3 +24,18 @@ export function recordFold(h, reduced) {
     },
   };
 }
+
+// the title row's cells, in the same run and timing as the fold: open, the row gives up its bottom line and 7 px of its
+// padding; folding gives them back. They start (or end) at 12 px, not 13: the body row's own 1 px line is there from the
+// first frame to the last, so row + body add up to the closed row exactly and the list below never jumps.
+// Reduced motion: null, the padding changes at once with the classes.
+export function rowFold(reduced) {
+  if (reduced) return null;
+  const shut = { paddingBottom: '12px', borderBottomColor: 'var(--line)' };
+  const full = { paddingBottom: '6px', borderBottomColor: 'transparent' };
+  const { open, close } = recordFold(0, false);
+  return {
+    open: { keyframes: [{ ...shut }, { ...full }], options: { ...open.options } },
+    close: { keyframes: [{ ...full }, { ...shut }], options: { ...close.options } },
+  };
+}
