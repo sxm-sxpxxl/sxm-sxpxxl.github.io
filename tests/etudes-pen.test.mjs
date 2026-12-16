@@ -97,6 +97,15 @@ test('titleAt: the pen is lifted between strokes and before the first', () => {
   }
 });
 
+test('titleAt: the shade sweeps go at a pen\'s speed: 1700 u/s in, the rewind strokes\' speed out', () => {
+  const h = titleAt(GAP_ENTER + W + HATCH / 2, TL);
+  assert.equal(h.phase, 'hatch');
+  assert.ok(near(h.v, 1700), `hatch ${h.v}`);
+  const r = titleAt(HOLD_AT + HOLD + REWIND_H / 2, TL);
+  assert.equal(r.phase, 'rewind'); assert.equal(r.wt, Infinity);
+  assert.ok(near(r.v, 1700 * W / (W / 2.2)), `shade-out ${r.v}`);
+});
+
 // ---- a small DOM for mountPen ----
 function classes() {
   const set = new Set();

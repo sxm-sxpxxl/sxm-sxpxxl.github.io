@@ -111,7 +111,7 @@ export function titleAt(t, tl = TL) {
   const W = tl.WRITE, R = W / 2.2;
   const gap = () => ({ phase: 'gap', wt: 0, h: 0, pen: null, v: 0 });
   const write = (s) => ({ phase: 'write', wt: s, h: 0, ...writing(s, tl) });
-  const hatch = (u) => ({ phase: 'hatch', wt: W, h: u, pen: pointAt(SWEEP, u * SWEEP.len), v: SWEEP.len / HATCH });
+  const hatch = (u) => ({ phase: 'hatch', wt: W, h: u, pen: pointAt(SWEEP, u * SWEEP.len), v: SPEED });   // the sweep rustles at a pen's speed, not its mask's
   if (t < GAP_ENTER) return gap();
   if (t < GAP_ENTER + W) return write(t - GAP_ENTER);
   const holdAt = GAP_ENTER + W + HATCH;
@@ -121,7 +121,7 @@ export function titleAt(t, tl = TL) {
   s -= HOLD;
   if (s < REWIND_H) {
     const h = Math.max(0, 1 - s / REWIND_H);
-    return { phase: 'rewind', wt: Infinity, h, pen: pointAt(SWEEP, h * SWEEP.len), v: SWEEP.len / REWIND_H };
+    return { phase: 'rewind', wt: Infinity, h, pen: pointAt(SWEEP, h * SWEEP.len), v: SPEED * W / R };   // as fast as the strokes running back after it
   }
   s -= REWIND_H;
   if (s < R) {
