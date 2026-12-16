@@ -77,6 +77,13 @@ test('createRustle: a 5 s step after a hidden tab gives no more grains than a 0.
   assert.ok(a.c.sources.length <= 3, `${a.c.sources.length}`);
 });
 
+test('createRustle: the host\'s capped step of exactly 0.1 s after a hidden tab drops what was gathered', async () => {
+  const { a, r } = await ready();
+  r.pen('bg', 'lead', 665, 0.02);   // 0.68 of a grain gathered
+  r.pen('bg', 'lead', 665, 0.1);    // 3.4 more: 4 without the reset, 3 with it
+  assert.equal(a.c.sources.length, 3);
+});
+
 test('createRustle: need() with sound off downloads nothing', async () => {
   const a = stubAudio({ wanted: false }), r = createRustle(a, { rnd: seeded() });
   await r.need();
@@ -211,6 +218,17 @@ test('Études: the real voices sound only through ctx.audio and stop at unmount'
   const n = a.c.sources.length;
   for (let i = 0; i < 100; i++) scene.step(0.1, 30 + i / 10);
   assert.equal(a.c.sources.length, n, 'not a grain after unmount');
+});
+
+test('Études: with reduced motion nothing moves, so the rustle is never fetched', async () => {
+  const a = stubAudio({ wanted: true, live: true });
+  mount(page().root, { audio: a, reducedMotion: true });
+  await settle();
+  a.emit();
+  await settle();
+  assert.deepEqual(a.asked, []);
+  assert.equal(a.subs.size, 0, 'no listening to the sound either');
+  unmount();
 });
 
 test('Études: without sound in ctx it mounts as before', () => {

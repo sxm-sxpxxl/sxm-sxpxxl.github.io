@@ -18,8 +18,8 @@ export function mount(root, ctx, { rustle: makeRustle = createRustle } = {}) {
     off.push(() => el.removeEventListener(type, fn));
   };
   // the rustle: the recording is fetched while sound is on and the tab is open; at unmount the voices stop after the
-  // pens, so a pen's last word (speed 0) still reaches them
-  const rustle = ctx.audio ? makeRustle(ctx.audio) : null;
+  // pens, so a pen's last word (speed 0) still reaches them. With reduced motion no pen moves: no rustle, no download.
+  const rustle = ctx.audio && !ctx.reducedMotion ? makeRustle(ctx.audio) : null;
   let unsub = null;
   if (rustle) {
     rustle.need();

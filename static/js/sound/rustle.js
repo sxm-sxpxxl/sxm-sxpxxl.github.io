@@ -22,7 +22,7 @@ export function createRustle(audio, { rnd = Math.random } = {}) {
     pen(source, kind, speed, dt) {
       const v = voices[source + ' ' + kind];
       if (stopped || !v) return 0;
-      if (dt > MAX_DT) { v.reset(); dt = MAX_DT; }   // back after a gap: what was gathered before it is dropped
+      if (dt >= MAX_DT) { v.reset(); dt = MAX_DT; }   // back after a gap (the host caps its step at 0.1 s): what was gathered before it is dropped
       return v.feed(grainLevel(speed), dt, { gain: GAIN[source], ...KIND[kind] });
     },
     stop() {
