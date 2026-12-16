@@ -6,16 +6,25 @@ import { formState } from '../static/js/contact/form-state.js';
 test('Contact page: lead, switch, form and the email', () => {
   const html = readPage('/contact/'), t = textOf(html);
   assert.ok(t.includes('Found a bug, have a question or an idea? Write to me — one form for all of it.'));
-  assert.ok(t.includes('or skip the form and email me at sxm.sxpxxl.dev@gmail.com'));
   assert.match(html, /href="mailto:sxm\.sxpxxl\.dev@gmail\.com"/);
   assert.match(html, /<select[^>]*id="cfPkg"[\s\S]*0\.9\.14[\s\S]*latest/);
-  assert.match(html, /placeholder="e\.g\. 6000\.0\.84f1"/); assert.match(html, /placeholder="you@example\.com"/);
+  assert.match(html, /placeholder="e\.g\. 6000\.0\.84f1"/); 
   assert.ok(t.includes('png, jpg, txt · up to 5 MB'));
+});
+
+test('Contact page: the form is anonymous and sends through the Worker', () => {
+  const html = readPage('/contact/'), t = textOf(html).replace(/ \./g, '.'); // tags read as spaces
+  for (const s of ['cfMail', 'you@example.com', 'Without an email', 'or skip the form']) assert.ok(!html.includes(s), s);
+  for (const s of ['No personal details, please — the form is anonymous.', 'Want a reply? Email me at sxm.sxpxxl.dev@gmail.com', 'If you need a reply, email me at sxm.sxpxxl.dev@gmail.com.']) assert.ok(t.includes(s), s);
+  for (const s of ['id="cfTs"', 'id="cfSendErr"', 'data-endpoint="https://persona.sxm-sxpxxl.workers.dev/form"', 'data-sitekey="0x4AAAAAAGxMm69k4QjuJBsB"']) assert.ok(html.includes(s), s);
+  assert.doesNotMatch(html.match(/<input[^>]*id="cfFile"[^>]*>/)[0], /\shidden/);
+  assert.equal((html.match(/class="lnk mail"/g) || []).length, 2);
+  assert.equal((html.match(/class="cf-mail"/g) || []).length, 2);
 });
 
 test('Contact page: the first render says what the script says for a bug', () => {
   const html = readPage('/contact/'), t = textOf(html), bug = formState('bug');
-  assert.ok(t.includes(bug.label)); assert.ok(t.includes(bug.hint)); assert.ok(t.includes(bug.note));
+  assert.ok(t.includes(bug.label)); assert.ok(t.includes(bug.hint));
   assert.ok(html.includes('placeholder="The tooltip disappears when I hover the last point.&#10;&#10;1. Add a LineChart in UI Builder&#10;2. Hover the last point…"'));
   assert.ok(t.includes("Write a few words here — I can't help without them."));
   for (const s of ['type', 'Bug', 'Question', 'Suggestion', 'optional', 'Send →', 'package version']) assert.ok(t.includes(s), s);
@@ -173,4 +182,10 @@ test('an open known issues section indents its table and grows a branch from its
   assert.match(css, /\.ki-sec\[open\]\{[^}]*position:relative/);
   assert.match(css, /\.ki-sec\[open\]::after\{[^}]*left:3\.3px[^}]*top:20\.2px[^}]*bottom:0[^}]*width:1px[^}]*background:#4f5159/);
   assert.match(css, /\.ki-sec\[open\]:has\(> ?summary:hover\)::after,\.ki-sec\[open\]:has\(> ?summary:focus-visible\)::after\{[^}]*background:var\(--ink\)/);
+});
+
+test('Contact page: after sending, the done block offers to write another message', () => {
+  const html = readPage('/contact/');
+  const done = html.match(/<div class="cf-done" id="cfDone">([\s\S]*?)<\/div>\s*<\/div>/)[1];
+  assert.match(done, /<\/p>\s*<button class="lnk cf-again" id="cfAgain" type="button">write another one<\/button>/);
 });
