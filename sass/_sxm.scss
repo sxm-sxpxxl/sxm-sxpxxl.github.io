@@ -89,8 +89,11 @@
 .arr svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .arr:hover .c, .arr:focus-visible .c { opacity: 1; border-color: var(--act); }
 .dots { display: flex; justify-content: center; gap: 7px; margin-top: 12px; }
-.dot { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 50%; background: #343740; cursor: pointer; }
-.dot:hover, .dot:focus-visible { background: var(--act); outline: none; }
+.dot { position: relative; width: 7px; height: 7px; padding: 0; border: 0; border-radius: 50%; background: #343740; cursor: pointer; }
+.dot::before { content: ""; position: absolute; inset: -12px -3px; } // a bigger hit area, the dot and the row stay as they were
+.dot:hover { background: var(--act); }
+.dot:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--act) 35%, transparent); } // a soft halo: not the fill of the current dot
+.shot .view:hover, .shot .view:focus-visible { border-color: color-mix(in srgb, var(--act) 55%, #1c1e23); outline: none; }
 .arr:focus-visible { outline: none; }
 .dot.on { background: var(--act); }
 
@@ -99,9 +102,10 @@
 .ask h3 { font-weight: 800; font-size: 30px; letter-spacing: -.02em; line-height: 1.1; margin: 0 0 8px; text-transform: uppercase; }
 
 // full-screen frame: a click closes it
-.lb { position: fixed; inset: 0; background: #0b0c0eee; display: none; align-items: center; justify-content: center; z-index: 1000; cursor: zoom-out; padding: 24px; }
+.lb { position: fixed; inset: 0; background: #0b0c0eee; display: none; align-items: center; justify-content: center; z-index: 1000; cursor: zoom-out; padding: 24px; overscroll-behavior: contain; touch-action: none; }
 .lb.on { display: flex; }
 .lb:focus { outline: none; }
+html { scrollbar-gutter: stable; } // locking the page for the full screen frame does not shift it
 html.lb-open { overflow: hidden; }
 .lb img { max-width: 100%; max-height: 100%; border: 1px solid #1c1e23; border-radius: 16px;
   box-shadow: 0 0 4px 2px rgba(0, 0, 0, .30), 0 0 12px 8px rgba(0, 0, 0, .22), 0 0 24px 18px rgba(0, 0, 0, .16), 0 0 40px 32px rgba(0, 0, 0, .10); }
@@ -126,6 +130,7 @@ html.lb-open { overflow: hidden; }
   .arr { display: none; }
   .dots { gap: 12px; margin-top: 14px; }
   .dot { width: 9px; height: 9px; }
+  .dot::before { inset: -12px -6px; }
   .ask { flex-direction: column; align-items: flex-start; gap: 18px; padding: 10px 0 44px; }
   #p-sxm .ask h3 { font-size: calc(24px * var(--tk)); }
 }

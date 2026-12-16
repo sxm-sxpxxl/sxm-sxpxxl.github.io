@@ -39,6 +39,23 @@ export function mount(root, ctx) {
       else { ph.setAttribute('role', 'button'); ph.setAttribute('aria-expanded', 'false'); ph.setAttribute('tabindex', '0'); }
     }
   };
+  const doc = root.ownerDocument;
+  const Img = doc.defaultView && doc.defaultView.Image;
+  const asked = new Set(), keep = [];
+  const preload = (src) => {
+    if (!Img || asked.has(src)) return;
+    asked.add(src);
+    const im = new Img();
+    im.src = src;
+    keep.push(im);
+  };
+  // the two frames next to the one shown in the open product: loaded before the first click
+  const readyNeighbours = (prod) => {
+    const gal = prod.querySelector && prod.querySelector('.gal');
+    if (!gal || !gal.dataset.frames) return;
+    const frames = gal.dataset.frames.split(' ');
+    for (const n of neighbours(Number(gal.dataset.i) || 0, frames.length)) preload(frames[n]);
+  };
   const folder = createFolder({ animate: (el, kf, opts) => el.animate(kf, opts) });
   off.push(() => folder.settle());
   // the bodies fold clipped, border-box, so the height in the keyframes is the whole body; `folding` keeps the old body on screen
@@ -52,6 +69,7 @@ export function mount(root, ctx) {
     const prevH = pbPrev ? pbPrev.scrollHeight : 0;
     for (const p of prods) p.classList.toggle('open', p === prod);
     sync();
+    readyNeighbours(prod);
     if (!animated || !pbNext || typeof pbNext.animate !== 'function') return;
     const plan = foldPlan(prevH, pbNext.scrollHeight, ctx.reducedMotion);
     const motions = [];
@@ -88,6 +106,8 @@ export function mount(root, ctx) {
   };
   on(root, 'samepage', (e) => { if (openKey(e.detail.route.hash, true)) e.preventDefault(); });
   openKey(ctx.hash, false);
+  const shown = prods.find((p) => p.classList.contains('open'));
+  if (shown) readyNeighbours(shown);
   for (const p of prods) {
     const ph = p.querySelector('.ph');
     on(ph, 'click', () => pick(p));
@@ -99,16 +119,6 @@ export function mount(root, ctx) {
   }
 
   // ---- the carousel: the new frame drifts in while the old one drifts out; the next click finishes a running change ----
-  const doc = root.ownerDocument;
-  const Img = doc.defaultView && doc.defaultView.Image;
-  const asked = new Set(), keep = [];
-  const preload = (src) => {
-    if (!Img || asked.has(src)) return;
-    asked.add(src);
-    const im = new Img();
-    im.src = src;
-    keep.push(im);
-  };
   const states = new Map(); // gal -> { settle() }: ends the change in progress, waiting or running
   const show = (gal, i, arrow) => {
     const st = states.get(gal);
@@ -122,6 +132,8 @@ export function mount(root, ctx) {
       if (j === k) d.setAttribute('aria-current', 'true'); else d.removeAttribute('aria-current');
     });
     for (const n of neighbours(k, frames.length)) preload(frames[n]);
+    const live = gal.querySelector('.live');
+    if (live) live.textContent = `Frame ${k + 1} of ${frames.length}`;
     const view = gal.querySelector('.view');
     const cur = view.querySelector('img');
     // a hidden browser tab does not play the change: it would only pile up

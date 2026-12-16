@@ -50,5 +50,6 @@ test('the carousel markup: labelled buttons, current dot, the frame opens full s
   assert.match(gal, /<button type="button" class="view" aria-label="Open frame full screen"><img /);
   assert.match(gal, /<button type="button" class="dot on" aria-label="Frame 1 of 7" aria-current="true">/);
   assert.match(gal, /<button type="button" class="dot" aria-label="Frame 7 of 7">/);
+  assert.match(html, /<span class="sr live" role="status" aria-live="polite"><\/span>/);
   assert.match(html, /<div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="Frame full screen" tabindex="-1">/);
 });

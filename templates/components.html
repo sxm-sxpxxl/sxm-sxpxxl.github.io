@@ -12,6 +12,7 @@
 <button type="button" class="arr l" aria-label="Previous frame"><span class="c"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6 8.5 12l6 6"/></svg></span></button>
 <button type="button" class="arr r" aria-label="Next frame"><span class="c"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg></span></button></div>
 <div class="dots">{% for f in p.frames %}<button type="button" class="dot{% if loop.first %} on{% endif %}" aria-label="Frame {{ loop.index }} of {{ p.frames | length }}"{% if loop.first %} aria-current="true"{% endif %}></button>{% endfor %}</div>
+<span class="sr live" role="status" aria-live="polite"></span>
 </div>
 </div>
 </div>{% endcomponent %}

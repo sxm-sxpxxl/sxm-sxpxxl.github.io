@@ -210,3 +210,38 @@ test('carousel: a swipe goes by its direction and does not open the frame', asyn
   assert.equal(s.anims[0].kf[0].transform, 'translateX(48px)');
   unmount();
 });
+
+// ---- fix round 1 ----
+function twoProducts() {
+  const s = setup(), preloaded = s.preloaded;
+  const mk = (key, list, open) => {
+    const gal = el({ dataset: { i: '0', frames: list.join(' ') }, querySelector: () => null, querySelectorAll: () => [] });
+    const ph = el(), pb = el();
+    const p = el({ scrollIntoView() {}, querySelector: (q) => (q === '.gal' ? gal : q === '.ph' ? ph : q === '.pb' ? pb : null) });
+    p.dataset.key = key; if (open) p.classList.add('open');
+    return { p, ph };
+  };
+  const a = mk('a', ['a0', 'a1', 'a2', 'a3'], true), b = mk('b', ['b0', 'b1', 'b2'], false);
+  s.root.querySelectorAll = (q) => (q === '.prod' ? [a.p, b.p] : []);
+  return { ...s, a, b, preloaded };
+}
+test('carousel: the open product has its neighbours loaded at mount, the closed ones wait until opened', async () => {
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  const s = twoProducts(); mount(s.root, s.ctx);
+  assert.deepEqual([...s.preloaded].sort(), ['a1', 'a3']);
+  s.b.ph.fire('click');
+  assert.ok(s.preloaded.includes('b1') && s.preloaded.includes('b2'));
+  unmount();
+});
+test('carousel: the frame label is spoken after a change, not at mount', async () => {
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  const s = setup();
+  const live = el({ textContent: '' });
+  const q = s.gal.querySelector;
+  s.gal.querySelector = (x) => (x === '.live' ? live : q(x));
+  mount(s.root, s.ctx);
+  assert.equal(live.textContent, '');
+  s.arrows[R].fire('click');
+  assert.equal(live.textContent, 'Frame 2 of 4');
+  unmount();
+});
