@@ -44,16 +44,17 @@ function analysis(b) {
 // One voice of grains from the recording `name`. need() asks the engine for it (only while sound is wanted; asked
 // again later if it did not come); feed(level, dt) lets out the grains due in dt seconds, each
 // source → [low-pass] → gain → audio.out(); a pause (level or dt 0) drops what was gathered, as does reset().
-// one(level, opts) lets out a single grain now (a hatching line, say), through the same gates, leaving feed's count be.
+// one(level, opts) lets out a single grain now (a hatching line, say), through the same gates, leaving feed's count be;
+// with `spread` (s) it starts anywhere in that time from now instead of within the 30 ms jitter (a burst of paper).
 // stop() takes back the grains not started yet, and the voice is silent from then on.
 export function createGrains(audio, name, { rnd = Math.random } = {}) {
   let buf = null, an = null, loading = null, acc = 0, stopped = false;
   const waiting = new Set();   // grains that may not have started yet: { src, at }
   const pick = ([a, b]) => a + rnd() * (b - a);
 
-  function grain(c, out, level, { gain, rate, lowpass }) {
+  function grain(c, out, level, { gain, rate, lowpass, spread = JITTER }) {
     const t0 = an.act[Math.floor(rnd() * an.act.length)] * FRAME + rnd() * FRAME;
-    const len = pick(LEN), at = c.currentTime + rnd() * JITTER;
+    const len = pick(LEN), at = c.currentTime + rnd() * spread;
     const src = c.createBufferSource(), g = c.createGain(), pk = 0.5 * level * an.norm * gain;
     src.buffer = buf;
     src.playbackRate.value = pick(PITCH) * rate;
@@ -106,11 +107,11 @@ export function createGrains(audio, name, { rnd = Math.random } = {}) {
       while (acc >= 1) { acc -= 1; grain(c, out, level, { gain, rate, lowpass }); n++; }
       return n;
     },
-    one(level, { gain = 1, rate = 1, lowpass = 0 } = {}) {
+    one(level, { gain = 1, rate = 1, lowpass = 0, spread = JITTER } = {}) {
       if (!(level > 0)) return 0;
       const r = ready();
       if (!r) return 0;
-      grain(r.c, r.out, level, { gain, rate, lowpass });
+      grain(r.c, r.out, level, { gain, rate, lowpass, spread });
       return 1;
     },
     reset() { acc = 0; },

@@ -19,7 +19,7 @@ export function el(extra = {}) {
     append() {}, replaceChildren() {}, replaceWith() {}, after() {}, focus(o) { e.focused = o || {}; },
     scrollIntoView(o) { e.scrolls.push(o); }, scrolls: [],
     getBoundingClientRect: () => ({ left: 0, top: 0, right: 0, width: 0, height: 0 }),
-    getClientRects: () => [{}], contains: (x) => x === e, remove() { e.removed = true; },
+    getClientRects: () => [{}], contains: (x) => x === e, remove() { e.removed = true; }, cloneNode: () => el(),
     ...extra,
   };
   e.firstElementChild = extra.firstElementChild || { firstChild: { after() {} } };
@@ -54,12 +54,16 @@ function record(id, prod, sec, log, height) {
   return { row, body, fold, cells };
 }
 
-// touch: 'coarse' or 'hover' makes `(pointer: coarse)` or `(hover: none)` match
-export function contactPage({ hash = '', boot = false, reducedMotion = false, touch = false } = {}) {
+// touch: 'coarse' or 'hover' makes `(pointer: coarse)` or `(hover: none)` match; audio: what the page gets as ctx.audio.
+// The Turnstile widget hands out a token through token(); a send goes to `net` (net.calls, net.reply() the answer).
+export function contactPage({ hash = '', boot = false, reducedMotion = false, touch = false, audio } = {}) {
   const ids = {
     'p-contact': el(), cfPkg: el({ tagName: 'SELECT' }), 'contact-data': el({ textContent: JSON.stringify(PRODUCTS) }),
-    cf: el({ dataset: { sitekey: 'k', endpoint: '/send' } }), cfMsg: el(), cfDrop: el(),
+    cf: el({ dataset: { sitekey: 'k', endpoint: '/send' }, getBoundingClientRect: () => ({ left: 100, top: 300, right: 740, bottom: 900, width: 640, height: 600 }) }),
+    cfMsg: el({ value: '' }), cfDrop: el(), cfUnity: el({ value: '' }), cfWrap: el(), cfDone: el(), cfAgain: el(), cfSendErr: el(),
   };
+  const pick = el({ getBoundingClientRect: () => ({ left: 100, top: 240, right: 740, bottom: 280, width: 640, height: 40 }) });
+  const named = { '.cf-pick': pick };
   const prodSpans = PRODUCTS.map((p) => { const s = el(); s.dataset.p = p.key; s.click = () => s.fire('click'); return s; });
   const typeSpans = ['bug', 'question', 'suggestion'].map((t) => { const s = el(); s.dataset.t = t; s.click = () => s.fire('click'); return s; });
   typeSpans[0].classList.add('on');
@@ -71,13 +75,13 @@ export function contactPage({ hash = '', boot = false, reducedMotion = false, to
   const lists = { '#cfProd [data-p]': prodSpans, '#cfType [data-t]': typeSpans, '#ki .ki-r, #faq .ki-r': rows, '#ki .ki-r': rows };
   const absent = new Set(['.ki-unfixed', '#kiFixedSec', '#faqList']);
   const root = el();
-  root.querySelector = (q) => (absent.has(q) ? null : q.startsWith('#') && ids[q.slice(1)] ? ids[q.slice(1)] : root.stub(q));
+  root.querySelector = (q) => (absent.has(q) ? null : named[q] || (q.startsWith('#') && ids[q.slice(1)] ? ids[q.slice(1)] : root.stub(q)));
   root.querySelectorAll = (q) => lists[q] || [];
   const html = el(); if (boot) html.classList.add('boot');
   // the document: what contact.js reaches through the `document` global (the glow's layers go into its body)
   const appended = [];
   const body = el({ append: (...xs) => appended.push(...xs) });
-  const doc = el({ documentElement: html, body, hidden: false, createElement: (t) => el({ tagName: t.toUpperCase() }) });
+  const doc = el({ documentElement: html, body, hidden: false, createElement: (t) => el({ tagName: t.toUpperCase() }), createElementNS: (ns, t) => el({ tagName: t }) });
   // the frame queue and the clock: frames(ms, n) runs n frames, ms apart
   let clock = 0, frameId = 0;
   const queued = new Map();
@@ -87,10 +91,13 @@ export function contactPage({ hash = '', boot = false, reducedMotion = false, to
   const synced = [], replaced = [];
   const uses = [];
   const live = { use: (sc) => uses.push(sc), canvas: () => ({}), dpr: 1 };
-  const ctx = { params: new URLSearchParams(''), hash, reducedMotion, boot, live, sync: (h) => synced.push(h), now: () => clock, afterBoot: (fn) => afterBoot(doc, fn) };
+  const ctx = { params: new URLSearchParams(''), hash, reducedMotion, boot, live, audio, sync: (h) => synced.push(h), now: () => clock, afterBoot: (fn) => afterBoot(doc, fn) };
+  const ts = { opts: null };
+  const net = { calls: [], reply: () => ({ status: 200, json: async () => ({ ok: true }) }) };
   const globals = {
     document: doc,
-    window: { turnstile: { render: () => 1, reset() {}, remove() {} }, scrollX: 0, scrollY: 0, getComputedStyle: () => ({ borderRadius: '6px' }) },
+    window: { turnstile: { render: (where, o) => { ts.opts = o; return 1; }, reset() {}, remove() {} }, scrollX: 0, scrollY: 0, innerWidth: 1200, innerHeight: 800, getComputedStyle: () => ({ borderRadius: '6px' }) },
+    fetch: async (url, o) => { net.calls.push([url, o]); return net.reply(); },
     requestAnimationFrame: (fn) => { queued.set(++frameId, fn); return frameId; },
     cancelAnimationFrame: (id) => queued.delete(id),
     matchMedia: (q) => ({ matches: (q === '(pointer: coarse)' && touch === 'coarse') || (q === '(hover: none)' && touch === 'hover') }),
@@ -109,13 +116,16 @@ export function contactPage({ hash = '', boot = false, reducedMotion = false, to
     root, doc, html, row: r3.row, body: r3.body, fold: r3.fold, first: r1, sec, log,
     cf: ids.cf, msg: ids.cfMsg, page: ids['p-contact'], prodSpans, typeSpans, ctx, synced, replaced, uses, restore,
     appended, frames, pending: () => queued.size,
+    pick, wrap: ids.cfWrap, done: ids.cfDone, again: ids.cfAgain, sendErr: ids.cfSendErr, net,
+    token: (t = 'tok') => ts.opts.callback(t),
   };
 }
 
-export async function mountedContact(opts) {
+// inject: mount()'s third argument (animate, wait, envelopeSound)
+export async function mountedContact(opts = {}) {
   const s = contactPage(opts);
   const mod = await import('../../static/js/pages/contact.js');
-  mod.mount(s.root, s.ctx);
+  mod.mount(s.root, s.ctx, opts.inject);
   s.unmount = () => { mod.unmount(); s.restore(); };
   return s;
 }

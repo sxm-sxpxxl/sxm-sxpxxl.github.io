@@ -15,6 +15,8 @@ import { quietScene } from '../live/quiet.js';
 import { createFolder } from '../sxm/fold.js';
 import { recordFold, rowFold } from '../contact/unfold.js';
 import { mountGlow } from '../contact/glow.js';
+import { sendOff, comeBack } from '../contact/envelope.js';
+import { createEnvelopeSound } from '../sound/envelope-sound.js';
 
 // the words of a type's hint that are a link, and the section each one scrolls to
 const HINT_LINKS = [['known issues ↓', '#ki'], ['FAQ ↓', '#faq']];
@@ -23,7 +25,12 @@ const ADDRESS_FALLBACK = () => (matchMedia('(hover: none) and (pointer: coarse)'
 
 let off = [];
 
-export function mount(root, ctx) {
+// the third argument is for tests: the motions, the timer and the envelope's sound
+export function mount(root, ctx, {
+  animate = (el, keyframes, options) => el.animate(keyframes, options),
+  wait = (ms) => new Promise((r) => setTimeout(r, ms)),
+  envelopeSound = createEnvelopeSound,
+} = {}) {
   const on = (el, type, fn, opts) => {
     el.addEventListener(type, fn, opts);
     off.push(() => el.removeEventListener(type, fn, opts));
@@ -57,10 +64,16 @@ export function mount(root, ctx) {
   const rich = typeof CSS !== 'undefined' && CSS.supports('appearance', 'base-select');
   let alive = true;
   off.push(() => { alive = false; });
+  // the sent letter folds into an envelope and flies off (envelope.js), with its sound (the recording is asked for
+  // once you write, so it is in by the time you send); leaving the page mid-flight takes it all away
+  const prodRow = root.querySelector('.cf-pick');
+  const paper = ctx.audio ? envelopeSound(ctx.audio) : null;
+  let flight = null;
+  off.push(() => { if (flight) flight.cancel(); flight = null; if (paper) paper.stop(); });
   // the field you write in glows at its edge (see glow.js); the chips don't
   const glow = mountGlow({
     root, fields: [msg, pkg, unity], doc: document, win: window, reduced: ctx.reducedMotion,
-    sent: () => wrap.classList.contains('cf-sent'),
+    sent: () => wrap.classList.contains('cf-sent'), off: () => !!flight,
     raf: (fn) => requestAnimationFrame(fn), caf: (h) => cancelAnimationFrame(h), now: ctx.now,
   });
   off.push(() => glow.stop());
@@ -184,7 +197,10 @@ export function mount(root, ctx) {
   for (const el of cf.querySelectorAll('.opt input:not([type=file]), .opt textarea')) {
     on(el, 'input', () => filled(el, !!el.value.trim()));
   }
-  on(msg, 'input', () => { if (!messageError(msg.value)) cf.classList.remove('bad'); });
+  on(msg, 'input', () => {
+    if (!messageError(msg.value)) cf.classList.remove('bad');
+    if (paper) paper.need();
+  });
 
   // ---------- attachment: click or drop ----------
   const drop = $('cfDrop'), file = $('cfFile'), ferr = $('cfFileErr'), finfo = $('cfFileI'), fname = drop.querySelector('.t');
@@ -235,7 +251,7 @@ export function mount(root, ctx) {
   // ---------- send ----------
   on(cf, 'submit', async (e) => {
     e.preventDefault();
-    if (sending || !token) return;
+    if (sending || flight || !token) return;
     const t = type();
     if (blocksBug({ type: t, versions: current().versions })) return;
     const bad = messageError(msg.value);
@@ -243,6 +259,7 @@ export function mount(root, ctx) {
     const extras = bugExtras(t, { file: attached, unity: unity.value.trim() }); // a file and a Unity version go with a bug only
     const s = { type: t, product, version: current().versions.length ? pkg.value : '', attached: !!extras.file };
     sending = true;
+    if (paper) paper.need();
     sendErr.textContent = '';
     refreshSend();
     const used = token;
@@ -265,16 +282,30 @@ export function mount(root, ctx) {
     ok.className = 'ok';
     ok.textContent = 'ok';
     line.replaceChildren(m, `${rest} `, ok);
-    wrap.classList.add('cf-sent');
-    glow.wake(); // the glow goes out
     const done = $('cfDone');
+    // the letter flies off; then the thanks, which take the focus
+    flight = sendOff({
+      doc: document, win: window, prod: prodRow, form: cf, done, animate, wait, sound: paper || undefined, reduced: ctx.reducedMotion,
+      dress: (c) => {   // the clone of the form shows the button as it was pressed, and no Turnstile box
+        const b = c.querySelector('[type=submit]'), box = c.querySelector('.cf-ts');
+        if (b) b.textContent = 'Send →';
+        if (box) box.replaceChildren();
+      },
+      land: () => wrap.classList.add('cf-sent'),
+    });
+    glow.wake(); // the glow goes out at once
+    const landed = await flight.finished;
+    if (!landed || !alive) return;
+    flight = null;
     done.tabIndex = -1;
     done.focus({ preventScroll: true });
+    glow.wake();
   });
 
   // ---------- write another one: the form comes back empty, the product, type and versions stay ----------
   on($('cfAgain'), 'click', () => {
     wrap.classList.remove('cf-sent');
+    comeBack({ prod: prodRow, form: cf, animate }); // the product row went with the letter
     msg.value = '';
     err.textContent = '';
     cf.classList.remove('bad');
@@ -284,7 +315,7 @@ export function mount(root, ctx) {
     token = null; // the widget may have refreshed an expired token while the thanks screen was up
     ts.reset(); // a new token comes; Send stays on «checking…» until then
     refreshSend();
-    msg.focus();
+    toMessage(); // without a scroll, and not on a touch screen
     glow.wake();
   });
 

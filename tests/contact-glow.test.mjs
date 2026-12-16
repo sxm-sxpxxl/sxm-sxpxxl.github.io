@@ -7,7 +7,7 @@ import { readOut } from './helpers/site.mjs';
 
 // ---- a fake page for the glow alone: three fields, a chip, a clock and a frame queue ----
 function scene({ reduced = false, boot = false, hidden = false } = {}) {
-  let t = 0, nextId = 1, sent = false;
+  let t = 0, nextId = 1, sent = false, flying = false;
   const q = new Map(), cancelled = [];
   const html = el(); if (boot) html.classList.add('boot');
   const made = [];
@@ -30,7 +30,7 @@ function scene({ reduced = false, boot = false, hidden = false } = {}) {
   const root = el();
   const win = { scrollX: 0, scrollY: 100, getComputedStyle: () => ({ borderRadius: '6px' }) };
   const glow = mountGlow({
-    root, fields: [msg, pkg, unity], doc, win, reduced, sent: () => sent,
+    root, fields: [msg, pkg, unity], doc, win, reduced, sent: () => sent, off: () => flying,
     raf: (fn) => { const id = nextId++; q.set(id, fn); return id; },
     caf: (id) => { cancelled.push(id); q.delete(id); },
     now: () => t,
@@ -46,7 +46,7 @@ function scene({ reduced = false, boot = false, hidden = false } = {}) {
   const rings = () => made.filter((x) => x.className === 'cf-glow');
   const halos = () => made.filter((x) => x.className === 'cf-glow-halo');
   const lit = (x) => x.style.display === 'block';
-  return { glow, msg, pkg, unity, chip, root, doc, html, body, made, q, cancelled, step, focus, rings, halos, lit, win, setSent: (v) => { sent = v; } };
+  return { glow, msg, pkg, unity, chip, root, doc, html, body, made, q, cancelled, step, focus, rings, halos, lit, win, setSent: (v) => { sent = v; }, setFlying: (v) => { flying = v; } };
 }
 
 test('glow: the stand\'s defaults are the constants', () => {
@@ -171,6 +171,24 @@ test('glow: after the form is sent it fades out and the loop stops', () => {
   s.step(16, 120);
   assert.ok(!s.lit(s.rings()[0]));
   assert.equal(s.q.size, 0);
+  s.glow.stop();
+});
+
+test('glow: while the letter flies (off) the glow is gone at once, not faded, and the loop stops; it comes back after', () => {
+  const s = scene();
+  s.focus(s.msg);
+  s.step(16, 60);
+  assert.ok(s.lit(s.rings()[0]));
+  s.setFlying(true);
+  s.glow.wake();
+  s.step();
+  assert.ok(!s.lit(s.rings()[0]), 'out in one frame');
+  assert.equal(s.glow.level(s.msg), 0);
+  assert.equal(s.q.size, 0);
+  s.setFlying(false);
+  s.glow.wake();
+  s.step(16, 60);
+  assert.ok(s.lit(s.rings()[0]));
   s.glow.stop();
 });
 

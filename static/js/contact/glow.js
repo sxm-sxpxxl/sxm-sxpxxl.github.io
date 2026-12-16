@@ -10,7 +10,8 @@
 //
 // No glow under the boot screen, on a hidden tab, for a field that isn't rendered, or once the form is sent. The frame
 // loop runs only while a glow is visible (or on its way in): an idle page asks for no frames. Whoever changes what can
-// be lit (the boot ends, the type or product changes, the form comes back) calls wake(); a focus and a visible tab
+// be lit (the boot ends, the type or product changes, the form comes back, the letter starts or ends its flight) calls
+// wake(); a focus and a visible tab
 // again wake it on their own. Under reduced motion the ring holds still at its mean and only fades in and out.
 // Time, frames and the DOM come in from outside, so it runs in node tests.
 
@@ -32,9 +33,10 @@ export function glowFrame({ G, ang, breath, reduced }) {
   };
 }
 
-// root: where focusin is heard; fields: the elements that may glow; sent(): the form is sent.
+// root: where focusin is heard; fields: the elements that may glow; sent(): the form is sent (the glow fades out);
+// off(): nothing may glow right now, the sent letter is flying off as an envelope (the glow is gone at once).
 // Returns { pick(field), wake(), level(field), stop() }.
-export function mountGlow({ root, fields, doc, win, raf, caf, now, reduced = false, sent = () => false }) {
+export function mountGlow({ root, fields, doc, win, raf, caf, now, reduced = false, sent = () => false, off: gone = () => false }) {
   const glows = [];
   let target = null, id = null, last = null, ang = 0, phase = 0, dead = false;
 
@@ -51,7 +53,7 @@ export function mountGlow({ root, fields, doc, win, raf, caf, now, reduced = fal
     return g;
   };
   const hide = (g) => { g.ring.style.display = g.halo.style.display = 'none'; };
-  const paused = () => !!doc.hidden || doc.documentElement.classList.contains('boot');
+  const paused = () => !!doc.hidden || doc.documentElement.classList.contains('boot') || !!gone();
   const shown = (f) => f.isConnected && f.getClientRects().length > 0;
 
   const frame = () => {

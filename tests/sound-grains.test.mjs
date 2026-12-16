@@ -199,3 +199,15 @@ test('createGrains: one(level) plays exactly one grain, leaves the accumulator a
   assert.equal(k.one(1), 0);
   assert.equal(none.c.sources.length, 0);
 });
+
+test('createGrains: one(level, { spread }) starts its grain anywhere in the next `spread` s instead of within the 30 ms jitter', async () => {
+  const a = stubAudio(), g = createGrains(a, 'x', { rnd: () => 0.99 });
+  await g.need();
+  g.one(1, { spread: 0.4 });
+  near(grainOf(a.c.sources[0]).at, 0.99 * 0.4);
+  g.one(1);
+  near(grainOf(a.c.sources[1]).at, 0.99 * 0.03);
+  a.c.advance(0.1);
+  g.stop();
+  assert.equal(a.c.sources[0].stopped, true, 'a grain still waiting is taken back');
+});
