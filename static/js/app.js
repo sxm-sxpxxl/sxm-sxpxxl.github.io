@@ -50,7 +50,7 @@ const liveHost = createLiveHost({
   now: () => performance.now(),
   dpr: Math.min(2, window.devicePixelRatio || 1),
   reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
-  hidden: () => document.hidden,
+  hidden: () => document.hidden || document.documentElement.classList.contains('boot'), // the chart starts fresh when the boot ends
   size: () => px.getBoundingClientRect(),
 });
 watchSize(liveHost, { container: px, ResizeObserver: window.ResizeObserver, win: window, fonts: document.fonts }); // the page grows or shrinks: refit and redraw in that frame

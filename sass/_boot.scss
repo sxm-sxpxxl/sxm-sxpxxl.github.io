@@ -13,7 +13,10 @@ html.boot, html.reveal {
 html.js.boot {
   .tab, .snd, #page { opacity: 0; pointer-events: none; }
   .bar { border-bottom-color: transparent; }
+  // the living background waits too: it fades in (as the page rises) once the boot is over
+  #bg { opacity: 0; }
 }
+#bg { transition: opacity .6s; }
 
 .tab.tube, .snd.tube { animation: tubeOn .55s both; }
 @keyframes tubeOn { 0% { opacity: 0; } 12% { opacity: .85; } 18% { opacity: .1; } 34% { opacity: .95; } 40% { opacity: .35; } 60%, 100% { opacity: 1; } }
@@ -48,5 +51,6 @@ html.boot #bootlog { opacity: 1; }
 
 // reduced motion: the same screen, nothing moves
 @media (prefers-reduced-motion: reduce) {
+  #bg { transition: none; }
   #bootlog .bl, #bootlog .s.wait, .tab.tube, .snd.tube, html.reveal #page .page.on > * { animation: none; }
 }

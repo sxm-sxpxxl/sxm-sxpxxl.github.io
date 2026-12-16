@@ -198,6 +198,14 @@ test('the tab transitions of the boot are scoped, so the phone menu keeps its ow
   assert.match(css, /html\.(boot|reveal) \.tab[^{]*\{[^}]*transition:[^}]*opacity \.3s/);
 });
 
+test('the background canvas waits behind the boot screen and fades in with the page; the scene is not stepped meanwhile', () => {
+  const css = readOut('main.css');
+  assert.match(css, /html\.js\.boot #bg\s*\{[^}]*opacity:\s*0/);
+  assert.match(css, /(^|\})#bg\s*\{[^}]*transition:\s*opacity \.6s/);
+  assert.match(css, /prefers-reduced-motion:\s*reduce\)\s*\{[^@]*#bg\s*\{[^}]*transition:\s*none/);
+  assert.match(readFileSync('static/js/app.js', 'utf8'), /hidden:\s*\(\) => document\.hidden \|\| document\.documentElement\.classList\.contains\('boot'\)/);
+});
+
 test('the boot styles hide the page only under html.js.boot and have a still variant', () => {
   const css = readOut('main.css');
   assert.match(css, /html\.js\.boot #page\s*\{[^}]*opacity:\s*0/);
