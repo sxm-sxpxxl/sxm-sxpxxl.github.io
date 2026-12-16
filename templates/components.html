@@ -1,6 +1,6 @@
 {% component label(nn, name) %}<div class="lbl"><b>{{ nn }}</b> / {{ name }}</div>{% endcomponent %}
 {% component badge(k, v, accent = false) %}<span><i>{{ k }}</i><b{% if accent %} class="pr"{% endif %}>{{ v }}</b></span>{% endcomponent %}
-{% component link_or_nothing(url, text, class) %}{% if url %}<a class="{{ class }}" href="{{ url }}">{{ text }}</a>{% endif %}{% endcomponent %}
+{% component link_or_nothing(url, text, class) %}{% if url %}<a class="{{ class }}" href="{{ url }}"{% if url is starting_with(pat="http://") or url is starting_with(pat="https://") %} target="_blank" rel="noopener"{% endif %}>{{ text }}</a>{% endif %}{% endcomponent %}
 {% component product(p, l, n, first = false) %}<div class="prod{% if first %} open{% endif %}" data-key="{{ p.key }}">
 <div class="ph"><span class="i">{% if n < 10 %}0{% endif %}{{ n }}</span><img class="pthumb" src="/img/sxm/{{ p.thumb }}" alt=""><span class="t">{{ p.name }}<small>{{ p.line }}</small></span><span class="pm"><span class="pm-l"></span><span class="pm-c"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg></span></span></div>
 <div class="pb">
@@ -29,6 +29,6 @@
 {% for w in p.work %}<div class="w"><a href="{{ w.url }}" target="_blank" rel="noopener">“{{ w.t }}”</a>{% if w.note %} <span class="use">({{ w.note }})</span>{% endif %}{% if w.use or w.change %} <span class="use">— {% if w.use %}{{ w.use }}{% endif %}{% if w.use and w.change %}, {% endif %}{% if w.change %}{{ w.change }}{% endif %}</span>{% endif %}</div>
 {% endfor %}<div class="m">{{ p.site }} · {% for l, _ in p.work | group_by(attribute="lic") %}{% if not loop.first %} · {% endif %}{% if l == "by" %}<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>{% else %}<a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0</a>{% endif %}{% endfor %}</div></div>{% endcomponent %}
 {% component ki_row(i) %}<tr class="ki-r" id="ki-{{ i.id }}-{{ i.slug }}" data-prod="{{ i.product }}" role="button" tabindex="0" aria-expanded="false"><td>{{ i.title }}<small>{{ i.line }}</small></td><td class="p">{{ i.version }}</td><td><span class="st {{ i.status }}">{% if i.status == "investigating" %}Investigating{% elif i.status == "planned" %}Planned{% elif i.status == "fixed" %}Fixed{% else %}Won't fix{% endif %}</span></td></tr>
-<tr class="ki-d"><td colspan="3"><div class="ki-body">{{ i.body_html | safe }}<dl class="ki-meta mono"><dt>affects</dt><dd>{{ i.affects }}</dd><dt>reported</dt><dd>{{ i.reported }}</dd><dt>fix</dt><dd>{{ i.fix }}</dd></dl></div></td></tr>{% endcomponent %}
+<tr class="ki-d"><td colspan="3"><div class="ki-fold"><div class="ki-body">{{ i.body_html | safe }}<dl class="ki-meta mono"><dt>affects</dt><dd>{{ i.affects }}</dd><dt>reported</dt><dd>{{ i.reported }}</dd><dt>fix</dt><dd>{{ i.fix }}</dd></dl></div></div></td></tr>{% endcomponent %}
 {% component faq_row(i) %}<tr class="ki-r" id="faq-{{ i.id }}-{{ i.slug }}" data-prod="{{ i.product }}" role="button" tabindex="0" aria-expanded="false"><td>{{ i.question }}</td></tr>
-<tr class="ki-d"><td><div class="ki-body">{{ i.answer_html | safe }}</div></td></tr>{% endcomponent %}
+<tr class="ki-d"><td><div class="ki-fold"><div class="ki-body">{{ i.answer_html | safe }}</div></div></td></tr>{% endcomponent %}

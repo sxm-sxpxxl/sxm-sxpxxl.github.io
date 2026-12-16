@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readPage, textOf } from './helpers/site.mjs';
+import { readPage, readOut, textOf, buildWith } from './helpers/site.mjs';
+import { readFileSync } from 'node:fs';
 
 // textOf puts a space where a tag was, so a link followed by a full stop reads "Tools .": close that gap
 const prose = (html) => textOf(html).replace(/ ([.,’])/g, '$1');
@@ -16,15 +17,21 @@ test('About text, portrait and buttons', () => {
   assert.match(html, /<a class="neon"[^>]*href="\/contact\/#cfMsg"[^>]*>Write to me →/);
   assert.ok(t.includes('01 / about') && t.includes('01 / credits'));
 });
+test('About: LinkedIn and GitHub link to the real addresses', () => {
+  const html = readPage('/about/');
+  assert.match(html, /<a class="lnk" href="https:\/\/www\.linkedin\.com\/in\/alexey-pestov\/" target="_blank" rel="noopener">LinkedIn ↗<\/a>/);
+  assert.match(html, /<a class="lnk" href="https:\/\/github\.com\/sxm-sxpxxl" target="_blank" rel="noopener">GitHub ↗<\/a>/);
+});
 test('About: LinkedIn and GitHub are not shown while their addresses are empty', () => {
-  const t = textOf(readPage('/about/'));
+  const data = readFileSync('data/credits.toml', 'utf8').replace(/^linkedin = .*$/m, 'linkedin = ""').replace(/^github = .*$/m, 'github = ""');
+  const t = textOf(readFileSync(`${buildWith({ 'data/credits.toml': data })}/about/index.html`, 'utf8'));
   assert.ok(!t.includes('LinkedIn') && !t.includes('GitHub'));
 });
 test('credits: everyone named, the long group folded', () => {
   const html = readPage('/about/'), t = prose(html);
-  for (const who of ['Kevin MacLeod', 'Memoraphile', 'Jovica', 'Badgie42', 'Nosebleed Cinema', 'bassimat (MANTICE)', 'Sadiquecat', 'DeVern', 'steaq', 'BrainClaim', '3bagbrew', 'heyheytheree', 'KorgMS2000B', 'TRP', 'samwd', 'oscaraudiogeek']) assert.ok(t.includes(who), who);
-  assert.equal([...html.matchAll(/class="cr-p"/g)].length, 16);
-  assert.equal([...html.matchAll(/href="https:\/\/(incompetech\.com|opengameart\.org|freesound\.org)[^"]+"/g)].length, 20);
+  for (const who of ['Kevin MacLeod', 'Memoraphile', 'Jovica', 'Badgie42', 'Nosebleed Cinema', 'bassimat (MANTICE)', 'Sadiquecat', 'DeVern', 'steaq', 'BrainClaim', '3bagbrew', 'heyheytheree', 'KorgMS2000B', 'TRP', 'samwd', 'oscaraudiogeek', 'rylandbrooks']) assert.ok(t.includes(who), who);
+  assert.equal([...html.matchAll(/class="cr-p"/g)].length, 17);
+  assert.equal([...html.matchAll(/href="https:\/\/(incompetech\.com|opengameart\.org|freesound\.org)[^"]+"/g)].length, 21);
   assert.equal([...html.matchAll(/<details class="cr-more"/g)].length, 1);
   assert.match(html, /<details class="cr-more"[\s\S]*Jovica[\s\S]*<\/details>/);
   assert.ok(t.includes('+ show the recordings') && t.includes('− hide'));
@@ -45,8 +52,34 @@ test('credits: groups, lead, links in a new tab, licences', () => {
   assert.ok(t.includes('“Limit 70”') && t.includes('the SXM Tools theme, looped') && t.includes('(music by Erik Satie)'));
   assert.ok(t.includes('freesound.org · CC BY 4.0') && t.includes('incompetech.com · CC BY 4.0'));
   const ext = [...html.matchAll(/<a[^>]*href="https:[^"]*"[^>]*>/g)].map(m => m[0]);
-  assert.ok(ext.length >= 36 && ext.every(a => /target="_blank"/.test(a) && /rel="noopener"/.test(a)));
+  // 38 credit links plus the two of the author (LinkedIn, GitHub) that the real data now fills; every one opens in a new tab
+  assert.equal(ext.length, 40);
+  const credit = ext.filter(a => !/linkedin\.com\/in\/|github\.com\/sxm-sxpxxl"/.test(a));
+  assert.equal(credit.length, 38);
+  assert.ok(ext.every(a => /target="_blank"/.test(a) && /rel="noopener"/.test(a)));
   assert.match(html, /href="https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/"[^>]*>CC BY 4\.0</);
   assert.match(html, /href="https:\/\/creativecommons\.org\/publicdomain\/zero\/1\.0\/"[^>]*>CC0</);
   assert.match(html, /href="https:\/\/freesound\.org\/s\/126088\/"/);
+});
+test('the portrait is styled by classes only, so the lens copy (without ids) looks the same', () => {
+  const src = readFileSync('sass/_about.scss', 'utf8').replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  const sels = [...src.matchAll(/([^{};]+)\{/g)].map((m) => m[1].trim()).filter((s) => s.includes('#'));
+  for (const s of sels) assert.doesNotMatch(s, /\.two|\.portrait|\.ab-text|\.acts/, s);
+});
+test('the lens styles: a 190 px circle that lets the pointer through, a handle, the photo keeps the finger', () => {
+  const css = readOut('main.css');
+  assert.match(css, /\.js \.portrait\s*\{[^}]*touch-action:\s*none/);
+  const lens = css.match(/\.lens\s*\{([^}]*)\}/)?.[1] ?? '';
+  for (const p of [/width:\s*190px/, /height:\s*190px/, /border-radius:\s*50%/, /pointer-events:\s*none/, /overflow:\s*hidden/, /background:\s*var\(--ground\)/,
+    /border:\s*2px solid color-mix\(in srgb, var\(--ink\) 55%, (transparent|rgba\(0,\s*0,\s*0,\s*0\))\)/, /0 10px 40px rgba\(0,\s*0,\s*0,\s*\.45\)/]) assert.match(lens, p);
+  const handle = css.match(/\.lens-handle\s*\{([^}]*)\}/)?.[1] ?? '';
+  for (const p of [/width:\s*70px/, /height:\s*12px/, /border-radius:\s*6px/, /pointer-events:\s*none/, /var\(--ink\) 45%/]) assert.match(handle, p);
+  assert.match(css, /\.lens\.on\s*,\s*\.lens-handle\.on\s*\{[^}]*display:\s*block/);
+});
+test('#page clips sideways (clip, not hidden: hidden would break sticky and the anchors), so the lens at the edge adds no scroll', () => {
+  const css = readOut('main.css');
+  const page = [...css.matchAll(/(?:^|[}\s])#page\s*\{([^}]*)\}/g)].map((m) => m[1]).join(';');
+  assert.match(page, /overflow-x:\s*clip/);
+  assert.match(page, /position:\s*relative/);
+  assert.doesNotMatch(page, /overflow(-x)?:\s*hidden/);
 });

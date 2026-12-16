@@ -4,7 +4,9 @@
 // are copied byte for byte (the spec's tick and slice times were measured on them).
 // A loop is the stretch from..to of its source; its last `overlap` seconds are laid over its first (equal-power, qsin),
 // so the end runs on into the start.
-// Run: node tools/make-audio.mjs   (env: FFMPEG — the ffmpeg binary, AUDIO_SRC — the sources' folder)
+// The pencil rustle (plan 6) is re-encoded, not copied: the code finds its grains by loudness, so the file is cut from..to,
+// mono, 44.1 kHz, MP3 128k, with 10 ms fades on the edges. `--rustle` makes only that file.
+// Run: node tools/make-audio.mjs [--rustle]   (env: FFMPEG — the ffmpeg binary, AUDIO_SRC — the sources' folder)
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -36,6 +38,10 @@ export const SAMPLES = {
   'ash-brush.mp3': 'ash-brush-rocks-328937.mp3',
 };
 
+// Freesound preview `pencil-rustle-rylandbrooks-387926.mp3`, 15.06 s; the whole recording
+export const RUSTLE = { src: 'pencil-rustle-rylandbrooks-387926.mp3', from: 0, to: 15.06 };
+export const RUSTLE_FILE = 'pencil-rustle.mp3';
+
 const n = (x) => +x.toFixed(4);
 
 export function loopGraph({ from, to, overlap, gainDb, pad = 0 }) {
@@ -60,6 +66,15 @@ export const themeArgs = (src, out, loop) => [
   '-ar', '48000', '-ac', '2', '-c:a', 'libopus', '-b:a', '80k', '-vbr', 'on', out,
 ];
 
+const EDGE_FADE = 0.01, MAX_TRIM = 30;
+
+export function trimArgs(src, out, { from, to }) {
+  if (!(to > from) || to - from > MAX_TRIM) throw new Error(`a trimmed sound is 0..${MAX_TRIM} s, got ${from}..${to}`);
+  const af = `afade=t=in:d=${EDGE_FADE},afade=t=out:st=${n(to - from - EDGE_FADE)}:d=${EDGE_FADE}`;
+  return ['-y', '-hide_banner', '-loglevel', 'error', '-ss', String(from), '-to', String(to), '-i', src,
+    '-af', af, '-ac', '1', '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', '128k', out];
+}
+
 export const repackArgs = (src, out) => ['-y', '-hide_banner', '-loglevel', 'error', '-i', src, '-map', '0:a:0', '-c:a', 'copy', out];
 
 // RMS level (dBFS) and duration (s) of a file, from ffmpeg's astats on stderr
@@ -74,6 +89,12 @@ export function probe(file) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!existsSync(SRC)) { console.error(`no sources in ${SRC}`); process.exit(1); }
   mkdirSync(OUT, { recursive: true });
+  const rustle = () => {
+    execFileSync(FFMPEG, trimArgs(join(SRC, RUSTLE.src), join(OUT, RUSTLE_FILE), RUSTLE), { stdio: 'inherit' });
+    const { rms, dur } = probe(join(OUT, RUSTLE_FILE));
+    console.log(`${RUSTLE_FILE}: ${dur.toFixed(2)} s, RMS ${rms.toFixed(2)} dB, ${statSync(join(OUT, RUSTLE_FILE)).size} B`);
+  };
+  if (process.argv.includes('--rustle')) { rustle(); process.exit(0); }
   for (const [name, loop] of Object.entries(LOOPS)) execFileSync(FFMPEG, themeArgs(join(SRC, loop.src), join(OUT, THEME_FILES[name]), loop), { stdio: 'inherit' });
   execFileSync(FFMPEG, repackArgs(METTA_SRC, join(OUT, THEME_FILES.metta)), { stdio: 'inherit' });
   for (const [to, from] of Object.entries(SAMPLES)) copyFileSync(join(SRC, from), join(OUT, to));
@@ -82,4 +103,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log(`${f}: ${dur.toFixed(2)} s, RMS ${rms.toFixed(2)} dB, ${statSync(join(OUT, f)).size} B`);
   }
   for (const f of Object.keys(SAMPLES)) console.log(`${f}: ${statSync(join(OUT, f)).size} B`);
+  rustle();
 }

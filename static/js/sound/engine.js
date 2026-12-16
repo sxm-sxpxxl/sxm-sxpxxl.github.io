@@ -17,12 +17,15 @@ export function readPref(storage) {
   try { return storage.getItem(PREF) !== 'off'; } catch { return true; }
 }
 const MASTER = 0.9, MASTER_IN = 0.8, MASTER_OUT = 0.6;
+const HUSH_OUT = 0.4;   // the site's browser tab is hidden: the master goes to 0 this fast (the themes keep playing, unheard)
 const FADE = 1.6, GIVE_UP_MS = 10000;
 const WALL_GAIN = 0.35, DUCK = 0.45, MUFFLE = 700, OPEN = 20000, WALL_IN = 0.5, DUCK_IN = 0.4, WALL_OUT = 0.6;
 const TAIL = 0.03;
 
-export function createSound({ createContext, fetchBytes, storage, timers, files }) {
+// `visibility` (optional): { hidden(), subscribe(fn) } of the browser tab; while it is hidden the master is at 0
+export function createSound({ createContext, fetchBytes, storage, timers, files, visibility }) {
   let on = readPref(storage);
+  let hushed = !!(visibility && visibility.hidden());
 
   let ctx = null, master = null, live = false, held = false, noContext = false;
   let curName = null;            // the theme of the tab the visitor is on (remembered before any gesture)
@@ -202,13 +205,24 @@ export function createSound({ createContext, fetchBytes, storage, timers, files 
     p.then(() => {
       if (!on || live || ctx.state !== 'running') return;   // not allowed yet: the next gesture tries again
       live = true;
-      ramp(master.gain, MASTER, MASTER_IN);
+      ramp(master.gain, hushed ? 0 : MASTER, MASTER_IN);   // a tab that is hidden by now stays quiet until it is seen
       emit();
       if (!held && curName) play(curName);
       themeNames.forEach(prefetch);
       ['ui-tab', 'ui-click'].forEach((n) => audio.sample(n));   // warm, so the first click is heard
     }).catch(() => {});
   }
+
+  // the tab hides: the master fades to 0; it is seen again: back up, if sound is still live. The stored choice, the
+  // sources and the themes' places stay as they are
+  function hush(b) {
+    b = !!b;
+    if (b === hushed) return;
+    hushed = b;
+    if (!ctx || !live) return;
+    ramp(master.gain, hushed ? 0 : MASTER, hushed ? HUSH_OUT : MASTER_IN);
+  }
+  if (visibility) visibility.subscribe(() => hush(visibility.hidden()));
 
   const audio = {
     wanted: () => on,
@@ -244,6 +258,7 @@ export function createSound({ createContext, fetchBytes, storage, timers, files 
       held = !!b;
       if (!held && on && live && curName && (!cur || cur.name !== curName)) play(curName);
     },
+    hush,
     context: () => ctx,
     out: () => master,
 

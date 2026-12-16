@@ -38,7 +38,10 @@ class GainNode extends Node {
   constructor(ctx) { super(ctx, 'gain'); this.gain = new Param(ctx, 1); }
 }
 class BiquadFilterNode extends Node {
-  constructor(ctx) { super(ctx, 'filter'); this.type = 'lowpass'; this.frequency = new Param(ctx, 350); }
+  constructor(ctx) { super(ctx, 'filter'); this.type = 'lowpass'; this.frequency = new Param(ctx, 350); this.Q = new Param(ctx, 1); }
+}
+class StereoPannerNode extends Node {
+  constructor(ctx) { super(ctx, 'panner'); this.pan = new Param(ctx, 0); }
 }
 class AudioBufferSourceNode extends Node {
   constructor(ctx) {
@@ -70,12 +73,13 @@ export const bytesFor = (seconds) => new Float64Array([seconds]).buffer;
 // resumeTo: the state resume() leaves the context in ('running', or 'suspended' like a browser that did not allow sound)
 export function fakeContext() {
   const ctx = {
-    currentTime: 0, state: 'suspended', decodeMode: 'ok', decodeStyle: 'promise', resumeTo: 'running',
-    buffers: [], gains: [], filters: [], sources: [], decodeCalls: [], pendingDecodes: [], resumeCalls: 0,
+    currentTime: 0, sampleRate: 44100, state: 'suspended', decodeMode: 'ok', decodeStyle: 'promise', resumeTo: 'running',
+    buffers: [], gains: [], filters: [], panners: [], sources: [], decodeCalls: [], pendingDecodes: [], resumeCalls: 0,
     destination: { kind: 'destination', out: [] },
     advance(s) { ctx.currentTime += s; },
     createGain() { const n = new GainNode(ctx); ctx.gains.push(n); return n; },
     createBiquadFilter() { const n = new BiquadFilterNode(ctx); ctx.filters.push(n); return n; },
+    createStereoPanner() { const n = new StereoPannerNode(ctx); ctx.panners.push(n); return n; },
     createBuffer(channels, length, sampleRate) { const b = fakeBuffer(length / sampleRate, sampleRate, channels, length); ctx.buffers.push(b); return b; },
     createBufferSource() { const n = new AudioBufferSourceNode(ctx); ctx.sources.push(n); return n; },
     resume() { ctx.resumeCalls++; ctx.state = ctx.resumeTo; return Promise.resolve(); },

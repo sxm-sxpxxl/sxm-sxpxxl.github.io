@@ -11,6 +11,12 @@ import { sendReport } from '../contact/send.js';
 import { mountTurnstile } from '../contact/turnstile.js';
 import { copyText, copySay } from '../copy.js';
 import { parseDeepLink, countsFor, listParts } from '../contact/issues.js';
+import { quietScene } from '../live/quiet.js';
+import { createFolder } from '../sxm/fold.js';
+import { recordFold, rowFold } from '../contact/unfold.js';
+import { mountGlow } from '../contact/glow.js';
+import { sendOff, comeBack } from '../contact/envelope.js';
+import { createEnvelopeSound } from '../sound/envelope-sound.js';
 
 // the words of a type's hint that are a link, and the section each one scrolls to
 const HINT_LINKS = [['known issues ↓', '#ki'], ['FAQ ↓', '#faq']];
@@ -19,7 +25,12 @@ const ADDRESS_FALLBACK = () => (matchMedia('(hover: none) and (pointer: coarse)'
 
 let off = [];
 
-export function mount(root, ctx) {
+// the third argument is for tests: the motions, the timer and the envelope's sound
+export function mount(root, ctx, {
+  animate = (el, keyframes, options) => el.animate(keyframes, options),
+  wait = (ms) => new Promise((r) => setTimeout(r, ms)),
+  envelopeSound = createEnvelopeSound,
+} = {}) {
   const on = (el, type, fn, opts) => {
     el.addEventListener(type, fn, opts);
     off.push(() => el.removeEventListener(type, fn, opts));
@@ -33,6 +44,11 @@ export function mount(root, ctx) {
       el.click();
     });
   };
+  // the background is quiet: a still grain and darker edges
+  if (ctx.live) {
+    ctx.live.use(quietScene({ canvas: ctx.live.canvas }));
+    off.push(() => ctx.live.use(null));
+  }
   const $ = (id) => root.querySelector(`#${id}`);
   const page = root.querySelector('#p-contact');
   const cf = $('cf'), wrap = $('cfWrap'), msg = $('cfMsg'), unity = $('cfUnity');
@@ -48,6 +64,26 @@ export function mount(root, ctx) {
   const rich = typeof CSS !== 'undefined' && CSS.supports('appearance', 'base-select');
   let alive = true;
   off.push(() => { alive = false; });
+  // the sent letter folds into an envelope and flies off (envelope.js), with its sound (the recording is asked for
+  // once you write, so it is in by the time you send); leaving the page mid-flight takes it all away
+  const prodRow = root.querySelector('.cf-pick');
+  const paper = ctx.audio ? envelopeSound(ctx.audio) : null;
+  let flight = null;
+  off.push(() => { if (flight) flight.cancel(); flight = null; if (paper) paper.stop(); });
+  // the field you write in glows at its edge (see glow.js); the chips don't
+  const glow = mountGlow({
+    root, fields: [msg, pkg, unity], doc: document, win: window, reduced: ctx.reducedMotion,
+    sent: () => wrap.classList.contains('cf-sent'), off: () => !!flight,
+    raf: (fn) => requestAnimationFrame(fn), caf: (h) => cancelAnimationFrame(h), now: ctx.now,
+  });
+  off.push(() => glow.stop());
+  // the cursor goes to the message field, so you can type at once; not on a touch screen, where it would pop the keyboard
+  const touch = matchMedia('(pointer: coarse)').matches || matchMedia('(hover: none)').matches;
+  const toMessage = () => {
+    if (touch || wrap.classList.contains('cf-sent') || !msg.getClientRects().length) return;
+    msg.focus({ preventScroll: true });
+    glow.pick(msg);
+  };
 
   // ---------- product: for the whole page ----------
   const prodSpans = [...root.querySelectorAll('#cfProd [data-p]')];
@@ -106,8 +142,10 @@ export function mount(root, ctx) {
     history.replaceState(history.state, '', url); // same page, same tab; the router only needs to know the new address
     if (ctx.sync) ctx.sync(url.href);
     announce();
+    glow.wake(); // the package select may have come back
   };
-  for (const s of prodSpans) press(s, () => switchTo(s.dataset.p));
+  // a chip picked: the product (or type) changes and the cursor goes to the message
+  for (const s of prodSpans) press(s, () => { switchTo(s.dataset.p); toMessage(); });
 
   // ---------- type ----------
   const typeSpans = [...root.querySelectorAll('#cfType [data-t]')];
@@ -140,10 +178,11 @@ export function mount(root, ctx) {
     msg.placeholder = s.placeholder;
     renderHint(hintFor(t, current()));
     refreshSend();
+    glow.wake(); // the bug-only fields have shown or hidden
   };
   refreshType = () => applyType(type());
   if (blocksBug({ type: type(), versions: current().versions })) refreshType();
-  for (const s of typeSpans) press(s, () => applyType(s.dataset.t));
+  for (const s of typeSpans) press(s, () => { applyType(s.dataset.t); toMessage(); });
   // the hint's link scrolls smoothly to its section (the sections are on this page; if one is missing the link is left alone)
   on(hint, 'click', (e) => {
     const a = e.target.closest('a[href^="#"]');
@@ -158,7 +197,10 @@ export function mount(root, ctx) {
   for (const el of cf.querySelectorAll('.opt input:not([type=file]), .opt textarea')) {
     on(el, 'input', () => filled(el, !!el.value.trim()));
   }
-  on(msg, 'input', () => { if (!messageError(msg.value)) cf.classList.remove('bad'); });
+  on(msg, 'input', () => {
+    if (!messageError(msg.value)) cf.classList.remove('bad');
+    if (paper) paper.need();
+  });
 
   // ---------- attachment: click or drop ----------
   const drop = $('cfDrop'), file = $('cfFile'), ferr = $('cfFileErr'), finfo = $('cfFileI'), fname = drop.querySelector('.t');
@@ -209,7 +251,7 @@ export function mount(root, ctx) {
   // ---------- send ----------
   on(cf, 'submit', async (e) => {
     e.preventDefault();
-    if (sending || !token) return;
+    if (sending || flight || !token) return;
     const t = type();
     if (blocksBug({ type: t, versions: current().versions })) return;
     const bad = messageError(msg.value);
@@ -217,6 +259,7 @@ export function mount(root, ctx) {
     const extras = bugExtras(t, { file: attached, unity: unity.value.trim() }); // a file and a Unity version go with a bug only
     const s = { type: t, product, version: current().versions.length ? pkg.value : '', attached: !!extras.file };
     sending = true;
+    if (paper) paper.need();
     sendErr.textContent = '';
     refreshSend();
     const used = token;
@@ -239,15 +282,30 @@ export function mount(root, ctx) {
     ok.className = 'ok';
     ok.textContent = 'ok';
     line.replaceChildren(m, `${rest} `, ok);
-    wrap.classList.add('cf-sent');
     const done = $('cfDone');
+    // the letter flies off; then the thanks, which take the focus
+    flight = sendOff({
+      doc: document, win: window, prod: prodRow, form: cf, done, animate, wait, sound: paper || undefined, reduced: ctx.reducedMotion,
+      dress: (c) => {   // the clone of the form shows the button as it was pressed, and no Turnstile box
+        const b = c.querySelector('[type=submit]'), box = c.querySelector('.cf-ts');
+        if (b) b.textContent = 'Send →';
+        if (box) box.replaceChildren();
+      },
+      land: () => wrap.classList.add('cf-sent'),
+    });
+    glow.wake(); // the glow goes out at once
+    const landed = await flight.finished;
+    if (!landed || !alive) return;
+    flight = null;
     done.tabIndex = -1;
     done.focus({ preventScroll: true });
+    glow.wake();
   });
 
   // ---------- write another one: the form comes back empty, the product, type and versions stay ----------
   on($('cfAgain'), 'click', () => {
     wrap.classList.remove('cf-sent');
+    comeBack({ prod: prodRow, form: cf, animate }); // the product row went with the letter
     msg.value = '';
     err.textContent = '';
     cf.classList.remove('bad');
@@ -257,7 +315,10 @@ export function mount(root, ctx) {
     token = null; // the widget may have refreshed an expired token while the thanks screen was up
     ts.reset(); // a new token comes; Send stays on «checking…» until then
     refreshSend();
-    msg.focus();
+    // the cursor goes back to the message, without a scroll; on a touch screen the form itself takes the focus (the
+    // button that had it is gone, and a field would pop the keyboard)
+    if (touch) { cf.tabIndex = -1; cf.focus({ preventScroll: true }); } else toMessage();
+    glow.wake();
   });
 
   // ---------- the email: a click (or Enter) on the address copies it instead of opening a mail app ----------
@@ -284,12 +345,14 @@ export function mount(root, ctx) {
   }
 
   // ---------- known issues and FAQ: only the product shown, a row is a button, "#" copies the link ----------
-  // links inside a record body (HTML from Notion) open in a new tab
-  for (const a of root.querySelectorAll('.ki-body a[href^="http"]')) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
   const rows = [...root.querySelectorAll('#ki .ki-r, #faq .ki-r')];
   const kiItems = [...root.querySelectorAll('#ki .ki-r')].map((r) => ({ product: r.dataset.prod, status: r.querySelector('.st').classList[1] }));
   const openSec = root.querySelector('.ki-unfixed'), fixedSec = root.querySelector('#kiFixedSec'), faqTable = root.querySelector('#faqList'); // absent when the whole list is empty
+  // the records' unfolding: one motion at a time (see setOpen)
+  const folder = createFolder({ animate: (el, kf, opts) => el.animate(kf, opts) });
+  off.push(() => folder.settle());
   const showRecords = ({ product: key, name }) => {
+    folder.settle(); // a record mid-fold ends where it was going before its product hides or shows
     for (const r of rows) r.classList.toggle('hide', r.dataset.prod !== key);
     for (const b of root.querySelectorAll('.cur-prod')) b.textContent = name;
     const { open, fixed } = countsFor(kiItems, key);
@@ -306,10 +369,32 @@ export function mount(root, ctx) {
   on(page, 'productchange', (e) => showRecords(e.detail));
   showRecords({ product, name: products.find((p) => p.key === product).name });
 
-  const setOpen = (r, yes) => {
+  // a record unfolds: its .ki-fold grows (or folds) clipped, border-box. `.open` goes at once on a fold, so the sign and
+  // the top of the branch leave in .15 s; the row and the body keep `.folding` until the fold ends
+  // (the body stays on screen; the row's padding is moved by the script). Every click first
+  // brings the running motion to its end, so no record is ever left half open
+  const setOpen = (r, yes, animated) => {
+    folder.settle();
+    const d = r.nextElementSibling, fold = d.querySelector('.ki-fold');
     r.classList.toggle('open', yes);
-    r.nextElementSibling.classList.toggle('open', yes);
+    d.classList.toggle('open', yes);
     r.setAttribute('aria-expanded', String(yes));
+    if (!animated || !fold || typeof fold.animate !== 'function') return;
+    if (!yes) { r.classList.add('folding'); d.classList.add('folding'); }
+    const plan = recordFold(fold.scrollHeight, ctx.reducedMotion)[yes ? 'open' : 'close'];
+    fold.style.overflow = 'hidden';
+    const motions = [{ el: fold, keyframes: plan.keyframes, options: plan.options, done: () => {
+      fold.style.overflow = '';
+      r.classList.remove('folding');
+      d.classList.remove('folding');
+    } }];
+    // the title row's padding and line move with the fold, so the list below glides instead of jumping
+    const row = rowFold(ctx.reducedMotion);
+    if (row) {
+      const step = row[yes ? 'open' : 'close'];
+      for (const td of r.cells || []) if (typeof td.animate === 'function') motions.push({ el: td, keyframes: step.keyframes, options: step.options });
+    }
+    folder.run(motions);
   };
   for (const r of rows) {
     const a = document.createElement('a');
@@ -324,7 +409,7 @@ export function mount(root, ctx) {
       const ok = await copyText(location.origin + a.getAttribute('href'));
       copySay(a, ok, ok ? '# link copied ✓' : "# couldn't copy", '#');
     });
-    on(r, 'click', () => setOpen(r, !r.classList.contains('open')));
+    on(r, 'click', () => setOpen(r, !r.classList.contains('open'), true));
     on(r, 'keydown', (e) => {
       if (e.target !== r || (e.key !== 'Enter' && e.key !== ' ')) return;
       e.preventDefault();
@@ -340,7 +425,7 @@ export function mount(root, ctx) {
     switchTo(row.dataset.prod);
     const sec = row.closest('details');
     if (sec) sec.open = true;
-    setOpen(row, true);
+    setOpen(row, true, false); // a link lands on the open record: no motion
     if (land) row.scrollIntoView({ behavior: smooth && !ctx.reducedMotion ? 'smooth' : 'auto', block: 'start' });
     return true;
   };
@@ -358,6 +443,11 @@ export function mount(root, ctx) {
   // under the boot screen the page is pinned to the top: the record opens now, the scroll comes when the boot ends
   // (app.js sends 'samepage' then)
   if (!writeToMe(ctx.hash, true, !ctx.boot)) openRecord(ctx.hash, false, !ctx.boot);
+  // the tab opens with the cursor in the message field, without a scroll; a link to a record keeps the focus off it, as
+  // before. Under the boot screen that waits for its end, and so does the glow. On arrival through the router this runs
+  // after app.js has focused #page
+  const record = !!parseDeepLink(ctx.hash);
+  if (ctx.afterBoot) off.push(ctx.afterBoot(() => { glow.wake(); if (!record) toMessage(); }));
 }
 
 export function unmount() {

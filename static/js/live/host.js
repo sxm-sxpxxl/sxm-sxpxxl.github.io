@@ -1,5 +1,5 @@
 // The living background: one canvas behind the page and the scene drawn on it, ~30 frames a second.
-// A scene is { init(W, H, rnd), step(dt, t), draw(g, W, H) }. Time, frames and the page size all come from outside,
+// A scene is { init(W, H, rnd), step(dt, t), draw(g, W, H) }; one with `still: true` has no step and is drawn after init and after each resize. Time, frames and the page size all come from outside,
 // so the loop runs in node tests. No canvas or no 2D context gives an inert host.
 
 export const FRAME_MS = 1000 / 30;
@@ -83,7 +83,7 @@ export function createLiveHost({ canvas, raf, now, dpr = 1, reduced = false, hid
     if (!guard(() => scene.init(W, H, rnd))) return;
     ready = true;
     t = 0; last = null;
-    if (reduced) paint(); else loop(gen);
+    if (reduced || scene.still) paint(); else loop(gen);   // a still scene is drawn now and when the page changes, no more
   };
   const clear = () => {
     g.setTransform(1, 0, 0, 1, 0, 0);

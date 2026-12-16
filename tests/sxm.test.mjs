@@ -15,7 +15,9 @@ test('SXM Tools copy and products', () => {
   assert.ok(t.includes('license MIT') && t.includes('price free') && t.includes('unity 2022.3+'));
   assert.ok(t.includes('02 / tools') && t.includes('02 / contact'));
 });
-const withDocs = () => readFileSync('data/products.toml', 'utf8').replace('docs_url = ""', 'docs_url = "https://example.com/docs"');
+// the first docs_url is UI Line Chart's, whatever its current value
+const withDocs = () => readFileSync('data/products.toml', 'utf8').replace(/^docs_url = .*$/m, 'docs_url = "https://example.com/docs"');
+const blankAddresses = () => readFileSync('data/products.toml', 'utf8').replace(/^(docs_url|github_url|openupm_url) = .*$/gm, '$1 = ""');
 const cardOf = (out) => readFileSync(`${out}/index.html`, 'utf8').split('data-key="ui-line-chart"')[1].split('class="prod')[0];
 test('UI Line Chart before the store: Docs → and «store | coming soon»', () => {
   const out = buildWith({ 'data/products.toml': withDocs() });
@@ -29,11 +31,20 @@ test('UI Line Chart in the store: Asset Store → with the price and Docs ↗', 
   assert.match(card, /href="https:\/\/assetstore\.unity\.com\/x"[^>]*>Asset Store →/); assert.match(card, /\$19\.99/);
   assert.match(card, /href="https:\/\/example\.com\/docs"[^>]*>Docs ↗/);
 });
-test('empty addresses render no links; the contact button goes to /contact/', () => {
+const factoryOf = (html) => html.split('data-key="ui-factory"')[1].split('<div class="row sec">')[0];
+test('real addresses: UI Line Chart shows Docs → (the store is not live yet), UI Factory shows GitHub → and OpenUPM ↗', () => {
   const html = readPage('/'), card = cardOf(`${process.cwd()}/.test-public`);
-  assert.doesNotMatch(card, /Docs →|Asset Store →/);
-  const factory = html.split('data-key="ui-factory"')[1].split('<div class="row sec">')[0];
-  assert.doesNotMatch(factory, /GitHub →|OpenUPM ↗/);
+  assert.match(card, /<a class="neon" href="https:\/\/sxm-sxpxxl\.github\.io\/ui-line-chart-docs\/" target="_blank" rel="noopener">Docs →<\/a>/);
+  assert.doesNotMatch(card, /Asset Store →/);
+  const factory = factoryOf(html);
+  assert.match(factory, /<a class="neon" href="https:\/\/github\.com\/sxm-sxpxxl\/ui-factory" target="_blank" rel="noopener">GitHub →<\/a>/);
+  assert.match(factory, /<a class="lnk" href="https:\/\/openupm\.com\/packages\/com\.sxm-tools\.ui-factory\/" target="_blank" rel="noopener">OpenUPM ↗<\/a>/);
+});
+test('empty addresses render no links; the contact button goes to /contact/', () => {
+  const out = buildWith({ 'data/products.toml': blankAddresses() });
+  const html = readFileSync(`${out}/index.html`, 'utf8');
+  assert.doesNotMatch(cardOf(out), /Docs →|Asset Store →/);
+  assert.doesNotMatch(factoryOf(html), /GitHub →|OpenUPM ↗/);
   assert.match(html, /<a class="neon" href="\/contact\/#cfMsg">Write to me →<\/a>/);
 });
 test('the carousel frames and pictures are in the page', () => {

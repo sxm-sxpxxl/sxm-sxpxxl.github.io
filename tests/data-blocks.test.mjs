@@ -43,7 +43,8 @@ test('javascript: link becomes plain text with a warning, https link stays', () 
   assert.equal(bad.warnings.length, 1);
   assert.match(bad.warnings[0], /javascript/);
   const ok = blocksToHtml([p(rt('site', {}, 'https://example.com/a?x=1&y="2"'))], opts);
-  assert.equal(ok.html, '<p><a href="https://example.com/a?x=1&amp;y=&quot;2&quot;">site</a></p>');
+  assert.equal(ok.html, '<p><a href="https://example.com/a?x=1&amp;y=&quot;2&quot;" target="_blank" rel="noopener">site</a></p>');
+  assert.equal(blocksToHtml([p(rt('h', {}, 'http://example.com/'))], opts).html, '<p><a href="http://example.com/" target="_blank" rel="noopener">h</a></p>');
   assert.deepEqual(ok.warnings, []);
   assert.equal(blocksToHtml([p(rt('m', {}, 'mailto:a@b.c'))], opts).html, '<p><a href="mailto:a@b.c">m</a></p>');
 });

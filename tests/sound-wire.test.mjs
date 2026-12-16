@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { soundFiles, readPref, safeStorage, switchLabel, installSound } from '../static/js/sound/wire.js';
 import { fakeTimers } from './helpers/fake-audio.mjs';
 
-test('soundFiles gives the nine addresses of the audio folder', () => {
+test('soundFiles gives the ten addresses of the audio folder', () => {
   const f = soundFiles();
   assert.deepEqual(f.theme, { sxm: '/audio/theme-sxm.webm', etudes: '/audio/theme-etudes.webm', base: '/audio/theme-base.webm', metta: '/audio/theme-metta.webm' });
   assert.deepEqual(f.sample, {
     'ui-tab': '/audio/ui-tab.mp3', 'ui-click': '/audio/ui-click.mp3', 'neon-crackle': '/audio/neon-crackle.mp3',
-    'neon-hum': '/audio/neon-hum.mp3', 'ash-brush': '/audio/ash-brush.mp3',
+    'neon-hum': '/audio/neon-hum.mp3', 'ash-brush': '/audio/ash-brush.mp3', 'pencil-rustle': '/audio/pencil-rustle.mp3',
   });
   assert.equal(soundFiles('/x/').theme.sxm, '/x/theme-sxm.webm');
 });

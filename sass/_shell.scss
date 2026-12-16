@@ -21,6 +21,9 @@ body[data-tab="sxm"] .px { --lit: var(--cy); --act: var(--or); }
 .px > * { position: relative; }
 // the living background fills the whole window width and the whole page height (the body), under the content column
 #bg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; display: block; }
+// the breathing paper of every tab: fixed over the window, over #bg (it comes after it) and under the content; its tile,
+// opacity and shuffle come from live/breath.js
+.grain { position: fixed; inset: 0; z-index: -1; pointer-events: none; background-repeat: repeat; }
 
 .bar { display: flex; align-items: center; justify-content: space-between; height: 62px; padding: 0 32px; border-bottom: 1px solid transparent; }
 // the line under the header fades into the background at both ends, so on a wide window it does not stop short
@@ -120,6 +123,9 @@ h1.big { font-weight: 900; font-size: 104px; line-height: .9; letter-spacing: -.
 // pages and section rows
 .page { display: none; }
 .page.on { display: block; }
+// the page holds the About lens; it clips sideways so the lens at a phone's edge adds no scroll (clip, not hidden:
+// hidden would break position: sticky and scrolling to anchors)
+#page { position: relative; overflow-x: clip; }
 #page.enter { animation: fade .25s ease-out; }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 .row { display: grid; grid-template-columns: 1fr 3fr; padding: 0 32px; }

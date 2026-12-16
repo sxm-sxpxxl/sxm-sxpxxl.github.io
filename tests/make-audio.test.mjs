@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loopGraph, themeArgs, LOOPS, SAMPLES, THEME_FILES } from '../tools/make-audio.mjs';
+import { loopGraph, themeArgs, trimArgs, LOOPS, SAMPLES, THEME_FILES, RUSTLE, RUSTLE_FILE } from '../tools/make-audio.mjs';
 
 test('a loop lays its last overlap seconds over its first, equal-power', () => {
   const g = loopGraph({ from: 2, to: 62, overlap: 3, gainDb: -1.5 });
@@ -34,4 +34,19 @@ test('every loop is longer than twice its overlap and names a source', () => {
 test('the files on the site are the ones the plan names', () => {
   assert.deepEqual(Object.values(THEME_FILES).sort(), ['theme-base.webm', 'theme-etudes.webm', 'theme-metta.webm', 'theme-sxm.webm']);
   assert.deepEqual(Object.keys(SAMPLES).sort(), ['ash-brush.mp3', 'neon-crackle.mp3', 'neon-hum.mp3', 'ui-click.mp3', 'ui-tab.mp3']);
+});
+
+test('trimArgs cuts from..to, mono, 44.1 kHz, MP3 128k, with 10 ms fades on both edges', () => {
+  const a = trimArgs('in.wav', 'out.mp3', { from: 3, to: 21 }).join(' ');
+  for (const x of ['-ss 3', '-to 21', '-ac 1', '-ar 44100', 'libmp3lame', '128k', 'afade=t=in', 'afade=t=out', 'out.mp3']) assert.ok(a.includes(x), x);
+  assert.match(a, /afade=t=in:d=0\.01/);
+  assert.match(a, /afade=t=out:st=17\.99:d=0\.01/);   // 21 - 3 - 0.01
+  assert.throws(() => trimArgs('in.wav', 'out.mp3', { from: 0, to: 30.5 }), /30/);
+});
+
+test('the pencil rustle is made from its own source, apart from SAMPLES', () => {
+  assert.equal(RUSTLE_FILE, 'pencil-rustle.mp3');
+  assert.equal(RUSTLE.src, 'pencil-rustle-rylandbrooks-387926.mp3');
+  assert.ok(RUSTLE.to > RUSTLE.from && RUSTLE.to - RUSTLE.from <= 30);
+  assert.ok(!(RUSTLE_FILE in SAMPLES));
 });

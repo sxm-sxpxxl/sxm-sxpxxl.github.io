@@ -235,3 +235,24 @@ test('watchSize refits and redraws the scene through the observer, window events
   const bare = watchSize(s.host, { container: null, ResizeObserver: undefined, win: null, fonts: null });
   bare();
 });
+
+test('a still scene: one draw after use and one after each resize, no frames, no step', () => {
+  const s = setup();
+  const still = { ...s.scene, still: true };
+  s.host.use(still);
+  assert.equal(s.log.draw.length, 1);
+  assert.equal(s.rafCount(), 0);
+  s.frame(100); s.frame(200);
+  assert.equal(s.log.step.length, 0);
+  s.box.height = 900;
+  s.host.resize();
+  assert.equal(s.log.draw.length, 2);
+  assert.deepEqual(s.log.draw.at(-1), [400, 900]);
+  assert.equal(s.log.init.length, 1);
+  s.box.width = 500;
+  s.host.resize();
+  assert.equal(s.log.init.length, 2, 'a new width starts it over');
+  assert.equal(s.log.draw.length, 3);
+  assert.equal(s.rafCount(), 0);
+  assert.equal(s.log.step.length, 0);
+});

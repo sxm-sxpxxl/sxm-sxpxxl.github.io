@@ -7,11 +7,14 @@ import { installSfx } from './sound/sfx.js';
 import { runBoot } from './boot.js';
 import { soundFiles, installSound, safeStorage } from './sound/wire.js';
 import { createLiveHost, watchSize } from './live/host.js';
+import { mountBreath } from './live/breath.js';
 import { trackPointer } from './live/chart.js';
 import { createNeonSound } from './sound/neon-sound.js';
 import { installTabsFx } from './tabs-fx.js';
 
 installDragGuard(document);
+// the paper of every tab breathes, under the boot screen too; it stays still only on a hidden tab and under reduced motion
+mountBreath(document, { raf: (fn) => requestAnimationFrame(fn), now: () => performance.now(), reduced: matchMedia('(prefers-reduced-motion: reduce)').matches });
 
 const audio = createSound({
   createContext: () => new (window.AudioContext || window.webkitAudioContext)(),
@@ -19,6 +22,8 @@ const audio = createSound({
   storage: safeStorage(window),
   timers: { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) },
   files: soundFiles(),
+  // the site's tab hidden: the sound goes quiet, and comes back when it is seen (if it is still on)
+  visibility: { hidden: () => document.hidden, subscribe: (fn) => document.addEventListener('visibilitychange', fn) },
 });
 if (document.documentElement.classList.contains('boot')) {
   runBoot(document, audio, { reduced: matchMedia('(prefers-reduced-motion: reduce)').matches });
@@ -44,18 +49,20 @@ const load = async (tab) => (modules[tab] ??= await PAGE_MODULES[tab]());
 const phoneMenu = installPhoneMenu(document.querySelector('.tabs'), { tab: document.body.dataset.tab, reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches });
 // the living background: one canvas behind the page; the tab module that wants a scene hands it over in mount() and takes it back in unmount()
 const stage = document.body; // the canvas fills the body: the whole window wide, the whole page tall
+const dpr = Math.min(2, window.devicePixelRatio || 1);
 const liveHost = createLiveHost({
   canvas: document.getElementById('bg'),
   raf: (fn) => requestAnimationFrame(fn),
   now: () => performance.now(),
-  dpr: Math.min(2, window.devicePixelRatio || 1),
+  dpr,
   reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
   hidden: () => document.hidden || document.documentElement.classList.contains('boot'), // the chart starts fresh when the boot ends
   size: () => stage.getBoundingClientRect(),
 });
 watchSize(liveHost, { container: stage, ResizeObserver: window.ResizeObserver, win: window, fonts: document.fonts }); // the page grows or shrinks: refit and redraw in that frame
 const mouse = trackPointer(window, () => performance.now(), () => stage.getBoundingClientRect());
-const live = { use: liveHost.use, pointer: mouse.pointer };
+// canvas(w, h): an off-screen canvas for a scene's paper and grain
+const live = { use: liveHost.use, pointer: mouse.pointer, canvas: (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }), dpr };
 const mounter = createMounter({ load, root: page, context: (route) => ({ ...makeContext(window, route, audio, live, neonSound), sync: (href) => router.sync(href) }) });
 
 async function fetchPage(path, signal) {
