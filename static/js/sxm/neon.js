@@ -10,6 +10,20 @@ import { cutLogo, hitAt, neonLevel, neonMoving, AGAIN_MS, ANY_MS } from './neon-
 
 const NEON_FILES = ['neon-crackle', 'neon-hum'];
 
+// The cut is dear (a third of a second on a phone-class main thread), so it is made once per picture address and kept
+// for the next visit to SXM Tools: address → Promise of the cut. A failure is not kept; the next mount tries again.
+const cuts = new Map();
+function cutOf(img, doc, read) {
+  const key = img.currentSrc || img.src || '';
+  if (key && cuts.has(key)) return cuts.get(key);
+  let p;
+  try { p = Promise.resolve(read(img, doc)); } catch (e) { p = Promise.reject(e); }
+  p = p.then((px) => cutLogo(px.data, px.width, px.height));
+  if (key) { cuts.set(key, p); p.catch(() => { if (cuts.get(key) === p) cuts.delete(key); }); }
+  return p;
+}
+const LAYOUTS_KEPT = 4;   // screen layouts kept with a cut (sizes: the desktop, the phone, a rotated phone…)
+
 // the picture's pixels, once it is decoded (throws when it cannot be: broken, tainted, no 2D context)
 export async function readPixels(img, doc) {
   await img.decode();
@@ -59,6 +73,8 @@ export function canvasRenderer({ crop, canvas, img, cut, doc }) {
       const dpr = win.devicePixelRatio || 1, dw = Math.round(r.width * dpr), dh = Math.round(r.height * dpr);
       if (canvas.width === dw && canvas.height === dh && dev.size) return false;
       canvas.width = dw; canvas.height = dh;
+      const kept = cut.layouts || (cut.layouts = new Map()), key = dw + 'x' + dh;
+      if (kept.has(key)) { dev = kept.get(key); return true; }
       const og = mk(dw, dh).getContext('2d', { willReadFrequently: true });
       if (!og) throw new Error('no 2D context');
       og.imageSmoothingQuality = 'high';
@@ -104,6 +120,8 @@ export function canvasRenderer({ crop, canvas, img, cut, doc }) {
         gl.putImageData(il, 0, 0); gd.putImageData(id, 0, 0);
         dev.set(p.k, { x: sf.x, y: sf.y, lit: cl, dip: cd, color: p.color });
       }
+      if (kept.size >= LAYOUTS_KEPT) kept.delete(kept.keys().next().value);
+      kept.set(key, dev);
       return true;
     },
     // levelOf(k) → neonLevel of the piece's target. The flare: the lit piece brighter, with a halo of its own colour
@@ -143,15 +161,17 @@ export function mountNeon(crop, opts = {}) {
   const img = crop.querySelector('img'), canvas = crop.querySelector('canvas.neo');
   if (!img || !canvas || !doc) return noop;
 
-  let dead = false, cut = null, view = null, rafId = null, drawn = false, laid = false;
+  let dead = false, cut = null, view = null, rafId = null, drawn = false, laid = false, broken = false, fetched = false;
   let cur = null, humWanted = false, lastAny = -Infinity;
   const ev = new Map(), lastTw = new Map(), off = [];
   const on = (el, type, fn) => { el.addEventListener(type, fn); off.push(() => el.removeEventListener(type, fn)); };
   const booting = () => !!(doc.documentElement && doc.documentElement.classList.contains('boot'));
   const say = (fn) => { try { fn(); } catch { /* sound is a nicety */ } };
 
+  // the recordings: asked for once each time sound is on here (a failed one is not asked for again on every event)
   const fetchSound = () => {
-    if (!audio || !audio.sample || (audio.wanted && !audio.wanted())) return;
+    if (fetched || !audio || !audio.sample || (audio.wanted && !audio.wanted())) return;
+    fetched = true;
     for (const n of NEON_FILES) say(() => { const p = audio.sample(n); if (p && p.catch) p.catch(() => {}); });
   };
   const hum = (want) => {
@@ -164,7 +184,7 @@ export function mountNeon(crop, opts = {}) {
   const levelOf = (k) => neonLevel(ev.get(targetOf.get(k)), now());
   function frame() {
     rafId = null;
-    if (dead || !view || !laid) return;
+    if (dead || !view || !laid || broken) return;
     const t = now();
     view.draw(levelOf);
     if (!drawn) { drawn = true; crop.classList.add('ready'); }   // the picture stays until the canvas has drawn
@@ -173,12 +193,20 @@ export function mountNeon(crop, opts = {}) {
   function kick() { if (!dead && view && rafId === null) rafId = raf(frame); }
   function relayout() {
     if (dead || !view) return;
-    try { if (view.layout()) { laid = true; kick(); } } catch (e) { warn('neon: the logo could not be laid out', e); }
+    if (broken) return;
+    try { if (view.layout()) { laid = true; kick(); } } catch (e) { fail(e); }
+  }
+  // the canvas cannot be drawn any more: the picture comes back, one warning, and the neon keeps quiet from then on
+  function fail(e) {
+    broken = true; laid = false;
+    crop.classList.remove('ready');
+    hum(false);
+    warn('neon: the logo could not be laid out; the plain picture stays', e);
   }
 
   // the pointer on target id (null: on nothing)
   function touch(id) {
-    if (id === cur || dead || !view) return;
+    if (id === cur || dead || !view || broken) return;
     const t = now();
     if (cur != null) { const e = ev.get(cur); if (e && e.down == null) e.down = t; }
     cur = id;
@@ -216,18 +244,15 @@ export function mountNeon(crop, opts = {}) {
   if (audio && audio.subscribe) {
     const unsub = audio.subscribe((s) => {
       if (dead) return;
-      if (s && s.wanted) fetchSound();
+      if (s && s.wanted) fetchSound(); else if (s) fetched = false;
       if (s && s.live && humWanted && sound) say(() => sound.hum(true));
     });
     off.push(unsub);
   }
   fetchSound();
 
-  let pixels;
-  try { pixels = Promise.resolve(read(img, doc)); } catch (e) { pixels = Promise.reject(e); }
-  pixels.then((px) => {
+  cutOf(img, doc, read).then((c) => {
     if (dead) return;
-    const c = cutLogo(px.data, px.width, px.height);
     const v = render({ crop, canvas, img, cut: c, doc });
     laid = v.layout();   // a throw here (a tainted canvas) leaves the plain picture
     for (const p of c.pieces) targetOf.set(p.k, p.target);

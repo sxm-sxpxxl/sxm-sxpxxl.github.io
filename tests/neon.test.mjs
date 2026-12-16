@@ -29,11 +29,14 @@ function el() {
   };
 }
 
-function setup({ reduced = false, boot = false, read, render, live = true } = {}) {
+let srcN = 0;
+function setup({ reduced = false, boot = false, read, render, live = true, wanted = true, src = `/logo-${++srcN}.png` } = {}) {
   let clock = 1000;
   const root = el(); if (boot) root.classList.add('boot');
-  const doc = { documentElement: root, hidden: false, ...el(), defaultView: {} };
-  const img = el(), canvas = el();
+  const observers = [];
+  class RO { constructor(fn) { this.fn = fn; observers.push(this); } observe() {} disconnect() { this.gone = true; } }
+  const doc = { documentElement: root, hidden: false, ...el(), defaultView: { ResizeObserver: RO } };
+  const img = { ...el(), src, currentSrc: src }, canvas = el();
   const crop = { ...el(), ownerDocument: doc, getBoundingClientRect: () => ({ left: 0, top: 0, width: 300, height: 200 }),
     querySelector: (s) => (s === 'img' ? img : s === 'canvas.neo' ? canvas : null) };
   const rafQ = new Map(); let rafN = 0; const cancelled = [];
@@ -49,7 +52,7 @@ function setup({ reduced = false, boot = false, read, render, live = true } = {}
   };
   const sound = { crackles: [], hums: [], crackle(k) { sound.crackles.push(k); }, hum(on) { sound.hums.push(on); } };
   const subs = new Set();
-  const audio = { samples: [], isLive: live, wanted: () => true, live: () => audio.isLive,
+  const audio = { samples: [], isLive: live, isWanted: wanted, wanted: () => audio.isWanted, live: () => audio.isLive,
     sample(n) { audio.samples.push(n); return Promise.resolve(null); },
     subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
     emit(s) { for (const fn of [...subs]) fn(s); }, subs };
@@ -64,7 +67,8 @@ function setup({ reduced = false, boot = false, read, render, live = true } = {}
   // runs frames every 16 ms up to ms
   const until = (ms) => { while (clock < ms) frame(Math.min(ms, clock + 16)); };
   const at = (ms) => { clock = ms; };
-  return { neon, crop, img, canvas, doc, root, sound, audio, warns, draws, views, rafQ, cancelled, frame, until, at, get clock() { return clock; } };
+  const resize = () => observers.filter((o) => !o.gone).forEach((o) => o.fn());
+  return { neon, resize, crop, img, canvas, doc, root, sound, audio, warns, draws, views, rafQ, cancelled, frame, until, at, get clock() { return clock; } };
 }
 const ready = () => new Promise((r) => setTimeout(r, 0));
 const kOf = (s, ev) => s.views[0].cut.label[ev.clientY * 300 + ev.clientX];
@@ -309,4 +313,82 @@ test('sxm.js mounts the neon with the one neonSound of the context and unmount s
     globalThis.requestAnimationFrame = realRaf;
     delete globalThis.cancelAnimationFrame;
   }
+});
+
+// ---- fix round 1 ----
+test('mountNeon: the picture is read and cut once per address; another address is read again', async () => {
+  let reads = 0;
+  const read = () => { reads++; return Promise.resolve(scene()); };
+  const a = setup({ read, src: '/same.png' }); await ready();
+  a.neon.stop();
+  const b = setup({ read, src: '/same.png' }); await ready();
+  assert.equal(reads, 1, 'the second mount skips the read and the cut');
+  assert.equal(b.views[0].cut, a.views[0].cut, 'the same cut');
+  b.crop.fire('pointermove', A);
+  assert.equal(b.sound.crackles.length, 1, 'and it answers');
+  setup({ read, src: '/other.png' }); await ready();
+  assert.equal(reads, 2);
+});
+
+test('mountNeon: a failed read is not kept: the next mount tries again', async () => {
+  let reads = 0;
+  setup({ src: '/flaky.png', read: () => { reads++; return Promise.reject(new Error('EncodingError')); } }); await ready();
+  setup({ src: '/flaky.png', read: () => { reads++; return Promise.resolve(scene()); } }); await ready();
+  assert.equal(reads, 2);
+});
+
+test('canvasRenderer: the screen layout is made once per size and kept with the cut', async () => {
+  const { canvasRenderer } = await import('../static/js/sxm/neon.js');
+  const { cutLogo } = await import('../static/js/sxm/neon-cut.js');
+  const pic = scene(), cut = cutLogo(pic.data, pic.width, pic.height), cv = fakeCanvasDoc(pic);
+  let w = 300;
+  const doc = { defaultView: { devicePixelRatio: 1 }, createElement: () => cv.canvas() };
+  const crop = { getBoundingClientRect: () => ({ left: 0, top: 0, width: w, height: w * 2 / 3 }) };
+  const img = { pic };
+  const one = canvasRenderer({ crop, canvas: cv.canvas(), img, cut, doc });
+  assert.equal(one.layout(), true);
+  const made = cv.made.length;
+  const two = canvasRenderer({ crop, canvas: cv.canvas(), img, cut, doc });
+  assert.equal(two.layout(), true, 'a new canvas still needs its first frame');
+  assert.equal(cv.made.length, made + 1, 'only the new screen canvas: no reading, no pieces made again');
+  w = 150;
+  assert.equal(two.layout(), true);
+  assert.ok(cv.made.length > made + 1, 'another size is laid out afresh');
+});
+
+test('mountNeon: a layout that fails on resize after the first frame brings the picture back, with one warning', async () => {
+  let fail = false;
+  const render = ({ cut }) => ({ cut, layout() { if (fail) throw new Error('tainted'); return true; }, draw() {}, destroy() {} });
+  const s = setup({ render }); await ready();
+  s.frame(1000);
+  assert.ok(s.crop.has('ready'));
+  fail = true;
+  s.resize(); s.resize(); s.resize();
+  assert.ok(!s.crop.has('ready'), 'the picture shows again');
+  assert.equal(s.warns.length, 1);
+  s.frame(1100);
+  assert.ok(!s.crop.has('ready'), 'and no frame brings the empty canvas back');
+  s.crop.fire('pointermove', A);
+  assert.deepEqual(s.sound.crackles, []);
+});
+
+test('mountNeon: sound off at mount fetches nothing', async () => {
+  const s = setup({ wanted: false }); await ready();
+  s.audio.emit({ wanted: false, live: false });
+  s.crop.fire('pointermove', A);
+  assert.deepEqual(s.audio.samples, []);
+});
+
+test('mountNeon: the recordings are asked for once per turn of sound on, not on every sound event', async () => {
+  const s = setup(); await ready();
+  const n = s.audio.samples.length;
+  assert.equal(n, 2);
+  s.audio.emit({ wanted: true, live: false });
+  s.audio.emit({ wanted: true, live: true });
+  s.audio.emit({ wanted: true, live: true });
+  assert.equal(s.audio.samples.length, 2);
+  s.audio.isWanted = false; s.audio.emit({ wanted: false, live: false });
+  s.audio.isWanted = true; s.audio.emit({ wanted: true, live: false });
+  s.audio.emit({ wanted: true, live: true });
+  assert.equal(s.audio.samples.length, 4, 'once more after sound was turned off and on');
 });
