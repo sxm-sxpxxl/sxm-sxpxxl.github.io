@@ -105,23 +105,32 @@
 .lb { position: fixed; inset: 0; background: #0b0c0eee; display: none; align-items: center; justify-content: center; z-index: 1000; cursor: zoom-out; padding: 24px; overscroll-behavior: contain; touch-action: none; }
 .lb.on { display: flex; }
 .lb:focus { outline: none; }
-.lb { padding: 24px 72px; }
+.lb { padding: 24px 72px 51px; } // the bottom keeps the row of dots clear of the image
 .lb-arr { width: 72px; cursor: pointer; }
 .lb-arr.l { left: 0; }
 .lb-arr.r { right: 0; }
 .lb-arr[hidden] { display: none; }
-.lb-n { position: absolute; bottom: 14px; left: 0; right: 0; text-align: center; font: 500 12px var(--f-mono); color: #9aa0a8; pointer-events: none; }
+.lb-dots { position: absolute; left: 72px; right: 72px; bottom: 22px; display: flex; justify-content: center; gap: 7px; }
+.lb-dots:empty { display: none; }
+.lb-dot { position: relative; width: 7px; height: 7px; padding: 0; border: 0; border-radius: 50%; background: #343740; cursor: pointer; }
+.lb-dot::before { content: ""; position: absolute; inset: -12px -3px; }
+.lb-dot.on { background: var(--act); }
+.lb-dot:hover { background: var(--act); }
+.lb-dot:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--act) 35%, transparent); }
 html { scrollbar-gutter: stable; } // locking the page for the full screen frame does not shift it
 html.lb-open { overflow: hidden; }
-.lb img { max-width: 100%; max-height: 100%; border: 1px solid #1c1e23; border-radius: 16px;
+.lb img { max-width: 100%; max-height: 100%; min-height: 0; border: 1px solid #1c1e23; border-radius: 16px;
   box-shadow: 0 0 4px 2px rgba(0, 0, 0, .30), 0 0 12px 8px rgba(0, 0, 0, .22), 0 0 24px 18px rgba(0, 0, 0, .16), 0 0 40px 32px rgba(0, 0, 0, .10); }
 
 // the interface is not selectable, the content is; the carousel and all pictures are never selected
-.lb-n, .px .badges, .px .princ .n, .px .ph .i, .px .gal, .px img, .lb img { -webkit-user-select: none; user-select: none; }
+.px .badges, .px .princ .n, .px .ph .i, .px .gal, .px img, .lb img { -webkit-user-select: none; user-select: none; }
 
 // phones (the three-tab menu and one column come from _phone.scss)
 @media (max-width: 700px) {
-  .lb { padding: 24px 46px; }
+  .lb { padding: 24px 46px 51px; }
+  .lb-dots { left: 46px; right: 46px; gap: 12px; }
+  .lb-dot { width: 9px; height: 9px; }
+  .lb-dot::before { inset: -12px -6px; }
   .lb-arr { width: 46px; }
   .lb-arr .c { width: 36px; height: 36px; }
   .logo-crop { width: 330px; margin: -6px auto 0; }

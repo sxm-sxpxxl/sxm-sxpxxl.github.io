@@ -46,15 +46,16 @@ function setup({ reducedMotion = false, hidden = false } = {}) {
   const lbImg = el({ decode: () => Promise.resolve(), animate(kf, opts) { const a = { kf, opts, cancelled: false, cancel() { a.cancelled = true; } }; lbAnims.push(a); return a; } });
   const lbL = el({ focus: () => { doc.activeElement = lbL; focused.push('arrL'); } }), lbR = el({ focus: () => { doc.activeElement = lbR; focused.push('arrR'); } });
   lbL.classList.add('lb-arr', 'l'); lbR.classList.add('lb-arr', 'r');
-  const lbN = el({ textContent: '' }), lbLive = el({ textContent: '' });
-  const lb = el({ querySelector: (q) => (q === 'img' ? lbImg : q === '.lb-n' ? lbN : q === '.lb-live' ? lbLive : null),
+  const lbBox = el({ children: [], replaceChildren(...n) { lbBox.children = n; } }), lbLive = el({ textContent: '' });
+  const lb = el({ querySelector: (q) => (q === 'img' ? lbImg : q === '.lb-dots' ? lbBox : q === '.lb-live' ? lbLive : null),
     querySelectorAll: (q) => (q === '.lb-arr' ? [lbL, lbR] : []), focus: () => { doc.activeElement = lb; focused.push('lb'); } });
   const html = el();
-  const doc = { ...el(), hidden, activeElement: null, documentElement: html,
+  const doc = { ...el(), hidden, activeElement: null,
+    createElement: () => { const d = el(); d.focus = () => { doc.activeElement = d; focused.push('dot'); }; return d; }, documentElement: html,
     defaultView: { Image: class { set src(v) { preloaded.push(v); } } }, getElementById: () => null };
   const root = el({ ownerDocument: doc, closest: () => null,
     querySelector: (q) => (q === '#lb' ? lb : null), querySelectorAll: (q) => (q === '.gal' ? [gal] : []) });
-  return { root, gal, view, dots, arrows, lb, lbImg, lbAnims, lbL, lbR, lbN, lbLive, html, doc, anims, preloaded, decodes, focused, shot,
+  return { root, gal, view, dots, arrows, lb, lbImg, lbAnims, lbL, lbR, lbBox, lbLive, html, doc, anims, preloaded, decodes, focused, shot,
     ctx: { live: null, hash: '', reducedMotion }, cur: () => view.children[0] };
 }
 const [L, R] = [0, 1];
@@ -257,10 +258,12 @@ const open = async (s) => { s.view.fire('click'); await tick(); };
 test('lightbox: the arrows page round both ends, the counter and the live region follow, the carousel behind follows at once', async () => {
   const { mount, unmount } = await import('../static/js/pages/sxm.js');
   const s = setup(); mount(s.root, s.ctx); await open(s);
-  assert.equal(s.lbN.textContent, '1 / 4');
+  assert.equal(s.lbBox.children.length, 4);
+  assert.deepEqual(s.lbBox.children.map((d) => d.getAttribute('aria-label')), [1, 2, 3, 4].map((n) => `Frame ${n} of 4`));
+  assert.equal(s.lbBox.children[0].getAttribute('aria-current'), 'true');
   s.lb.fire('click', target(s.lbR));
   assert.ok(s.lb.classList.contains('on'), 'a click on an arrow does not close');
-  assert.equal(s.lbImg.src, 'f1.png'); assert.equal(s.lbN.textContent, '2 / 4'); assert.equal(s.lbLive.textContent, 'Frame 2 of 4');
+  assert.equal(s.lbImg.src, 'f1.png'); assert.equal(s.lbBox.children[1].getAttribute('aria-current'), 'true'); assert.equal(s.lbBox.children[0].getAttribute('aria-current'), undefined); assert.equal(s.lbLive.textContent, 'Frame 2 of 4');
   assert.equal(s.gal.dataset.i, '1'); assert.deepEqual(dotOn(s), [false, true, false, false]);
   assert.equal(s.dots[1].getAttribute('aria-current'), 'true');
   assert.equal(s.anims.length, 0, 'the carousel behind does not slide'); assert.equal(s.view.children.length, 1); assert.equal(s.cur().src, 'f1.png');
@@ -305,23 +308,37 @@ test('lightbox: a swipe pages by the carousel threshold; a short move does not',
   swipe(100, 200); assert.equal(s.lbImg.src, 'f0.png');
   unmount();
 });
-test('lightbox: Tab and Shift+Tab cycle through the two arrows and never leave', async () => {
+test('lightbox: Tab and Shift+Tab cycle through the arrows and the dots and never leave', async () => {
   const { mount, unmount } = await import('../static/js/pages/sxm.js');
   const s = setup(); mount(s.root, s.ctx); await open(s);
   const tab = (shiftKey) => { let p = false; s.doc.fire('keydown', { key: 'Tab', shiftKey, preventDefault() { p = true; } }); return p; };
   assert.ok(tab(false)); assert.equal(s.doc.activeElement, s.lbL);
   assert.ok(tab(false)); assert.equal(s.doc.activeElement, s.lbR);
+  for (let k = 0; k < 4; k++) { assert.ok(tab(false)); assert.equal(s.doc.activeElement, s.lbBox.children[k]); }
   assert.ok(tab(false)); assert.equal(s.doc.activeElement, s.lbL);
-  assert.ok(tab(true)); assert.equal(s.doc.activeElement, s.lbR);
+  assert.ok(tab(true)); assert.equal(s.doc.activeElement, s.lbBox.children[3]);
   unmount();
 });
 test('lightbox: a product with one frame shows no arrows; unmount while open releases everything', async () => {
   const { mount, unmount } = await import('../static/js/pages/sxm.js');
   const s = setup(); s.gal.dataset.frames = 'only.png'; mount(s.root, s.ctx); await open(s);
-  assert.equal(s.lbL.hidden, true); assert.equal(s.lbR.hidden, true);
+  assert.equal(s.lbL.hidden, true); assert.equal(s.lbR.hidden, true); assert.equal(s.lbBox.children.length, 0);
   s.doc.fire('keydown', { key: 'ArrowRight' }); assert.equal(s.lbImg.src, 'only.png');
   unmount();
   assert.equal(s.html.classList.contains('lb-open'), false); assert.equal(s.lb.listeners(), 0); assert.equal(s.doc.listeners(), 0);
   const t = setup(); mount(t.root, t.ctx); await open(t); unmount();
   assert.equal(t.html.classList.contains('lb-open'), false); assert.equal(t.lb.listeners(), 0);
+});
+
+test('lightbox: a dot jumps to its frame with the carousel behind following, and does not close', async () => {
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  const s = setup(); mount(s.root, s.ctx); await open(s);
+  const dot = s.lbBox.children[3];
+  dot.dataset.k = dot.dataset.k; // the index lives on the dot
+  s.lb.fire('click', { target: { closest: (q) => (q === '.lb-dot' ? dot : null) } }); await tick();
+  assert.ok(s.lb.classList.contains('on'));
+  assert.equal(s.lbImg.src, 'f3.png'); assert.equal(s.gal.dataset.i, '3'); assert.equal(s.cur().src, 'f3.png');
+  assert.equal(s.lbBox.children[3].getAttribute('aria-current'), 'true'); assert.equal(s.lbLive.textContent, 'Frame 4 of 4');
+  assert.equal(s.lbAnims.length, 1);
+  unmount();
 });

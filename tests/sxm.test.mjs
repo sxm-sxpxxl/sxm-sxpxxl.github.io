@@ -53,5 +53,5 @@ test('the carousel markup: labelled buttons, current dot, the frame opens full s
   assert.match(html, /<span class="sr live" role="status" aria-live="polite"><\/span>/);
   assert.match(html, /<div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="Frame full screen" tabindex="-1"><img alt="" draggable="false"><button type="button" class="lb-arr l" aria-label="Previous frame">/);
   assert.match(html, /<button type="button" class="lb-arr r" aria-label="Next frame">/);
-  assert.match(html, /<span class="lb-n" aria-hidden="true"><\/span><span class="sr lb-live" role="status" aria-live="polite"><\/span>/);
+  assert.match(html, /<div class="lb-dots"><\/div><span class="sr lb-live" role="status" aria-live="polite"><\/span>/);
 });

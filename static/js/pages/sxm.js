@@ -199,8 +199,11 @@ export function mount(root, ctx) {
     if (lbAnim && lbAnim.cancel) lbAnim.cancel();
     lbAnim = null;
     img.src = frames[k];
-    const n = lb.querySelector('.lb-n');
-    if (n) n.textContent = `${k + 1} / ${frames.length}`;
+    const box = lb.querySelector('.lb-dots');
+    if (box) [...box.children].forEach((d, j) => {
+      d.classList.toggle('on', j === k);
+      if (j === k) d.setAttribute('aria-current', 'true'); else d.removeAttribute('aria-current');
+    });
     if (!fade || ctx.reducedMotion || typeof img.animate !== 'function') { img.style.opacity = ''; return; }
     img.style.opacity = '0';
     readyWithin(img, 300).then(() => {
@@ -210,13 +213,15 @@ export function mount(root, ctx) {
     });
   };
   const page = (d) => {
+    if (zoomGal) pageTo(wrapIndex(Number(zoomGal.dataset.i) + d, zoomGal.dataset.frames.split(' ').length));
+  };
+  const pageTo = (k) => {
     const gal = zoomGal;
-    if (!gal) return;
+    if (!gal || k === Number(gal.dataset.i)) return;
     const st = states.get(gal);
     if (st && st.settle) st.settle(); // the carousel behind follows at once, with no slide
     const frames = gal.dataset.frames.split(' ');
     if (frames.length < 2) return;
-    const k = wrapIndex(Number(gal.dataset.i) + d, frames.length);
     mark(gal, k, false);
     const cur = gal.querySelector('.view').querySelector('img');
     if (cur) cur.src = frames[k];
@@ -228,6 +233,18 @@ export function mount(root, ctx) {
     const frames = gal.dataset.frames.split(' ');
     zoomFrom = from;
     zoomGal = gal;
+    // the dots under the image, built for this product; none for a single frame
+    const box = lb.querySelector('.lb-dots');
+    if (box) {
+      box.replaceChildren(...(frames.length < 2 ? [] : frames.map((_, j) => {
+        const d = doc.createElement('button');
+        d.setAttribute('type', 'button');
+        d.classList.add('lb-dot');
+        d.dataset.k = String(j);
+        d.setAttribute('aria-label', `Frame ${j + 1} of ${frames.length}`);
+        return d;
+      })));
+    }
     lbShow(gal, Number(gal.dataset.i), false);
     for (const a of lbArrows()) a.hidden = frames.length < 2;
     lb.classList.add('on');
@@ -255,8 +272,10 @@ export function mount(root, ctx) {
     });
   }
   on(lb, 'click', (e) => {
-    const arrow = e.target && e.target.closest && e.target.closest('.lb-arr');
+    const hit = (q) => e.target && e.target.closest && e.target.closest(q);
+    const arrow = hit('.lb-arr'), dot = hit('.lb-dot');
     if (arrow) page(arrow.classList.contains('l') ? -1 : 1);
+    else if (dot) pageTo(Number(dot.dataset.k));
     else closeZoom(true);
   });
   let lx0 = null;
@@ -273,7 +292,8 @@ export function mount(root, ctx) {
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); page(e.key === 'ArrowLeft' ? -1 : 1); }
     else if (e.key === 'Tab') { // the dialog holds the focus: Tab cycles through its buttons
       e.preventDefault();
-      const btns = lbArrows().filter((a) => !a.hidden);
+      const box = lb.querySelector('.lb-dots');
+      const btns = [...lbArrows().filter((a) => !a.hidden), ...(box ? box.children : [])];
       if (!btns.length) return;
       const at = btns.indexOf(doc.activeElement);
       const next = at < 0 ? (e.shiftKey ? btns.length - 1 : 0) : (at + (e.shiftKey ? -1 : 1) + btns.length) % btns.length;
