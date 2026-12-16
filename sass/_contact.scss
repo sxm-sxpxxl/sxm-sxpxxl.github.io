@@ -18,6 +18,11 @@
 .cf input, .cf textarea { font: 400 15px/1.5 var(--f-shell); color: var(--ink); background: #17181c; border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; resize: vertical; outline: none; transition: border-color .15s, box-shadow .15s; }
 .cf input::placeholder, .cf textarea::placeholder { color: #5d616c; }
 .cf input:focus, .cf textarea:focus { border-color: color-mix(in srgb, var(--ink) 55%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 8%, transparent); }
+// the edge glow of the field you write in (static/js/contact/glow.js): two layers in the body, set on the field's box
+// by the script; the ring is 1.5 px of border (its middle masked out), the halo only casts the soft light round it
+.cf-glow, .cf-glow-halo { position: absolute; left: 0; top: 0; pointer-events: none; box-sizing: border-box; display: none; }
+.cf-glow { z-index: 4; padding: 1.5px; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude; }
+.cf-glow-halo { z-index: 3; }
 .cf-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .cf-bug { display: flex; flex-direction: column; gap: 20px; }
 .cf-bug.off { display: none; }

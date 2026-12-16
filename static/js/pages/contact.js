@@ -14,6 +14,7 @@ import { parseDeepLink, countsFor, listParts } from '../contact/issues.js';
 import { quietScene } from '../live/quiet.js';
 import { createFolder } from '../sxm/fold.js';
 import { recordFold, rowFold } from '../contact/unfold.js';
+import { mountGlow } from '../contact/glow.js';
 
 // the words of a type's hint that are a link, and the section each one scrolls to
 const HINT_LINKS = [['known issues ↓', '#ki'], ['FAQ ↓', '#faq']];
@@ -56,6 +57,20 @@ export function mount(root, ctx) {
   const rich = typeof CSS !== 'undefined' && CSS.supports('appearance', 'base-select');
   let alive = true;
   off.push(() => { alive = false; });
+  // the field you write in glows at its edge (see glow.js); the chips don't
+  const glow = mountGlow({
+    root, fields: [msg, pkg, unity], doc: document, win: window, reduced: ctx.reducedMotion,
+    sent: () => wrap.classList.contains('cf-sent'),
+    raf: (fn) => requestAnimationFrame(fn), caf: (h) => cancelAnimationFrame(h), now: ctx.now,
+  });
+  off.push(() => glow.stop());
+  // the cursor goes to the message field, so you can type at once; not on a touch screen, where it would pop the keyboard
+  const touch = matchMedia('(pointer: coarse)').matches || matchMedia('(hover: none)').matches;
+  const toMessage = () => {
+    if (touch || wrap.classList.contains('cf-sent') || !msg.getClientRects().length) return;
+    msg.focus({ preventScroll: true });
+    glow.pick(msg);
+  };
 
   // ---------- product: for the whole page ----------
   const prodSpans = [...root.querySelectorAll('#cfProd [data-p]')];
@@ -114,8 +129,10 @@ export function mount(root, ctx) {
     history.replaceState(history.state, '', url); // same page, same tab; the router only needs to know the new address
     if (ctx.sync) ctx.sync(url.href);
     announce();
+    glow.wake(); // the package select may have come back
   };
-  for (const s of prodSpans) press(s, () => switchTo(s.dataset.p));
+  // a chip picked: the product (or type) changes and the cursor goes to the message
+  for (const s of prodSpans) press(s, () => { switchTo(s.dataset.p); toMessage(); });
 
   // ---------- type ----------
   const typeSpans = [...root.querySelectorAll('#cfType [data-t]')];
@@ -148,10 +165,11 @@ export function mount(root, ctx) {
     msg.placeholder = s.placeholder;
     renderHint(hintFor(t, current()));
     refreshSend();
+    glow.wake(); // the bug-only fields have shown or hidden
   };
   refreshType = () => applyType(type());
   if (blocksBug({ type: type(), versions: current().versions })) refreshType();
-  for (const s of typeSpans) press(s, () => applyType(s.dataset.t));
+  for (const s of typeSpans) press(s, () => { applyType(s.dataset.t); toMessage(); });
   // the hint's link scrolls smoothly to its section (the sections are on this page; if one is missing the link is left alone)
   on(hint, 'click', (e) => {
     const a = e.target.closest('a[href^="#"]');
@@ -248,6 +266,7 @@ export function mount(root, ctx) {
     ok.textContent = 'ok';
     line.replaceChildren(m, `${rest} `, ok);
     wrap.classList.add('cf-sent');
+    glow.wake(); // the glow goes out
     const done = $('cfDone');
     done.tabIndex = -1;
     done.focus({ preventScroll: true });
@@ -266,6 +285,7 @@ export function mount(root, ctx) {
     ts.reset(); // a new token comes; Send stays on «checking…» until then
     refreshSend();
     msg.focus();
+    glow.wake();
   });
 
   // ---------- the email: a click (or Enter) on the address copies it instead of opening a mail app ----------
@@ -392,6 +412,10 @@ export function mount(root, ctx) {
   // under the boot screen the page is pinned to the top: the record opens now, the scroll comes when the boot ends
   // (app.js sends 'samepage' then)
   if (!writeToMe(ctx.hash, true, !ctx.boot)) openRecord(ctx.hash, false, !ctx.boot);
+  // the tab opens with the cursor in the message field (without a scroll: a link to a record keeps its own); under the
+  // boot screen that waits for its end, and so does the glow. On arrival through the router this runs after app.js
+  // has focused #page
+  if (ctx.afterBoot) off.push(ctx.afterBoot(() => { glow.wake(); toMessage(); }));
 }
 
 export function unmount() {

@@ -1,5 +1,6 @@
 // A fake Contact page for mounting static/js/pages/contact.js under node --test: listeners, classes, the product
 // switch, and records whose bodies (.ki-fold) record every animate() call.
+import { afterBoot } from '../../static/js/pages.js';
 
 // ---- a small DOM: listeners, classes, and whatever a module asks a stub for ----
 export function el(extra = {}) {
@@ -18,6 +19,7 @@ export function el(extra = {}) {
     append() {}, replaceChildren() {}, replaceWith() {}, after() {}, focus(o) { e.focused = o || {}; },
     scrollIntoView(o) { e.scrolls.push(o); }, scrolls: [],
     getBoundingClientRect: () => ({ left: 0, top: 0, right: 0, width: 0, height: 0 }),
+    getClientRects: () => [{}], contains: (x) => x === e, remove() { e.removed = true; },
     ...extra,
   };
   e.firstElementChild = extra.firstElementChild || { firstChild: { after() {} } };
@@ -52,13 +54,14 @@ function record(id, prod, sec, log, height) {
   return { row, body, fold, cells };
 }
 
-export function contactPage({ hash = '', boot = false, reducedMotion = false } = {}) {
+// touch: 'coarse' or 'hover' makes `(pointer: coarse)` or `(hover: none)` match
+export function contactPage({ hash = '', boot = false, reducedMotion = false, touch = false } = {}) {
   const ids = {
     'p-contact': el(), cfPkg: el({ tagName: 'SELECT' }), 'contact-data': el({ textContent: JSON.stringify(PRODUCTS) }),
     cf: el({ dataset: { sitekey: 'k', endpoint: '/send' } }), cfMsg: el(), cfDrop: el(),
   };
   const prodSpans = PRODUCTS.map((p) => { const s = el(); s.dataset.p = p.key; s.click = () => s.fire('click'); return s; });
-  const typeSpans = ['bug', 'question', 'suggestion'].map((t) => { const s = el(); s.dataset.t = t; return s; });
+  const typeSpans = ['bug', 'question', 'suggestion'].map((t) => { const s = el(); s.dataset.t = t; s.click = () => s.fire('click'); return s; });
   typeSpans[0].classList.add('on');
   const sec = el(), log = [];
   // ki-3 belongs to the second product, ki-1 to the first one, shown at mount
@@ -71,14 +74,26 @@ export function contactPage({ hash = '', boot = false, reducedMotion = false } =
   root.querySelector = (q) => (absent.has(q) ? null : q.startsWith('#') && ids[q.slice(1)] ? ids[q.slice(1)] : root.stub(q));
   root.querySelectorAll = (q) => lists[q] || [];
   const html = el(); if (boot) html.classList.add('boot');
-  const doc = el({ documentElement: html });
+  // the document: what contact.js reaches through the `document` global (the glow's layers go into its body)
+  const appended = [];
+  const body = el({ append: (...xs) => appended.push(...xs) });
+  const doc = el({ documentElement: html, body, hidden: false, createElement: (t) => el({ tagName: t.toUpperCase() }) });
+  // the frame queue and the clock: frames(ms, n) runs n frames, ms apart
+  let clock = 0, frameId = 0;
+  const queued = new Map();
+  const frames = (ms = 16, n = 1) => {
+    for (let i = 0; i < n; i++) { clock += ms; const due = [...queued.values()]; queued.clear(); due.forEach((fn) => fn(clock)); }
+  };
   const synced = [], replaced = [];
   const uses = [];
   const live = { use: (sc) => uses.push(sc), canvas: () => ({}), dpr: 1 };
-  const ctx = { params: new URLSearchParams(''), hash, reducedMotion, boot, live, sync: (h) => synced.push(h) };
+  const ctx = { params: new URLSearchParams(''), hash, reducedMotion, boot, live, sync: (h) => synced.push(h), now: () => clock, afterBoot: (fn) => afterBoot(doc, fn) };
   const globals = {
-    document: { createElement: (t) => el({ tagName: t.toUpperCase() }) },
-    window: { turnstile: { render: () => 1, reset() {}, remove() {} } },
+    document: doc,
+    window: { turnstile: { render: () => 1, reset() {}, remove() {} }, scrollX: 0, scrollY: 0, getComputedStyle: () => ({ borderRadius: '6px' }) },
+    requestAnimationFrame: (fn) => { queued.set(++frameId, fn); return frameId; },
+    cancelAnimationFrame: (id) => queued.delete(id),
+    matchMedia: (q) => ({ matches: (q === '(pointer: coarse)' && touch === 'coarse') || (q === '(hover: none)' && touch === 'hover') }),
     location: { href: 'https://site.test/contact/', origin: 'https://site.test' },
     history: { state: 's', replaceState: (...a) => replaced.push(a) },
   };
@@ -92,7 +107,8 @@ export function contactPage({ hash = '', boot = false, reducedMotion = false } =
   };
   return {
     root, doc, html, row: r3.row, body: r3.body, fold: r3.fold, first: r1, sec, log,
-    cf: ids.cf, msg: ids.cfMsg, page: ids['p-contact'], prodSpans, ctx, synced, replaced, uses, restore,
+    cf: ids.cf, msg: ids.cfMsg, page: ids['p-contact'], prodSpans, typeSpans, ctx, synced, replaced, uses, restore,
+    appended, frames, pending: () => queued.size,
   };
 }
 

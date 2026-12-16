@@ -21,7 +21,17 @@ export function makeContext(win, route, audio = null, live = null, neonSound = n
     // mounted under the boot screen: the page is pinned to the top, so the module opens what the hash names and leaves
     // the scroll to landAfterBoot
     boot: !!(win.document && win.document.documentElement.classList.contains('boot')),
+    // runs fn once the boot screen is gone (at once without one); returns a function that forgets it
+    afterBoot: (fn) => afterBoot(win.document, fn),
   };
+}
+
+// fn() now if the boot screen is not up, else when it ends ('bootend'), once. Returns a function that forgets it.
+export function afterBoot(doc, fn) {
+  if (!doc.documentElement.classList.contains('boot')) { fn(); return () => {}; }
+  const go = () => { doc.removeEventListener('bootend', go); fn(); };
+  doc.addEventListener('bootend', go);
+  return () => doc.removeEventListener('bootend', go);
 }
 
 // A full load with a hash, mounted under the boot screen: when the boot ends, the hash is handled as if it were a
