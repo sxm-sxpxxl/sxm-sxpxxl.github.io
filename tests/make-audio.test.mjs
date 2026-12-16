@@ -11,6 +11,13 @@ test('a loop lays its last overlap seconds over its first, equal-power', () => {
   assert.match(g, /amix=inputs=2:normalize=0/);
 });
 
+test('a padded loop ends in silence instead of an overlap', () => {
+  const g = loopGraph({ from: 0, to: 185.45, overlap: 0.3, pad: 1, gainDb: 0 });
+  assert.match(g, /afade=t=out:st=185\.15:d=0\.3/);
+  assert.match(g, /apad=pad_dur=1\[out\]$/);
+  assert.doesNotMatch(g, /amix/);
+});
+
 test('the theme args take audio only, resample to 48 kHz and encode Opus 80k into WebM', () => {
   const a = themeArgs('in.mp3', 'out.webm', LOOPS.sxm);
   for (const x of ['-map', '-ar', '48000', '-c:a', 'libopus', '-b:a', '80k', 'out.webm']) assert.ok(a.includes(x), x);

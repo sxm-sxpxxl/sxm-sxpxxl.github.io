@@ -17,10 +17,11 @@ const FFMPEG = process.env.FFMPEG ?? 'ffmpeg';
 
 export const TARGET_RMS = -22.85;
 
-// seconds in the source; gainDb brings the loop to TARGET_RMS
+// seconds in the source; gainDb brings the loop to TARGET_RMS; pad (s) — instead of an overlap, the stretch ends in
+// silence and starts again from its first note (a breath before the piece repeats; the author asked for it on Études)
 export const LOOPS = {
   sxm: { src: 'theme-sxm-limit-70.mp3', from: 20, to: 284.8606, overlap: 3, gainDb: -3.37 },
-  etudes: { src: 'theme-etudes-gymnopedie-no-1.mp3', from: 0, to: 185.4, overlap: 1.5, gainDb: 0 },
+  etudes: { src: 'theme-etudes-gymnopedie-no-1.mp3', from: 0, to: 185.45, overlap: 0.3, pad: 1, gainDb: 0 },
   base: { src: 'theme-base-up-in-the-sky.ogg', from: 80, to: 194.4412, overlap: 1.5, gainDb: -11.76 },
 };
 
@@ -37,8 +38,12 @@ export const SAMPLES = {
 
 const n = (x) => +x.toFixed(4);
 
-export function loopGraph({ from, to, overlap, gainDb }) {
+export function loopGraph({ from, to, overlap, gainDb, pad = 0 }) {
   const o = n(overlap), tail = n(to - from - overlap);
+  if (pad > 0) {   // the last `overlap` seconds fade out (the last chord's ring), then `pad` seconds of silence
+    return `[0:a:0]atrim=start=${n(from)}:end=${n(to)},asetpts=PTS-STARTPTS,volume=${gainDb}dB,`
+      + `afade=t=out:st=${tail}:d=${o}:curve=qsin,apad=pad_dur=${n(pad)}[out]`;
+  }
   return [
     `[0:a:0]atrim=start=${n(from)}:end=${n(to)},asetpts=PTS-STARTPTS,volume=${gainDb}dB,asplit=3[a][b][c]`,
     `[a]atrim=end=${o},asetpts=PTS-STARTPTS,afade=t=in:d=${o}:curve=qsin[h]`,
