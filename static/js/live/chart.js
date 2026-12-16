@@ -5,7 +5,12 @@
 export const STEP = 30;      // px between points
 export const SCROLL = 15;    // px/s
 export const FLY = 0.38;     // s a point takes to fly off the left edge or in from the right one
-export const RUN = 320;      // px/s of a runner
+export const RUN = 320;      // px/s of a runner on the prototype's 1100 px stage
+export const REF_W = 1100;
+// a runner's trip across the stage takes the same time on any width (3.5 s, as in the prototype), so a point that
+// left on the left rejoins on the right at the same rhythm: about two points of a series are in flight at once
+export const TRIP = (REF_W + 20) / RUN;
+export const runSpeed = (W) => (W + 20) / TRIP;
 export const FADE = 110;     // px over which the lines fade before the products
 export const GRID = 80;
 export const COLS = ['or', 'cy', 'pu', 'pk'];
@@ -43,7 +48,7 @@ function sendRunner(m, s, val, rnd) {
 
 function moveRunners(m, dt) {
   m.runners = m.runners.filter((r) => {
-    r.x += RUN * dt;
+    r.x += runSpeed(m.W) * dt;
     if (!r.done && r.x > m.W + 10) { r.done = true; r.s.ys.push(r.val); r.s.arr = { t: 0 }; }
     return r.x - 110 < m.W;
   });

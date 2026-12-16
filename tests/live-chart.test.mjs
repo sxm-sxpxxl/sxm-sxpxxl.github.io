@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chartModel, advance, snap, crossLabel, autoTarget, isAuto, ptX, sy, chartScene, trackPointer, FLY, PALETTE } from '../static/js/live/chart.js';
+import { runSpeed, TRIP, RUN, chartModel, advance, snap, crossLabel, autoTarget, isAuto, ptX, sy, chartScene, trackPointer, FLY, PALETTE } from '../static/js/live/chart.js';
 
 const mid = (a, b) => (a + b) / 2;
 const W = 1000, LIM = 600;
@@ -47,13 +47,13 @@ test('the runner arrives from the right and joins the line only after it has lan
   const m = chartModel(200, LIM, mid, 1500);
   m.off = 29;
   advance(m, 0.1, mid);
-  const s = m.series[0], n = s.ys.length;
+  const s = m.series[0];
   const r = m.runners.find((q) => q.s === s);
   assert.ok(r && !r.done && !s.arr);
   let t = 0;
-  while (!r.done && t < 3) { advance(m, 0.05, mid); t += 0.05; }
+  while (!r.done && t < 5) { advance(m, 0.05, mid); t += 0.05; }
   assert.ok(r.done, 'the runner reached the right edge');
-  assert.equal(s.ys.length, n + 1);
+  assert.equal(s.ys.at(-1), r.val, 'the runner carries the value that rejoins');
   assert.ok(s.arr, 'the landing flight starts');
   const last = s.ys.length - 1;
   assert.ok(ptX(m, s, last) > last * 30 - m.off + m.m, 'still flying in');
@@ -131,6 +131,34 @@ test('the scene fades the lines at the limit and draws the grid over the whole p
   assert.ok(names.indexOf('clip') < names.indexOf('fillRect'));
   const moves = g.calls.filter((c) => c[0] === 'lineTo' && c[1] === 80.5 && c[2] === 900);
   assert.equal(moves.length, 1);
+});
+
+test('a runner trip takes the same time at every width, and at 1100 px the speed is the old one', () => {
+  assert.equal(runSpeed(1100), RUN);
+  assert.equal(TRIP, 3.5);
+  for (const w of [375, 1100, 2000]) {
+    const m = chartModel(w, 300, mid, 900);
+    m.off = 29;
+    advance(m, 0.1, mid);
+    const r = m.runners[0], s = r.s;
+    let t = 0.1;   // the first step already moved it
+    while (!r.done && t < 10) { advance(m, 0.01, mid); t += 0.01; }
+    assert.ok(Math.abs(t - TRIP) < 0.05, w + ': ' + t);
+    assert.ok(Math.abs(runSpeed(w) * TRIP - (w + 20)) < 1e-9);
+  }
+});
+
+test('runners in flight per series stay within the same bound at every width', () => {
+  for (const w of [375, 1100, 2000]) {
+    const m = chartModel(w, 300, mid, 900);
+    let worst = 0;
+    for (let i = 0; i < 2400; i++) {   // 40 s
+      advance(m, 1 / 60, mid);
+      const per = m.runners.filter((r) => r.s === m.series[0] && !r.done).length;
+      worst = Math.max(worst, per);
+    }
+    assert.ok(worst <= 2, w + ': ' + worst);
+  }
 });
 
 test('snap never picks a point that is still flying in', () => {
