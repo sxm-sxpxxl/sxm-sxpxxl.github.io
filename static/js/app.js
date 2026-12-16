@@ -22,7 +22,7 @@ if (document.documentElement.classList.contains('boot')) {
 installSound(document, audio);
 installSfx(document, audio, { touch: matchMedia('(hover: none) and (pointer: coarse)').matches });
 audio.theme(THEME_OF[document.body.dataset.tab]); // before a gesture this only fetches the bytes (and only if sound is on)
-
+
 const origin = location.origin;
 const page = document.getElementById('page');
 const modules = {};
