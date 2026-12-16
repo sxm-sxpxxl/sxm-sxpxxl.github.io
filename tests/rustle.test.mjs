@@ -239,7 +239,7 @@ test('Études: without sound in ctx it mounts as before', () => {
 });
 
 test('createRustle: a hatching tick of the pencil behind the page is one grain at HATCH_TICK, at the background\'s gain', async () => {
-  assert.equal(HATCH_TICK, 0.5);
+  assert.equal(HATCH_TICK, 0.3);
   const { a, r } = await ready();
   r.pen('bg', 'lead', 665, 0.02);   // a rustle under way keeps what it gathered
   assert.equal(r.pen('bg', 'tick', 1, 1 / 30), 1);

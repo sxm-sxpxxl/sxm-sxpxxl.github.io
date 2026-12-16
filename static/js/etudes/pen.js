@@ -26,6 +26,7 @@ export const STROKES = [
 ];
 
 const SPEED = 1700;   // units a second
+export const HATCH_V = 0.15;   // the shade sweep is heard at this much of a pen's speed (at full it drowned the tab)
 export const HATCH = 0.8, HOLD = 4, GAP_ENTER = 0.25, GAP_AGAIN = 0.6, REWIND_H = 0.25;
 
 // a polyline: its points and the length along it at each point
@@ -111,7 +112,7 @@ export function titleAt(t, tl = TL) {
   const W = tl.WRITE, R = W / 2.2;
   const gap = () => ({ phase: 'gap', wt: 0, h: 0, pen: null, v: 0 });
   const write = (s) => ({ phase: 'write', wt: s, h: 0, ...writing(s, tl) });
-  const hatch = (u) => ({ phase: 'hatch', wt: W, h: u, pen: pointAt(SWEEP, u * SWEEP.len), v: SPEED });   // the sweep rustles at a pen's speed, not its mask's
+  const hatch = (u) => ({ phase: 'hatch', wt: W, h: u, pen: pointAt(SWEEP, u * SWEEP.len), v: SPEED * HATCH_V });   // the sweep rustles softly, at a set speed, not its mask's
   if (t < GAP_ENTER) return gap();
   if (t < GAP_ENTER + W) return write(t - GAP_ENTER);
   const holdAt = GAP_ENTER + W + HATCH;

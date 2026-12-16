@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   STROKES, penLine, partPath, ease, timeline, titleAt, mountPen,
-  HATCH, HOLD, GAP_ENTER, GAP_AGAIN, REWIND_H, HOLD_AT,
+  HATCH, HOLD, GAP_ENTER, GAP_AGAIN, REWIND_H, HOLD_AT, HATCH_V,
 } from '../static/js/etudes/pen.js';
 
 const TL = timeline(), W = TL.WRITE;
@@ -97,10 +97,11 @@ test('titleAt: the pen is lifted between strokes and before the first', () => {
   }
 });
 
-test('titleAt: the shade sweeps go at a pen\'s speed: 1700 u/s in, the rewind strokes\' speed out', () => {
+test('titleAt: the shade sweeps in at 0.15 of a pen\'s speed (it is heard quieter), and out at the rewind strokes\' speed', () => {
+  assert.equal(HATCH_V, 0.15);
   const h = titleAt(GAP_ENTER + W + HATCH / 2, TL);
   assert.equal(h.phase, 'hatch');
-  assert.ok(near(h.v, 1700), `hatch ${h.v}`);
+  assert.ok(near(h.v, 1700 * 0.15), `hatch ${h.v}`);
   const r = titleAt(HOLD_AT + HOLD + REWIND_H / 2, TL);
   assert.equal(r.phase, 'rewind'); assert.equal(r.wt, Infinity);
   assert.ok(near(r.v, 1700 * W / (W / 2.2)), `shade-out ${r.v}`);
