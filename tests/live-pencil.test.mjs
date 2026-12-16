@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { figure, pickKind, pencilModel, advancePencil, pencilScene, SHEET_MAX_PX } from '../static/js/live/pencil.js';
+import { figure, pickKind, pencilModel, advancePencil, pencilScene, SHEET_MAX_PX, GUTTER_MIN } from '../static/js/live/pencil.js';
 import { mount, unmount } from '../static/js/pages/etudes.js';
 
 const near = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) < e, `${a} vs ${b}`);
@@ -313,6 +313,80 @@ test('pencilScene: before any step it draws only the dotted paper, as a pattern,
   assert.equal(canvas.made.length, 1);
 });
 
+// the figures a model starts, with the segments each one puts out
+const figuresOf = (m, rnd, steps, band, avoid) => {
+  const figs = [];
+  for (let i = 0; i < steps; i++) {
+    const before = new Set(m.strokes);
+    advancePencil(m, 1 / 30, rnd, band, avoid);
+    for (const s of m.strokes) if (!before.has(s)) figs.push(s);
+  }
+  return figs;
+};
+
+test('advancePencil: with a column to avoid, every figure lies whole in a side gutter, 24 px clear of it', () => {
+  const W = 1920, avoid = { left: 410, right: 1510 };
+  let n = 0;
+  const sides = new Set();
+  for (let seed = 1; seed < 30; seed++) {
+    const rnd = seeded(seed * 7919), m = pencilModel(W, 3000, rnd);
+    m.limit = 1000;
+    for (const f of figuresOf(m, rnd, 30 * 30, undefined, avoid)) {
+      const xs = f.segs.flatMap((g) => [g.x1, g.x2]), lo = Math.min(...xs), hi = Math.max(...xs);
+      const left = lo >= 80 - 1e-6 && hi <= 410 - 24 + 1e-6, right = lo >= 1510 + 24 - 1e-6 && hi <= W - 80 + 1e-6;
+      assert.ok(left || right, `figure from ${lo} to ${hi}`);
+      sides.add(left ? 'left' : 'right');
+      n++;
+    }
+    for (const [x] of m.marks) assert.ok(x < 410 - 24 || x > 1510 + 24, `mark ${x}`);
+  }
+  assert.ok(n > 300, `${n} figures`);
+  assert.equal(sides.size, 2);
+  // with the visible band as well
+  const rnd = seeded(5), m = pencilModel(W, 8000, rnd);
+  m.limit = 1000;
+  for (const [, y] of (figuresOf(m, rnd, 30 * 30, { top: 5000, bottom: 5800 }, avoid), m.marks)) assert.ok(y >= 5000 && y <= 5800);
+});
+
+test('advancePencil: gutters narrower than the smallest figure: figures come across the page as before, in the band', () => {
+  assert.equal(GUTTER_MIN, 90);
+  // a 1280 px window around a 1100 px column: no gutter at all; a 1300 px one with gutters of 80 px each
+  for (const [W, avoid] of [[1280, { left: 90, right: 1190 }], [1300, { left: 184, right: 1116 }], [400, { left: 0, right: 400 }]]) {
+    const rnd = seeded(3), m = pencilModel(W, 8000, rnd);
+    m.limit = 1000;
+    let under = 0;
+    figuresOf(m, rnd, 30 * 40, { top: 5000, bottom: 5800 }, avoid);
+    assert.ok(m.marks.length >= 10, `W ${W}: ${m.marks.length} figures`);
+    for (const [x, y] of m.marks) {
+      assert.ok(x >= 80 && x <= W - 80, `x ${x}`);
+      assert.ok(y >= 5000 && y <= 5800, `y ${y}`);
+      if (x > avoid.left && x < avoid.right) under++;
+    }
+    if (W > 400) assert.ok(under >= m.marks.length / 2, `W ${W}: most under the column, ${under} of ${m.marks.length}`);
+    const xs = m.marks.map(([x]) => x);
+    assert.ok(Math.max(...xs) - Math.min(...xs) > (W - 160) / 3, `spread ${Math.min(...xs)}..${Math.max(...xs)}`);
+  }
+  // one gutter just wide enough: figures come, all in it
+  const rnd = seeded(3), m = pencilModel(1400, 3000, rnd);
+  m.limit = 1000;
+  const figs = figuresOf(m, rnd, 30 * 20, undefined, { left: 194, right: 1296 });
+  assert.ok(figs.length > 5);
+  for (const f of figs) for (const g of f.segs) assert.ok(g.x1 >= 80 - 1e-6 && g.x1 <= 170 + 1e-6 && g.x2 <= 170 + 1e-6, `x ${g.x1}`);
+});
+
+test('advancePencil: the gutter is picked at random, weighted by its width', () => {
+  // the left gutter is 80..380 (300 px), the right one 1420..1520 (100 px): three in four figures go left
+  const W = 1600, avoid = { left: 404, right: 1396 };
+  let left = 0, all = 0;
+  for (let seed = 1; seed < 40; seed++) {
+    const rnd = seeded(seed * 104729), m = pencilModel(W, 3000, rnd);
+    m.limit = 1000;
+    for (const f of figuresOf(m, rnd, 30 * 20, undefined, avoid)) { all++; if (f.segs[0].x1 < 800) left++; }
+  }
+  assert.ok(all > 300, `${all}`);
+  assert.ok(Math.abs(left / all - 0.75) < 0.07, `${left} of ${all} on the left`);
+});
+
 test('pencilScene: the sheet is made on the first step, spans the page in 512 px steps within 8 Mpx, and the strokes go on it', () => {
   const canvas = factory();
   const scene = pencilScene({ canvas, dpr: 2 });
@@ -598,6 +672,22 @@ test('Études hands the pencil the part of the page in the window, read from the
   assert.ok(ys.length > 0);
   // figures reach at most ~300 px from their place
   for (const y of ys) assert.ok(y >= 5000 - 320 && y <= 5800 + 320, `y ${y}`);
+  unmount();
+});
+
+test('Études keeps the pencil out of the page\'s column: avoid() is the #page box in the canvas\'s px', () => {
+  const used = [], made = [];
+  const live = { use: (s) => used.push(s), pointer: () => null, canvas: (w, h) => { const c = fakeCanvas(w, h); made.push(c); return c; }, dpr: 1 };
+  const bg = { getBoundingClientRect: () => ({ top: 0, left: 0, width: 1920, height: 3000 }) };
+  const doc = { getElementById: (id) => (id === 'bg' ? bg : null), defaultView: { innerHeight: 1000 } };
+  const root = { ownerDocument: doc, querySelectorAll: () => [], querySelector: () => null,
+    getBoundingClientRect: () => ({ left: 410, right: 1510, top: 62, width: 1100, height: 2900 }) };
+  mount(root, { live });
+  used[0].init(1920, 3000, seeded(31));
+  for (let i = 0; i < 30 * 30; i++) used[0].step(1 / 30, i / 30);
+  const xs = made[1].g.calls.filter((c) => c.op === 'moveTo').map((c) => c.a[0]);
+  assert.ok(xs.length > 0);
+  for (const x of xs) assert.ok(x <= 386 + 2 || x >= 1534 - 2, `x ${x}`);
   unmount();
 });
 

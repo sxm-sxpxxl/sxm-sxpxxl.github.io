@@ -31,7 +31,12 @@ export function mount(root, ctx, { rustle: makeRustle = createRustle } = {}) {
     // the part of the page in the window, in the background canvas's px: new figures come where the reader is
     const bg = doc && doc.getElementById && doc.getElementById('bg'), win = doc && doc.defaultView;
     const view = bg && win ? () => { const top = -bg.getBoundingClientRect().top; return { top, bottom: top + win.innerHeight }; } : undefined;
-    ctx.live.use(pencilScene({ canvas: ctx.live.canvas, dpr: ctx.live.dpr, onPen: voice('bg'), view }));
+    // and the page's column (#page, from the section labels to the cards): the pencil draws beside it where there is room
+    const avoid = bg && root.getBoundingClientRect ? () => {
+      const b = bg.getBoundingClientRect(), r = root.getBoundingClientRect();
+      return { left: r.left - b.left, right: r.right - b.left };
+    } : undefined;
+    ctx.live.use(pencilScene({ canvas: ctx.live.canvas, dpr: ctx.live.dpr, onPen: voice('bg'), view, avoid }));
     off.push(() => ctx.live.use(null));
   }
   if (h1 && doc && doc.defaultView) {

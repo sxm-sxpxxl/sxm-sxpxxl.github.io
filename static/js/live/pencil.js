@@ -13,6 +13,8 @@ const HATCH_LINE = 0.05;        // s a hatching line takes
 const DISC = 0.45;              // s a disc of a stack takes
 const PIECE = 9;                // px, at most, of a piece of a disc's outline
 const EDGE = 80;                // px of the sweep's soft edge
+export const GUTTER_MIN = 90;   // px: a side gutter narrower than this holds no figure (the narrowest stack is 90 wide)
+const GUTTER_GAP = 24;          // px kept clear between a figure and the page's column
 const TAU = Math.PI * 2;
 
 // the figure for a number in [0, 1)
@@ -149,13 +151,41 @@ const rubAt = (e, t) => {
   return { x: e.x0 + Math.sin(u * TAU * 3) * 55 + (u - 0.5) * 40, y: e.y0 + Math.cos(u * TAU * 2) * 18 };
 };
 
+// a figure anywhere across the page, 80 px from its sides, at a height in [lo, hi)
+function anywhere(W, lo, hi, rnd) {
+  const x = rnd(80, W - 80), y = rnd(lo, hi);
+  return { f: figure(pickKind(rnd(0, 1)), x, y, rnd), x, y };
+}
+
+// the gutter a figure goes into, [from, to] in page px, picked by width; null when neither holds one
+function gutterOf(W, avoid, rnd) {
+  const l = [80, avoid.left - GUTTER_GAP], r = [avoid.right + GUTTER_GAP, W - 80];
+  const wl = l[1] - l[0] >= GUTTER_MIN ? l[1] - l[0] : 0, wr = r[1] - r[0] >= GUTTER_MIN ? r[1] - r[0] : 0;
+  if (!(wl + wr > 0)) return null;
+  return rnd(0, wl + wr) < wl ? l : r;
+}
+
+// a figure at height y that lies whole in the gutter g: drawn about x = 0, made smaller around its place if it is
+// wider than the gutter, and moved to a random spot in it; its mark is the middle of its width
+function inGutter(g, y, rnd) {
+  const f = figure(pickKind(rnd(0, 1)), 0, y, rnd);
+  let x0 = Infinity, x1 = -Infinity;
+  for (const s of f.segs) { x0 = Math.min(x0, s.x1, s.x2); x1 = Math.max(x1, s.x1, s.x2); }
+  const k = Math.min(1, (g[1] - g[0]) / Math.max(1e-9, x1 - x0));
+  const dx = rnd(g[0] - x0 * k, g[1] - x1 * k);
+  f.segs = f.segs.map((s) => ({ ...s, x1: dx + s.x1 * k, x2: dx + s.x2 * k, y1: y + (s.y1 - y) * k, y2: y + (s.y2 - y) * k }));
+  return { f, x: dx + (x0 + x1) / 2 * k, y };
+}
+
 // One step of `dt` seconds. Returns the segments to draw on the sheet now, where the eraser rubs, how far the sweep
 // has got, whether the sheet fades, the speeds of the pen (px/s drawn) and of the eraser or the sweep, and `ticks`, the
 // hatching lines that start now (each is heard on its own; hatching adds nothing to the pen's speed).
 // `band` ({ top, bottom }, page px) is the part of the page in the window: new figures come in it, the eraser prefers
 // places in it, and only what is in it is heard (the sweep spans the page and is always heard). With no band figures
 // come near the top of the page and everything is heard.
-export function advancePencil(m, dt, rnd, band) {
+// `avoid` ({ left, right }, page px) is the page's column: figures then come whole into the gutters beside it (made
+// smaller to fit if need be), the wider gutter the likelier; when neither gutter holds a figure they come anywhere.
+export function advancePencil(m, dt, rnd, band, avoid) {
   const out = { segs: [], rub: null, wipe: null, fade: false, lead: 0, rubSpeed: 0, ticks: 0 };
   const inView = (top, bottom) => !band || (bottom >= band.top && top <= band.bottom);
   m.spawn -= dt;
@@ -171,8 +201,9 @@ export function advancePencil(m, dt, rnd, band) {
   } else if (m.count < m.limit && m.spawn <= 0 && m.strokes.length < 3) {
     let lo = 90, hi = Math.min(m.H, 1100) - 80;
     if (band && Math.min(band.bottom, m.H - 80) > Math.max(band.top, 90)) { lo = Math.max(band.top, 90); hi = Math.min(band.bottom, m.H - 80); }
-    const x = rnd(80, m.W - 80), y = rnd(lo, hi);
-    m.strokes.push(startStroke(figure(pickKind(rnd(0, 1)), x, y, rnd)));
+    const side = avoid && gutterOf(m.W, avoid, rnd);
+    const { f, x, y } = side ? inGutter(side, rnd(lo, hi), rnd) : anywhere(m.W, lo, hi, rnd);
+    m.strokes.push(startStroke(f));
     m.marks.push([x, y]);
     if (m.marks.length > 12) m.marks.shift();
     m.count++;
@@ -234,12 +265,13 @@ export function dotTile(canvas) {
 
 // `canvas(w, h)` makes an off-screen canvas (ctx.live.canvas); `onPen(kind, speed, dt)` hears the pen ('lead') and the
 // eraser or the sweep ('rub') on every step, and onPen('tick', 1, dt) each hatching line as it starts; `view()` gives the part of the page in the window, { top, bottom } in the
-// canvas's CSS px. The sheet is made on the first step, not in init: init runs at mount, under the boot screen too,
+// canvas's CSS px; `avoid()` the page's column, { left, right } in the same px, kept free of figures where the gutters
+// beside it hold them. The sheet is made on the first step, not in init: init runs at mount, under the boot screen too,
 // and the host takes no steps until the boot is over.
 // The host inits only on a new width; a taller or shorter page reaches the scene through draw(g, W, H), and the sheet
 // is made again (with its drawing laid on) when the page's height crosses a 512 px step.
 // `rnd(a, b)` is a number in [a, b), as the host hands to init (a [0, 1) generator gives an all but empty sheet).
-export function pencilScene({ canvas, dpr = 1, onPen, rnd, view }) {
+export function pencilScene({ canvas, dpr = 1, onPen, rnd, view, avoid }) {
   let tile = null, pat = null, patG = null, r = rnd, m = null, sheet = null, sg = null, sw = 0, sh = 0, rub = null, pageH = 0;
 
   const makeSheet = () => {
@@ -274,7 +306,7 @@ export function pencilScene({ canvas, dpr = 1, onPen, rnd, view }) {
     step(dt) {
       m.H = pageH;
       if (!sheet || Math.ceil(pageH / SHEET_BUCKET) * SHEET_BUCKET !== sh) makeSheet();
-      const s = advancePencil(m, dt, r, view ? view() : undefined);
+      const s = advancePencil(m, dt, r, view ? view() : undefined, avoid ? avoid() : undefined);
       if (s.wipe) {
         if (s.wipe.x - EDGE > sw) sg.clearRect(0, 0, sw, sh);
         else {
