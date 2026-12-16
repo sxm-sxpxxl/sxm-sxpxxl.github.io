@@ -119,13 +119,9 @@ export function mount(root, ctx) {
   }
 
   // ---- the carousel: the new frame drifts in while the old one drifts out; the next click finishes a running change ----
-  const states = new Map(); // gal -> { settle() }: ends the change in progress, waiting or running
-  const show = (gal, i, arrow) => {
-    const st = states.get(gal);
-    if (st && st.settle) st.settle();
+  // the carousel's own state for frame k: index, dots, the neighbours ahead, and the spoken label
+  const mark = (gal, k, say) => {
     const frames = gal.dataset.frames.split(' ');
-    const from = Number(gal.dataset.i), k = wrapIndex(i, frames.length);
-    if (k === from) return;
     gal.dataset.i = String(k);
     gal.querySelectorAll('.dot').forEach((d, j) => {
       d.classList.toggle('on', j === k);
@@ -133,7 +129,16 @@ export function mount(root, ctx) {
     });
     for (const n of neighbours(k, frames.length)) preload(frames[n]);
     const live = gal.querySelector('.live');
-    if (live) live.textContent = `Frame ${k + 1} of ${frames.length}`;
+    if (say && live) live.textContent = `Frame ${k + 1} of ${frames.length}`;
+  };
+  const states = new Map(); // gal -> { settle() }: ends the change in progress, waiting or running
+  const show = (gal, i, arrow) => {
+    const st = states.get(gal);
+    if (st && st.settle) st.settle();
+    const frames = gal.dataset.frames.split(' ');
+    const from = Number(gal.dataset.i), k = wrapIndex(i, frames.length);
+    if (k === from) return;
+    mark(gal, k, true);
     const view = gal.querySelector('.view');
     const cur = view.querySelector('img');
     // a hidden browser tab does not play the change: it would only pile up
@@ -168,19 +173,58 @@ export function mount(root, ctx) {
     });
   };
 
-  // ---- the full screen frame: the page under it does not scroll ----
-  let zoomFrom = null;
+  // ---- the full screen frame: the page under it does not scroll; it pages through the frames of its product ----
+  let zoomFrom = null, zoomGal = null, lbTok = 0, lbAnim = null;
+  const lbArrows = () => (lb.querySelectorAll ? [...lb.querySelectorAll('.lb-arr')] : []);
   const closeZoom = (back) => {
     const was = zoomFrom;
-    zoomFrom = null;
+    zoomFrom = zoomGal = null;
+    lbTok++;
+    if (lbAnim && lbAnim.cancel) lbAnim.cancel();
+    lbAnim = null;
     lb.classList.remove('on');
     if (doc.documentElement) doc.documentElement.classList.remove('lb-open');
     if (back === true && was && was.focus) was.focus();
   };
+  // shows frame k in the full screen frame: a quick fade once decoded (at most 0.3 s), none under reduced motion
+  const lbShow = (gal, k, fade) => {
+    const frames = gal.dataset.frames.split(' ');
+    const img = lb.querySelector('img');
+    const tok = ++lbTok;
+    if (lbAnim && lbAnim.cancel) lbAnim.cancel();
+    lbAnim = null;
+    img.src = frames[k];
+    const n = lb.querySelector('.lb-n');
+    if (n) n.textContent = `${k + 1} / ${frames.length}`;
+    if (!fade || ctx.reducedMotion || typeof img.animate !== 'function') { img.style.opacity = ''; return; }
+    img.style.opacity = '0';
+    readyWithin(img, 300).then(() => {
+      if (tok !== lbTok) return; // paged again, closed, or unmounted
+      img.style.opacity = '';
+      lbAnim = img.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
+    });
+  };
+  const page = (d) => {
+    const gal = zoomGal;
+    if (!gal) return;
+    const st = states.get(gal);
+    if (st && st.settle) st.settle(); // the carousel behind follows at once, with no slide
+    const frames = gal.dataset.frames.split(' ');
+    if (frames.length < 2) return;
+    const k = wrapIndex(Number(gal.dataset.i) + d, frames.length);
+    mark(gal, k, false);
+    const cur = gal.querySelector('.view').querySelector('img');
+    if (cur) cur.src = frames[k];
+    lbShow(gal, k, true);
+    const live = lb.querySelector('.lb-live');
+    if (live) live.textContent = `Frame ${k + 1} of ${frames.length}`;
+  };
   const openZoom = (gal, from) => {
     const frames = gal.dataset.frames.split(' ');
-    lb.querySelector('img').src = frames[Number(gal.dataset.i)];
     zoomFrom = from;
+    zoomGal = gal;
+    lbShow(gal, Number(gal.dataset.i), false);
+    for (const a of lbArrows()) a.hidden = frames.length < 2;
     lb.classList.add('on');
     if (doc.documentElement) doc.documentElement.classList.add('lb-open');
     if (lb.focus) lb.focus();
@@ -205,11 +249,31 @@ export function mount(root, ctx) {
       if (Math.abs(dx) > SWIPE) { const d = dx < 0 ? 1 : -1; show(gal, at() + d, d); e.preventDefault(); } // no click, so no full screen
     });
   }
-  on(lb, 'click', () => closeZoom(true));
+  on(lb, 'click', (e) => {
+    const arrow = e.target && e.target.closest && e.target.closest('.lb-arr');
+    if (arrow) page(arrow.classList.contains('l') ? -1 : 1);
+    else closeZoom(true);
+  });
+  let lx0 = null;
+  on(lb, 'touchstart', (e) => { lx0 = e.touches[0].clientX; }, { passive: true });
+  on(lb, 'touchend', (e) => {
+    if (lx0 === null) return;
+    const dx = e.changedTouches[0].clientX - lx0;
+    lx0 = null;
+    if (Math.abs(dx) > SWIPE) { page(dx < 0 ? 1 : -1); e.preventDefault(); }
+  });
   on(doc, 'keydown', (e) => {
     if (!zoomFrom) return;
     if (e.key === 'Escape') closeZoom(true);
-    else if (e.key === 'Tab') e.preventDefault(); // the dialog holds the focus
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); page(e.key === 'ArrowLeft' ? -1 : 1); }
+    else if (e.key === 'Tab') { // the dialog holds the focus: Tab cycles through its buttons
+      e.preventDefault();
+      const btns = lbArrows().filter((a) => !a.hidden);
+      if (!btns.length) return;
+      const at = btns.indexOf(doc.activeElement);
+      const next = at < 0 ? (e.shiftKey ? btns.length - 1 : 0) : (at + (e.shiftKey ? -1 : 1) + btns.length) % btns.length;
+      btns[next].focus();
+    }
   });
   off.push(() => closeZoom(false));
 }
