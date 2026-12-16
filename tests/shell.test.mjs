@@ -26,7 +26,7 @@ test('the metro line states come from the config', () => {
 
 test('the page sits inside the px shell, after the header', () => {
   const html = readPage('/about/');
-  assert.match(html, /<div class="px" id="px">\s*<header class="bar">[\s\S]*<main id="page"[^>]*>[\s\S]*<\/main>\s*<\/div>/);
+  assert.match(html, /<div class="px" id="px">\s*<header class="bar">[\s\S]*<main id="page"[^>]*>[\s\S]*<\/main>\s*(?:<div id="bootlog"[^>]*><\/div>\s*)?<\/div>/);
 });
 
 // Zola 0.23 runs on Tera 2, which has no macros: label, badge and link_or_nothing are components (templates/components.html)
@@ -110,6 +110,50 @@ test('the inline head script run with stubs: off sets snd-off, anything else and
   assert.deepEqual(run(() => ({ getItem: () => 'on' })), []);
   assert.deepEqual(run(() => ({ getItem: () => { throw new Error('private'); } })), []);
   assert.deepEqual(run(() => { throw new Error('SecurityError'); }), []);
+});
+
+test('the boot class is set in the head before the stylesheet, unless the visit already booted (storage in try)', () => {
+  const html = readPage('/');
+  const head = html.match(/<head>([\s\S]*?)<\/head>/)[1];
+  const at = head.search(/<script>[^<]*persona-boot[^<]*<\/script>/);
+  assert.ok(at >= 0 && at < head.indexOf('<link rel="stylesheet"'));
+  const src = head.match(/<script>([^<]*persona-boot[^<]*)<\/script>/)[1];
+  assert.match(src, /try\s*\{/);
+  const run = (sessionStorage) => {
+    const added = [];
+    const document = { documentElement: { classList: { add: (c) => added.push(c) } } };
+    vm.runInNewContext(src, { document, get sessionStorage() { return sessionStorage(); } });
+    return added;
+  };
+  assert.deepEqual(run(() => ({ getItem: () => null })), ['boot']);
+  assert.deepEqual(run(() => ({ getItem: () => '1' })), []);
+  assert.deepEqual(run(() => ({ getItem: () => { throw new Error('private'); } })), ['boot']);
+  assert.deepEqual(run(() => { throw new Error('SecurityError'); }), ['boot']);
+  // a browser without modules never runs app.js, so it must not be left behind the boot screen
+  assert.match(head, /<script nomodule>[^<]*classList\.remove\('boot'\)[^<]*<\/script>/);
+});
+
+test('the handle in the header is a span the boot types into, the log is in the shell, the text is in the page', () => {
+  const html = readPage('/about/');
+  assert.match(html, /<span class="b">=<\/span><span id="typed">sxm-sxpxxl<\/span>/);
+  assert.match(html, /<\/main>\s*<div id="bootlog" aria-hidden="true"><\/div>\s*<\/div>/);
+  const page = html.match(/<main id="page"[^>]*>([\s\S]*?)<\/main>/)[1];
+  assert.ok(textOf(page).length > 200, 'the whole text of the tab is in #page without javascript');
+  assert.doesNotMatch(page, /\bhidden\b|display:\s*none/);
+});
+
+test('the boot styles hide the page only under html.js.boot and have a still variant', () => {
+  const css = readOut('main.css');
+  assert.match(css, /html\.js\.boot #page\s*\{[^}]*opacity:\s*0/);
+  assert.match(css, /html\.js\.boot[^{]*\.tab[^{]*\{[^}]*pointer-events:\s*none/);
+  assert.match(css, /html\.js\.boot #page[^{]*\{[^}]*pointer-events:\s*none/);
+  assert.match(css, /html\.js\.boot \.bar\s*\{[^}]*border-bottom-color:\s*(?:transparent|rgba\(0,\s*0,\s*0,\s*0\))/);
+  assert.match(css, /#bootlog\s*\{[^}]*top:\s*190px/);
+  assert.match(css, /#bootlog \.s\.wait\s*\{[^}]*animation:\s*blWait 1\.1s steps\(1/);
+  assert.match(css, /\.tube\s*\{[^}]*animation:\s*tubeOn \.55s/);
+  assert.match(css, /html\.reveal #page[^{]*\{[^}]*animation:\s*rise \.6s/);
+  assert.match(css, /prefers-reduced-motion:\s*reduce\)\s*\{[^@]*#bootlog/);
+  assert.doesNotMatch(css, /(^|\})\s*#page\s*\{[^}]*opacity:\s*0/);
 });
 
 test('the switch shows the off word under snd-off and keeps its layout', () => {

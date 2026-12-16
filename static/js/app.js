@@ -4,6 +4,7 @@ import { installPhoneMenu } from './phone-menu.js';
 import { PAGE_MODULES, makeContext, createMounter } from './pages.js';
 import { createSound, THEME_OF } from './sound/engine.js';
 import { installSfx } from './sound/sfx.js';
+import { runBoot, sessionStorageOf } from './boot.js';
 import { soundFiles, installSound, safeStorage } from './sound/wire.js';
 
 installDragGuard(document);
@@ -18,6 +19,10 @@ const audio = createSound({
 installSound(document, audio);
 installSfx(document, audio, { touch: matchMedia('(hover: none) and (pointer: coarse)').matches });
 audio.theme(THEME_OF[document.body.dataset.tab]); // before a gesture this only fetches the bytes (and only if sound is on)
+
+if (document.documentElement.classList.contains('boot')) {
+  runBoot(document, audio, { reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, storage: sessionStorageOf(window) });
+}
 
 const origin = location.origin;
 const page = document.getElementById('page');
