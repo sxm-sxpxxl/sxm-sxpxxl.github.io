@@ -8,7 +8,8 @@ import { createGrains, grainLevel } from './grains.js';
 
 export const RUSTLE = 'pencil-rustle';
 export const LEVEL = 0.4;   // the whole rustle, as the author turned it down by ear on the listening stand
-export const HATCH_TICK = 0.3;   // the level of the grain each hatching line gets
+export const PEN = 0.5;   // the Études pens' share of LEVEL (the author turned the strokes down); the envelope keeps LEVEL
+export const HATCH_TICK = 0.3;  // the level of the grain each hatching line gets
 const GAIN = { title: 1, bg: 0.5 };
 const KIND = { lead: { rate: 1, lowpass: 0 }, rub: { rate: 0.75, lowpass: 1200 } };
 const MAX_DT = 0.1;   // s: a longer step (a tab that was hidden) lets out no burst
@@ -26,12 +27,12 @@ export function createRustle(audio, { rnd = Math.random } = {}) {
     pen(source, kind, speed, dt) {
       if (kind === 'tick') {
         const t = voices[source + ' lead'];
-        return stopped || !t ? 0 : t.one(HATCH_TICK * speed, { gain: LEVEL * GAIN[source], ...KIND.lead });
+        return stopped || !t ? 0 : t.one(HATCH_TICK * speed, { gain: LEVEL * PEN * GAIN[source], ...KIND.lead });
       }
       const v = voices[source + ' ' + kind];
       if (stopped || !v) return 0;
       if (dt >= MAX_DT) { v.reset(); dt = MAX_DT; }   // back after a gap (the host caps its step at 0.1 s): what was gathered before it is dropped
-      return v.feed(grainLevel(speed), dt, { gain: LEVEL * GAIN[source], ...KIND[kind] });
+      return v.feed(grainLevel(speed), dt, { gain: LEVEL * PEN * GAIN[source], ...KIND[kind] });
     },
     stop() {
       stopped = true;

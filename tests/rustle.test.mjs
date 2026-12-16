@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRustle, HATCH_TICK } from '../static/js/sound/rustle.js';
+import { createRustle, HATCH_TICK, LEVEL, PEN } from '../static/js/sound/rustle.js';
 import { activeFrames } from '../static/js/sound/grains.js';
 import { gainOf, filterOf } from './helpers/fake-audio.mjs';
 import { seeded, stubAudio, settle } from './helpers/stand-in-audio.mjs';
@@ -15,16 +15,18 @@ async function ready(opts) {
   return { a, r };
 }
 
-test('createRustle: the title\'s pen at 0.4 of the grain formula, twice as loud as the pencil behind the page', async () => {
+test('createRustle: the title\'s pen at LEVEL 0.4 × PEN 0.5 of the grain formula, twice as loud as the pencil behind the page', async () => {
   const { a, r } = await ready();
   r.pen('title', 'lead', 340, 1);
   const title = a.c.sources.slice();
   r.pen('bg', 'lead', 340, 1);
   const bg = a.c.sources.slice(title.length);
   assert.ok(title.length > 0 && bg.length > 0);
-  // the title at 0.4 of the grain formula (the author's level by ear), the background half of that
+  // the title at 0.4 × 0.5 of the grain formula (the author's level, the pens' share of it), the background half
+  assert.equal(LEVEL, 0.4);
+  assert.equal(PEN, 0.5);
   const b = a.buffer, { norm } = activeFrames(b.getChannelData(0), b.sampleRate, b.duration);
-  const p = 0.5 * 0.5 * norm * 0.4;
+  const p = 0.5 * 0.5 * norm * 0.4 * 0.5;
   for (const s of title) near(peakOf(s), p);
   for (const s of bg) near(peakOf(s), p / 2);
   assert.deepEqual(a.asked.every((n) => n === 'pencil-rustle'), true);
@@ -245,7 +247,7 @@ test('createRustle: a hatching tick of the pencil behind the page is one grain a
   assert.equal(r.pen('bg', 'tick', 1, 1 / 30), 1);
   assert.equal(a.c.sources.length, 1);
   const b = a.buffer, { norm } = activeFrames(b.getChannelData(0), b.sampleRate, b.duration);
-  near(peakOf(a.c.sources[0]), 0.5 * HATCH_TICK * norm * 0.4 * 0.5);
+  near(peakOf(a.c.sources[0]), 0.5 * HATCH_TICK * norm * 0.4 * 0.5 * 0.5);   // LEVEL × PEN × the background
   assert.equal(filterOf(a.c.sources[0]), null);
   r.pen('bg', 'lead', 665, 0.02);
   assert.equal(a.c.sources.length, 2);

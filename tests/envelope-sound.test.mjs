@@ -42,6 +42,16 @@ test('envelope sound: the fold is 7 grains of the rustle over 0.4 s, as loud as 
   assert.ok(Math.max(...g.map((x) => x.startCalls[0][0])) > 0.1, 'spread out, not a clump');
 });
 
+test('envelope sound: the paper keeps LEVEL 0.4, untouched by the Études pens\' PEN share', async () => {
+  assert.equal(LEVEL, 0.4);
+  const a = stubAudio(), s = createEnvelopeSound(a, { rnd: seeded(5) });
+  await s.need();
+  s.fold();
+  const g = grains(a), norm = normOf(a.buffer);
+  assert.ok(g.length > 0);
+  for (const src of g) near(gainOf(src).gain.log[1].value, 0.5 * ENV_PAPER * norm * 0.4);
+});
+
 test('envelope sound: the flap is 2 grains over 0.08 s at pitch × 0.8', async () => {
   const a = stubAudio(), s = createEnvelopeSound(a, { rnd: seeded(9) });
   await s.need();
