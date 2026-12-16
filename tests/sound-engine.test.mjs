@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSound, THEME_OF } from '../static/js/sound/engine.js';
+import { rmsOf } from '../static/js/sound/neon-sound.js';
 import { fakeContext, fakeTimers, bytesFor, gainOf, filterOf } from './helpers/fake-audio.mjs';
 
 const URLS = {
   theme: { sxm: '/audio/theme-sxm.webm', etudes: '/audio/theme-etudes.webm', base: '/audio/theme-base.webm', metta: '/audio/theme-metta.webm' },
-  sample: { 'ui-tab': '/audio/ui-tab.mp3', 'ui-click': '/audio/ui-click.mp3', 'neon-crackle': '/audio/neon-crackle.mp3' },
+  sample: { 'ui-tab': '/audio/ui-tab.mp3', 'ui-click': '/audio/ui-click.mp3', 'neon-crackle': '/audio/neon-crackle.mp3', 'neon-hum': '/audio/neon-hum.mp3' },
 };
 const flush = () => new Promise((r) => setImmediate(r));
 const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-9, `${msg || ''} ${a} vs ${b}`);
@@ -19,7 +20,7 @@ function setup({ stored = null, getThrows = false, setThrows = false, seconds = 
   let contexts = 0;
   const audio = createSound({
     createContext: () => { contexts++; return ctx; },
-    fetchBytes: async (url) => { fetches.push(url); return bytesFor(url.includes('/ui-') || url.includes('neon') ? 0.5 : seconds); },
+    fetchBytes: async (url) => { fetches.push(url); return bytesFor(url.includes('neon-hum') ? 10 : url.includes('/ui-') || url.includes('neon') ? 0.5 : seconds); },
     storage, timers, files: URLS,
   });
   return { audio, ctx, timers, fetches, sets, contexts: () => contexts };
@@ -554,4 +555,79 @@ test('a sample that failed is not fetched again by play(), an explicit sample() 
     assert.equal(count(), 2, 'the explicit call tried again');
     assert.ok(t.audio.play('neon-crackle'), 'and it plays now');
   } finally { console.warn = realWarn; }
+});
+
+const HUM = { from: 2.7, to: 7.9, overlap: 0.4, rms: 0.03, fadeIn: 0.38 };
+const humOf = (t) => t.ctx.sources.filter((s) => s.loop && s.buffer && Math.abs(s.buffer.duration - 4.8) < 0.01);
+
+test('loop: not live gives null and fetches nothing', async () => {
+  const t = setup();
+  assert.equal(t.audio.loop('neon-hum', HUM), null);
+  t.audio.gesture(); t.audio.toggle(); await flush();
+  assert.equal(t.audio.loop('neon-hum', HUM), null);
+  assert.equal(t.fetches.filter((u) => u.includes('neon-hum')).length, 0);
+});
+
+test('loop plays a seamless buffer on repeat through the master at rms / loop rms', async () => {
+  const t = await started();
+  t.ctx.advance(3);
+  const h = t.audio.loop('neon-hum', HUM); await flush();
+  assert.ok(h && typeof h.stop === 'function');
+  const [src] = humOf(t);
+  near(src.buffer.length / src.buffer.sampleRate, 4.8);
+  assert.equal(src.loop, true);
+  const g = gainOf(src);
+  assert.equal(g.out[0], t.audio.out());
+  const k = 0.03 / rmsOf([src.buffer.getChannelData(0), src.buffer.getChannelData(1)]);
+  assert.deepEqual(trio(g.gain.log), [['set', 0, 3], ['linear', k, 3.38]]);
+});
+
+test('loop: the buffer is built once, a second loop reuses it and fetches nothing', async () => {
+  const t = await started();
+  t.audio.loop('neon-hum', HUM); await flush();
+  const buffers = t.ctx.buffers.length;
+  t.audio.loop('neon-hum', HUM); await flush();
+  assert.equal(t.ctx.buffers.length, buffers);
+  assert.equal(t.fetches.filter((u) => u.includes('neon-hum')).length, 1);
+  assert.equal(humOf(t).length, 2);
+});
+
+test('loop.stop(0.6) fades to 0 over 0.6 s, then stops and lets go of the source', async () => {
+  const t = await started();
+  const h = t.audio.loop('neon-hum', HUM); await flush();
+  const [src] = humOf(t), g = gainOf(src);
+  t.ctx.advance(2);
+  h.stop(0.6);
+  const up = g.gain.log.at(-1);
+  assert.deepEqual([up.type, up.value], ['linear', 0]); near(up.time, 2.6);
+  t.timers.run(599);
+  assert.equal(src.stopped, false);
+  t.timers.run(1);
+  assert.equal(src.stopped, true);
+  assert.equal(src.disconnected, true);
+  h.stop(0.6);
+  assert.equal(src.stopCalls.length, 1);
+});
+
+test('toggle() off stops a loop like a theme, no timer or source stays', async () => {
+  const t = await started();
+  t.audio.loop('neon-hum', HUM); await flush();
+  const [src] = humOf(t);
+  t.audio.toggle();
+  t.timers.run(600);
+  assert.equal(src.stopped, true);
+  assert.equal(t.timers.pending, 0);
+});
+
+test('a loop stopped before its buffer is ready never starts; one asked for and then toggled off neither', async () => {
+  const t = await started();
+  t.audio.loop('neon-hum', HUM).stop(0.6);
+  await flush();
+  assert.equal(humOf(t).length, 0);
+  t.audio.loop('neon-hum', HUM);
+  t.audio.toggle();
+  await flush();
+  assert.equal(humOf(t).length, 0);
+  t.timers.run(600);
+  assert.equal(t.timers.pending, 0);
 });

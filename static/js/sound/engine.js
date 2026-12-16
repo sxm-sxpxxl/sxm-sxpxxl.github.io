@@ -6,6 +6,8 @@
 // Compressed bytes of every theme stay in memory; only a theme that sounds (or is heard through the wall) keeps its
 // decoded AudioBuffer, it is let go once the theme has faded out and nobody wants it.
 
+import { seamLoop, rmsOf } from './neon-sound.js';
+
 export const THEME_OF = { sxm: 'sxm', etudes: 'etudes', metta: 'metta', about: 'base', contact: 'base' };
 
 const PREF = 'persona-sound';
@@ -27,6 +29,8 @@ export function createSound({ createContext, fetchBytes, storage, timers, files 
   let cur = null;                // the player that is (becoming) the playing theme
   let active = [];               // players that entered through play(); the old ones leave when the new one sounds
   const wall = { P: null };      // the player heard from behind a wall
+  const loops = new Set();       // the running loops: toggle() off lets them go like the themes
+  const loopBufs = {};           // name + stretch -> promise of { buffer, rms } (built once)
   const players = {}, samples = {}, ctxWaiters = [], listeners = new Set();
   const themeNames = Object.keys((files && files.theme) || {});
 
@@ -223,6 +227,7 @@ export function createSound({ createContext, fetchBytes, storage, timers, files 
         for (const r of ctxWaiters.splice(0)) r(null);   // a sample still waiting for a context gives up: null
         if (ctx) ramp(master.gain, 0, MASTER_OUT);
         stopAll();
+        for (const h of [...loops]) h.stop(MASTER_OUT);
         live = false;
         emit();
       }
@@ -241,6 +246,48 @@ export function createSound({ createContext, fetchBytes, storage, timers, files 
     },
     context: () => ctx,
     out: () => master,
+
+    // A seamless loop made of a stretch of a recording, through the master. null unless sound is live (so nothing is
+    // fetched while off); the handle comes at once, the loop starts when the buffer is ready. stop(fade) fades it out.
+    loop(name, { from, to, overlap, rms, fadeIn = 0.38 } = {}) {
+      if (!on || !live) return null;
+      const h = { stopped: false, src: null, g: null };
+      const release = () => {
+        loops.delete(h);
+        const { src, g } = h; h.src = h.g = null;
+        if (src) { try { src.stop(); } catch { /* already stopped */ } try { src.disconnect(); } catch { /* ignore */ } }
+        if (g) { try { g.disconnect(); } catch { /* ignore */ } }
+      };
+      h.stop = (fade = 0.6) => {
+        if (h.stopped) return;
+        h.stopped = true;
+        if (!h.src) { loops.delete(h); return; }
+        ramp(h.g.gain, 0, fade);
+        timers.set(release, Math.round(fade * 1000));
+      };
+      loops.add(h);
+      const key = [name, from, to, overlap].join('|');
+      const built = loopBufs[key] || (loopBufs[key] = audio.sample(name).then((b) => {
+        if (!b) return null;
+        const chans = [];
+        for (let c = 0; c < b.numberOfChannels; c++) chans.push(b.getChannelData(c));
+        const data = seamLoop(chans, b.sampleRate, { from, to, overlap });
+        const buffer = ctx.createBuffer(data.length, data[0].length, b.sampleRate);
+        data.forEach((d, c) => buffer.getChannelData(c).set(d));
+        return { buffer, rms: rmsOf(data) };
+      }).catch((e) => { warn('loop ' + name, e); return null; }));
+      built.then((r) => {
+        if (!r) delete loopBufs[key];   // sound went off or the file failed: a later call tries afresh
+        if (!r || h.stopped || !live) { h.stopped = true; loops.delete(h); return; }
+        const g = ctx.createGain(), src = ctx.createBufferSource();
+        g.gain.value = 0; src.buffer = r.buffer; src.loop = true;
+        src.connect(g); g.connect(master);
+        src.start(0);
+        h.src = src; h.g = g;
+        ramp(g.gain, r.rms ? rms / r.rms : 0, fadeIn);
+      });
+      return h;
+    },
 
     // Short recordings: downloaded and decoded once. Before the first gesture there is no context to decode with,
     // so the bytes are fetched and the decode waits for the first live gesture (or resolves null if sound is turned off first). Resolves null when sound is off, the name is
