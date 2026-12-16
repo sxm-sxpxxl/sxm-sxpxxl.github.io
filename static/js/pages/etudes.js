@@ -1,5 +1,8 @@
-// the etudes tab: each video plays while it is on screen. With reduced motion the cover stands with a "▶ gif" label
-// and the video plays only under the pointer (a tap toggles it on touch screens). mount() adds, unmount() removes everything.
+// the etudes tab: a pencil sketches on dotted paper behind the page, and each video plays while it is on screen.
+// With reduced motion the paper stays blank, the cover stands with a "▶ gif" label and the video plays only under the
+// pointer (a tap toggles it on touch screens). mount() adds, unmount() removes everything.
+
+import { pencilScene } from '../live/pencil.js';
 
 let off = [];
 
@@ -10,6 +13,10 @@ export function mount(root, ctx) {
     el.addEventListener(type, fn);
     off.push(() => el.removeEventListener(type, fn));
   };
+  if (ctx.live) {
+    ctx.live.use(pencilScene({ canvas: ctx.live.canvas, dpr: ctx.live.dpr }));
+    off.push(() => ctx.live.use(null));
+  }
   const videos = [...root.querySelectorAll('.et-shot video')];
 
   if (!ctx.reducedMotion) {

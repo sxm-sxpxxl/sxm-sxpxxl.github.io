@@ -1,0 +1,374 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { figure, pickKind, pencilModel, advancePencil, pencilScene } from '../static/js/live/pencil.js';
+import { mount, unmount } from '../static/js/pages/etudes.js';
+
+const near = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) < e, `${a} vs ${b}`);
+const seeded = (seed = 7) => { let s = seed; return (a, b) => { s = (s * 16807) % 2147483647; return a + (s / 2147483647) * (b - a); }; };
+const KINDS = ['curve', 'circle', 'scribble', 'hatch', 'stack'];
+
+// a 2D context that records every call, with the globalAlpha / composite / fill in force at the time
+const fakeCtx = () => {
+  const calls = [], pats = [], grads = [];
+  return new Proxy({ calls, pats, grads }, {
+    get(t, k) {
+      if (k in t) return t[k];
+      if (k === 'createPattern') return (...a) => { pats.push(a); return { pattern: a[0] }; };
+      if (k === 'createRadialGradient' || k === 'createLinearGradient') return (...a) => { const gr = { a, stops: [] }; gr.addColorStop = (o, c) => gr.stops.push([o, c]); grads.push(gr); return gr; };
+      return (...a) => { calls.push({ op: k, a, fill: t.fillStyle, stroke: t.strokeStyle, comp: t.globalCompositeOperation }); };
+    },
+    set(t, k, v) { t[k] = v; return true; },
+  });
+};
+const fakeCanvas = (w, h) => { const g = fakeCtx(); return { width: w, height: h, g, getContext: () => g }; };
+const factory = () => { const made = []; const f = (w, h) => { const c = fakeCanvas(w, h); made.push(c); return c; }; f.made = made; return f; };
+
+test('pickKind: the thresholds 0.22 / 0.38 / 0.56 / 0.82', () => {
+  assert.equal(pickKind(0.1), 'curve');
+  assert.equal(pickKind(0.3), 'circle');
+  assert.equal(pickKind(0.5), 'scribble');
+  assert.equal(pickKind(0.7), 'hatch');
+  assert.equal(pickKind(0.9), 'stack');
+});
+
+test('figure: every kind gives segments in time order and ends within its bounds', () => {
+  const bounds = { curve: [2.5, 4], circle: [2, 3], scribble: [1.6, 2.6] };
+  for (let seed = 1; seed < 40; seed++) for (const kind of KINDS) {
+    const f = figure(kind, 500, 400, seeded(seed));
+    assert.ok(f.segs.length > 0, kind);
+    for (let i = 1; i < f.segs.length; i++) assert.ok(f.segs[i].at >= f.segs[i - 1].at, `${kind} at order`);
+    assert.ok(f.segs.at(-1).at < f.end, `${kind} the last segment comes before the end`);
+    for (const s of f.segs) for (const v of [s.x1, s.y1, s.x2, s.y2, s.at, s.k]) assert.ok(Number.isFinite(v));
+    if (bounds[kind]) assert.ok(f.end >= bounds[kind][0] && f.end <= bounds[kind][1], `${kind} end ${f.end}`);
+  }
+  assert.equal(figure('curve', 500, 400, seeded()).segs.length, 60);
+  assert.equal(figure('circle', 500, 400, seeded()).segs.length, 64);
+  assert.equal(figure('scribble', 500, 400, seeded()).segs.length, 89);
+});
+
+test('figure: a circle has radius 22..70 around its place', () => {
+  for (let seed = 1; seed < 20; seed++) {
+    const f = figure('circle', 500, 400, seeded(seed));
+    for (const s of f.segs) { const r = Math.hypot(s.x1 - 500, s.y1 - 400); assert.ok(r >= 22 - 1.5 && r <= 70 + 1.5, `r ${r}`); }
+  }
+});
+
+test('figure: hatching lines are 0.05 s apart at 0.8 strength, inside a box of at most 150 x 110', () => {
+  for (let seed = 1; seed < 30; seed++) {
+    const f = figure('hatch', 500, 400, seeded(seed));
+    f.segs.forEach((s, i) => {
+      near(s.at, i * 0.05);
+      assert.equal(s.k, 0.8);
+      for (const [x, y] of [[s.x1, s.y1], [s.x2, s.y2]]) assert.ok(Math.abs(x - 500) <= 75 + 1e-9 && Math.abs(y - 400) <= 55 + 1e-9);
+    });
+    near(f.end, f.segs.length * 0.05);
+  }
+});
+
+test('figure: a stack is four segments a disc, a disc every 0.45 s, 3 to 5 discs 12 px high and 16 px apart', () => {
+  const counts = new Set();
+  for (let seed = 1; seed < 40; seed++) {
+    const f = figure('stack', 500, 400, seeded(seed * 104729));
+    assert.equal(f.segs.length % 4, 0);
+    const n = f.segs.length / 4;
+    counts.add(n);
+    assert.ok(n >= 3 && n <= 5);
+    near(f.end, n * 0.45);
+    for (let q = 0; q < n; q++) {
+      const d = f.segs.slice(q * 4, q * 4 + 4);
+      for (const s of d) { near(s.at, q * 0.45); assert.equal(s.k, 1); }
+      near(d[0].y1, 400 - q * 16);
+      near(d[1].y2 - d[1].y1, 12);
+    }
+    const w0 = f.segs[0].x2 - f.segs[0].x1;
+    assert.ok(w0 >= 90 && w0 <= 150);
+  }
+  assert.deepEqual([...counts].sort(), [3, 4, 5]);
+});
+
+test('pencilModel: an empty sheet, the first figure due at 0.3 s, 14..18 figures to a sheet, the eraser at 6..9 s', () => {
+  const m = pencilModel(1200, 3000, seeded());
+  assert.equal(m.spawn, 0.3);
+  assert.deepEqual(m.strokes, []);
+  assert.deepEqual(m.marks, []);
+  assert.equal(m.count, 0);
+  assert.ok(Number.isInteger(m.limit) && m.limit >= 14 && m.limit <= 18);
+  assert.ok(m.nextErase >= 6 && m.nextErase <= 9);
+  assert.equal(m.wipe, null);
+  assert.equal(m.eraser, null);
+});
+
+test('advancePencil: the first figure comes at 0.3 s, and the pen moves only while a figure is drawn', () => {
+  const rnd = seeded();
+  const m = pencilModel(1200, 3000, rnd);
+  let r = advancePencil(m, 0.29, rnd);
+  assert.equal(m.strokes.length, 0);
+  assert.equal(r.lead, 0);
+  assert.deepEqual(r.segs, []);
+  r = advancePencil(m, 0.02, rnd);
+  assert.equal(m.strokes.length, 1);
+  assert.equal(m.count, 1);
+  assert.ok(r.lead > 0);
+  const [x, y] = m.marks[0];
+  assert.ok(x >= 80 && x <= 1120 && y >= 90 && y <= 1100 - 80);
+  // the first figure runs to its end with the pen moving every frame, then the pen rests until the next one
+  m.limit = 1;   // no second figure comes along
+  const end = m.strokes[0].end;
+  let t = 0.02;
+  while (m.strokes.length) {
+    r = advancePencil(m, 1 / 30, rnd);
+    t += 1 / 30;
+    assert.ok(r.lead > 0, `lead at ${t}`);
+  }
+  assert.ok(t >= end - 1e-9);
+  for (let i = 0; i < 30; i++) assert.equal(advancePencil(m, 1 / 30, rnd).lead, 0);
+  // and with a gap between two figures the pen rests in it
+  const g = pencilModel(1200, 3000, rnd);
+  g.strokes = []; g.spawn = 0;
+  advancePencil(g, 0.01, rnd);
+  const first = g.strokes[0];
+  g.spawn = first.end + 1;
+  while (g.strokes.length) advancePencil(g, 1 / 30, rnd);
+  assert.equal(advancePencil(g, 1 / 30, rnd).lead, 0);
+  assert.equal(g.strokes.length, 0);
+});
+
+test('advancePencil: the segments come out on time, each once', () => {
+  const rnd = seeded(3);
+  const m = pencilModel(1200, 3000, rnd);
+  m.limit = 1;
+  advancePencil(m, 0.29, rnd);
+  let r = advancePencil(m, 0.02, rnd);   // the figure starts and is 0.02 s old
+  assert.equal(m.strokes.length, 1);
+  const s = m.strokes[0];
+  const seen = new Map();
+  let age = 0.02;
+  const take = (segs, from, to) => {
+    for (const g of segs) {
+      assert.ok(s.segs.includes(g), 'a segment of the figure');
+      assert.ok(!seen.has(g), 'once');
+      assert.ok(g.at <= to + 1e-9 && g.at > from - 1e-9, `at ${g.at} in (${from}, ${to}]`);
+      seen.set(g, true);
+    }
+  };
+  take(r.segs, -1, age);
+  while (m.strokes.length) { r = advancePencil(m, 1 / 30, rnd); take(r.segs, age, age + 1 / 30); age += 1 / 30; }
+  assert.equal(seen.size, s.segs.length);
+});
+
+test('advancePencil: never more than three figures at once, never more than 12 places remembered', () => {
+  const rnd = seeded(11);
+  const m = pencilModel(1200, 3000, rnd);
+  m.limit = 1000;
+  for (let i = 0; i < 30 * 120; i++) {
+    advancePencil(m, 1 / 30, rnd);
+    assert.ok(m.strokes.length <= 3);
+    assert.ok(m.marks.length <= 12);
+  }
+  assert.equal(m.marks.length, 12);
+});
+
+test('advancePencil: after 14..18 figures and the last stroke, a sweep at W/2.2 wipes the sheet; then a fresh start in 1.2 s', () => {
+  const rnd = seeded(5), W = 1100;
+  const m = pencilModel(W, 3000, rnd);
+  const limit = m.limit;
+  let r, t = 0, steps = 0;
+  while (!(r = advancePencil(m, 1 / 30, rnd)).wipe) { t += 1 / 30; assert.ok(++steps < 30 * 200); }
+  assert.equal(m.count, limit);
+  assert.equal(m.strokes.length, 0);
+  near(r.wipe.x, -80 + (W / 2.2) / 30);
+  near(r.rubSpeed, W / 2.2);
+  assert.equal(r.rub, null);
+  // during the sweep no new figure and no eraser
+  while (r.wipe && r.wipe.x - 80 <= W) {
+    r = advancePencil(m, 1 / 30, rnd);
+    assert.equal(r.rub, null);
+    assert.equal(r.segs.length, 0);
+    near(r.rubSpeed, W / 2.2);
+  }
+  assert.ok(r.wipe.x - 80 > W, 'the step that takes it past W + 80 still reports it, so the sheet is cleared');
+  assert.equal(m.wipe, null);
+  assert.equal(m.count, 0);
+  assert.deepEqual(m.marks, []);
+  assert.ok(m.limit >= 14 && m.limit <= 18);
+  r = advancePencil(m, 1.19, rnd);
+  assert.equal(r.wipe, null);
+  assert.equal(r.rubSpeed, 0);
+  assert.equal(m.strokes.length, 0);
+  advancePencil(m, 0.02, rnd);
+  assert.equal(m.strokes.length, 1);
+});
+
+test('advancePencil: the first eraser comes after 6..9 s and rubs along its path', () => {
+  const rnd = seeded(9);
+  const m = pencilModel(1200, 3000, rnd);
+  const first = m.nextErase;
+  let t = 0, r;
+  do { r = advancePencil(m, 1 / 30, rnd); t += 1 / 30; } while (!r.rub && t < 20);
+  assert.ok(r.rub);
+  assert.ok(t >= 6 && t >= first - 1e-9 && t <= first + 1 / 30 + 1e-9, `t ${t}`);
+  const e = m.eraser;
+  assert.ok(e.dur >= 1.8 && e.dur <= 2.8);
+  assert.ok(e.ang >= -0.5 && e.ang <= 0.5);
+  const u = e.t / e.dur;
+  near(r.rub.x, e.x0 + Math.sin(u * 2 * Math.PI * 3) * 55 + (u - 0.5) * 40);
+  near(r.rub.y, e.y0 + Math.cos(u * 2 * Math.PI * 2) * 18);
+  assert.ok(r.rubSpeed > 0);
+  assert.ok(m.nextErase >= 7 - 1e-9 && m.nextErase <= 11);
+});
+
+test('advancePencil: the eraser picks a place but not the last two, and only with four or more places', () => {
+  const marks = [[100, 100], [200, 200], [300, 300], [400, 400], [500, 500]];
+  for (let seed = 1; seed < 40; seed++) {
+    const rnd = seeded(seed);
+    const m = pencilModel(1200, 3000, rnd);
+    m.spawn = 100; m.marks = marks.map((p) => p.slice()); m.nextErase = 0.01;
+    const r = advancePencil(m, 1 / 30, rnd);
+    assert.ok(r.rub);
+    assert.ok([100, 200, 300].includes(m.eraser.x0), `x0 ${m.eraser.x0}`);
+  }
+  const rnd = seeded();
+  const few = pencilModel(1200, 3000, rnd);
+  few.spawn = 100; few.marks = marks.slice(0, 3); few.nextErase = 0;
+  for (let i = 0; i < 60; i++) assert.equal(advancePencil(few, 1 / 30, rnd).rub, null);
+  // a sweep keeps the eraser away
+  const busy = pencilModel(1200, 3000, rnd);
+  busy.count = busy.limit; busy.marks = marks.slice(); busy.nextErase = 0;
+  for (let i = 0; i < 30; i++) assert.equal(advancePencil(busy, 1 / 30, rnd).rub, null);
+});
+
+test('advancePencil: the eraser ends after its time and the pen of the eraser rests', () => {
+  const rnd = seeded(2);
+  const m = pencilModel(1200, 3000, rnd);
+  m.spawn = 100; m.marks = [[100, 100], [200, 200], [300, 300], [400, 400]]; m.nextErase = 0.01;
+  advancePencil(m, 1 / 30, rnd);
+  const dur = m.eraser.dur;
+  let t = 1 / 30, r;
+  while (m.eraser) { r = advancePencil(m, 1 / 30, rnd); t += 1 / 30; }
+  assert.ok(r.rub, 'the last step still rubs');
+  assert.ok(t >= dur - 1e-9);
+  r = advancePencil(m, 1 / 30, rnd);
+  assert.equal(r.rub, null);
+  assert.equal(r.rubSpeed, 0);
+});
+
+test('advancePencil: the sheet fades once a second', () => {
+  const rnd = seeded();
+  const m = pencilModel(1200, 3000, rnd);
+  let fades = 0;
+  for (let i = 0; i < 300; i++) if (advancePencil(m, 1 / 30, rnd).fade) fades++;
+  assert.ok(fades >= 9 && fades <= 10, `${fades} fades in 10 s`);
+  assert.equal(advancePencil(pencilModel(1200, 3000, rnd), 0.5, rnd).fade, false);
+});
+
+test('pencilScene: before any step it draws only the dotted paper, as a pattern, with no sheet and no stroke', () => {
+  const canvas = factory();
+  const scene = pencilScene({ canvas, dpr: 2 });
+  assert.ok(!scene.still);
+  scene.init(1200, 3000, seeded());
+  assert.equal(canvas.made.length, 1, 'init makes the dot tile only');
+  const tile = canvas.made[0];
+  assert.deepEqual([tile.width, tile.height], [24, 24]);
+  const dot = tile.g.calls.filter((c) => c.op === 'fillRect');
+  assert.equal(dot.length, 1);
+  assert.deepEqual(dot[0].a.slice(2), [1.2, 1.2]);
+  assert.equal(dot[0].fill, 'rgba(238,240,245,.07)');
+  const g = fakeCtx();
+  scene.draw(g, 1200, 3000);
+  assert.equal(g.pats.length, 1);
+  assert.equal(g.pats[0][0], tile);
+  assert.equal(g.calls.filter((c) => c.op === 'fillRect').length, 1);
+  for (const op of ['drawImage', 'stroke', 'lineTo']) assert.equal(g.calls.filter((c) => c.op === op).length, 0, op);
+  assert.equal(canvas.made.length, 1);
+});
+
+test('pencilScene: the sheet is made on the first step, at most 1250 px tall and 4 Mpx, and the strokes go on it', () => {
+  const canvas = factory();
+  const scene = pencilScene({ canvas, dpr: 2 });
+  scene.init(1600, 3000, seeded());
+  scene.step(0.31, 0.31);
+  assert.equal(canvas.made.length, 2);
+  const sheet = canvas.made[1];
+  assert.ok(sheet.width * sheet.height <= 4e6 + 4000, `${sheet.width} x ${sheet.height}`);
+  near(sheet.width / sheet.height, 1600 / 1250, 0.01);
+  for (let i = 0; i < 60; i++) scene.step(1 / 30, 0.31 + i / 30);
+  assert.ok(sheet.g.calls.filter((c) => c.op === 'stroke').length > 0, 'strokes on the sheet');
+  const g = fakeCtx();
+  scene.draw(g, 1600, 3000);
+  assert.equal(g.calls.filter((c) => c.op === 'stroke').length, 0, 'no stroke on the screen');
+  const img = g.calls.filter((c) => c.op === 'drawImage');
+  assert.equal(img.length, 1);
+  assert.equal(img[0].a[0], sheet);
+  assert.deepEqual(img[0].a.slice(1), [0, 0, 1600, 1250]);
+  // a short page gets a short sheet at the full ratio
+  const c2 = factory(), s2 = pencilScene({ canvas: c2, dpr: 2 });
+  s2.init(800, 600, seeded());
+  s2.step(0.1, 0.1);
+  assert.deepEqual([c2.made[1].width, c2.made[1].height], [1600, 1200]);
+});
+
+test('pencilScene: a new init (a new width) gives a new clean sheet on the next step', () => {
+  const canvas = factory();
+  const scene = pencilScene({ canvas, dpr: 1 });
+  scene.init(1200, 3000, seeded());
+  scene.step(0.31, 0.31);
+  scene.init(900, 3000);
+  const g = fakeCtx();
+  scene.draw(g, 900, 3000);
+  assert.equal(g.calls.filter((c) => c.op === 'drawImage').length, 0);
+  scene.step(0.1, 0.41);
+  assert.equal(canvas.made.length, 3);
+  assert.equal(canvas.made[2].width, 900);
+});
+
+test('pencilScene: onPen hears the lead and the rub on every step', () => {
+  const heard = [];
+  const scene = pencilScene({ canvas: factory(), dpr: 1, onPen: (kind, speed, dt) => heard.push([kind, speed, dt]) });
+  scene.init(1200, 3000, seeded());
+  scene.step(0, 0);
+  scene.step(0.31, 0.31);
+  scene.step(0.1, 0.41);
+  assert.equal(heard.length, 6);
+  assert.deepEqual(heard.map((h) => h[0]), ['lead', 'rub', 'lead', 'rub', 'lead', 'rub']);
+  assert.deepEqual(heard.slice(0, 2), [['lead', 0, 0], ['rub', 0, 0]]);
+  assert.ok(heard[4][1] > 0);
+  assert.equal(heard[4][2], 0.1);
+  assert.doesNotThrow(() => { const s = pencilScene({ canvas: factory(), dpr: 1 }); s.init(800, 600, seeded()); s.step(0.5, 0.5); });
+});
+
+test('pencilScene: the eraser is drawn on the screen over the sheet, its rub on the sheet', () => {
+  const canvas = factory();
+  const scene = pencilScene({ canvas, dpr: 1 });
+  scene.init(1200, 3000, seeded(4));
+  let t = 0, g;
+  for (; t < 12; t += 1 / 30) {
+    scene.step(1 / 30, t);
+    g = fakeCtx();
+    scene.draw(g, 1200, 3000);
+    if (g.calls.some((c) => c.op === 'roundRect')) break;
+  }
+  assert.ok(t < 12, 'the eraser shows up');
+  const rr = g.calls.find((c) => c.op === 'roundRect');
+  assert.deepEqual(rr.a, [-30, -12, 60, 24, 5]);
+  assert.ok(g.calls.findIndex((c) => c.op === 'drawImage') < g.calls.indexOf(rr));
+  assert.ok(g.calls.find((c) => c.op === 'stroke').stroke === 'rgba(238,240,245,.28)');
+  const sheet = canvas.made[1];
+  assert.ok(sheet.g.calls.some((c) => c.op === 'fillRect' && c.comp === 'destination-out' && c.a[2] === 52));
+});
+
+test('Études mounts the pencil and unmount takes it away', () => {
+  const used = [];
+  const live = { use: (s) => used.push(s), pointer: () => null, canvas: (w, h) => fakeCanvas(w, h), dpr: 1 };
+  const root = { querySelectorAll: () => [] };
+  mount(root, { live });
+  assert.equal(used.length, 1);
+  assert.equal(typeof used[0].step, 'function');
+  assert.equal(typeof used[0].draw, 'function');
+  unmount();
+  assert.equal(used.length, 2);
+  assert.equal(used[1], null);
+  unmount();
+  assert.equal(used.length, 2, 'a second unmount does nothing');
+  assert.doesNotThrow(() => mount(root, {}), 'a page without the live host still mounts');
+  unmount();
+});
