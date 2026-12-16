@@ -94,23 +94,19 @@ export function mount(root, ctx) {
     }
   };
   sync();
-  // /#ui-factory: that product, open, in view. Any other hash does nothing (false).
-  const openKey = (hash, smooth) => {
+  // /#ui-factory: that product, open, and in view unless `land` is false. Any other hash does nothing (false).
+  const openKey = (hash, smooth, land = true) => {
     let key = '';
     try { key = decodeURIComponent((hash || '').slice(1)); } catch { return false; }
     const prod = prods.find((p) => p.dataset.key === key);
     if (!prod) return false;
     openProd(prod, smooth);
-    const doc = root.ownerDocument;
-    const go = (soft) => prod.scrollIntoView({ behavior: soft && !ctx.reducedMotion ? 'smooth' : 'auto', block: 'start' });
-    if (doc.documentElement.classList.contains('boot')) {   // the page stays at the top under the boot screen, then goes to the product
-      const land = () => { doc.removeEventListener('bootend', land); go(true); };
-      on(doc, 'bootend', land);
-    } else go(smooth);
+    if (land) prod.scrollIntoView({ behavior: smooth && !ctx.reducedMotion ? 'smooth' : 'auto', block: 'start' });
     return true;
   };
   on(root, 'samepage', (e) => { if (openKey(e.detail.route.hash, true)) e.preventDefault(); });
-  openKey(ctx.hash, false);
+  // under the boot screen the product opens now and is scrolled to when the boot ends (app.js sends 'samepage' then)
+  openKey(ctx.hash, false, !ctx.boot);
   const shown = prods.find((p) => p.classList.contains('open'));
   if (shown) readyNeighbours(shown);
   for (const p of prods) {

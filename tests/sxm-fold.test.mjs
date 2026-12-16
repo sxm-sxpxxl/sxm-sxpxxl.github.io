@@ -84,33 +84,26 @@ function setup({ hash = '', reducedMotion = false } = {}) {
 }
 const open = (p) => p.classList.contains('open');
 
-test('sxm: a product hash does not scroll while html.boot is on, it scrolls when the boot ends (smooth, or instant when reduced)', async () => {
+test('sxm: a product hash under the boot screen opens at mount without a scroll; the samepage app.js sends when the boot ends scrolls to it (smooth, or instant when reduced)', async () => {
   const { mount, unmount } = await import('../static/js/pages/sxm.js');
   for (const reducedMotion of [false, true]) {
     const t = setup({ hash: '#two', reducedMotion });
     const calls = [];
     t.prods[1].scrollIntoView = (o) => calls.push(o);
-    t.doc.documentElement = el(); t.doc.documentElement.classList.add('boot');
-    mount(t.root, t.ctx);
+    mount(t.root, { ...t.ctx, boot: true });
     assert.deepEqual(t.prods.map(open), [false, true, false], 'it opens at once');
     assert.equal(calls.length, 0);
-    t.doc.documentElement.classList.remove('boot');
-    t.doc.fire('bootend');
+    let prevented = false;
+    t.root.fire('samepage', { detail: { route: { hash: '#two' } }, preventDefault() { prevented = true; } });
+    assert.ok(prevented, 'the module takes the hash');
     assert.deepEqual(calls, [{ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' }]);
-    t.doc.fire('bootend'); assert.equal(calls.length, 1);
+    assert.equal(t.anims.length, 0, 'the product is open already: no fold');
     unmount();
   }
   const u = setup({ hash: '#two' }), calls = [];
   u.prods[1].scrollIntoView = (o) => calls.push(o);
-  u.doc.documentElement = el();
   mount(u.root, u.ctx);
-  assert.equal(calls.length, 1, 'without a boot it scrolls at once, as before');
-  unmount();
-  const n = setup(), c2 = [];
-  n.prods.forEach((p) => { p.scrollIntoView = () => c2.push(1); });
-  n.doc.documentElement = el(); n.doc.documentElement.classList.add('boot');
-  mount(n.root, n.ctx); n.doc.fire('bootend');
-  assert.equal(c2.length, 0, 'no hash: stays at the top');
+  assert.deepEqual(calls, [{ behavior: 'auto', block: 'start' }], 'without a boot it scrolls at once, as before');
   unmount();
 });
 

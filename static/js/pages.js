@@ -18,7 +18,25 @@ export function makeContext(win, route, audio = null, live = null, neonSound = n
     now: () => win.performance.now(),
     params: new URLSearchParams(route.search),
     hash: route.hash,
+    // mounted under the boot screen: the page is pinned to the top, so the module opens what the hash names and leaves
+    // the scroll to landAfterBoot
+    boot: !!(win.document && win.document.documentElement.classList.contains('boot')),
   };
+}
+
+// A full load with a hash, mounted under the boot screen: when the boot ends, the hash is handled as if it were a
+// same-page navigation. The 'samepage' event goes to the page (a module that takes the hash cancels it); otherwise
+// scroll(hash) goes to the element with that id. Nothing without a hash or a boot, or once still() turns false (the
+// visitor has gone elsewhere). Returns a function that forgets it.
+export function landAfterBoot({ doc, page, route, scroll, still = () => true }) {
+  if (!route.hash || route.hash.length < 2 || !doc.documentElement.classList.contains('boot')) return () => {};
+  const land = () => {
+    doc.removeEventListener('bootend', land);
+    if (!still()) return;
+    if (page.dispatchEvent(new CustomEvent('samepage', { cancelable: true, detail: { route } }))) scroll(route.hash);
+  };
+  doc.addEventListener('bootend', land);
+  return () => doc.removeEventListener('bootend', land);
 }
 
 // Mounts one module at a time. The loader may resolve in any order; only the latest show() mounts, and release()

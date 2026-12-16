@@ -1,7 +1,7 @@
 import { installDragGuard } from './behaviour.js';
 import { createRouter, routeOf, isOpenTabClick } from './router.js';
 import { installPhoneMenu } from './phone-menu.js';
-import { PAGE_MODULES, makeContext, createMounter } from './pages.js';
+import { PAGE_MODULES, makeContext, createMounter, landAfterBoot } from './pages.js';
 import { createSound, THEME_OF } from './sound/engine.js';
 import { installSfx } from './sound/sfx.js';
 import { runBoot } from './boot.js';
@@ -72,7 +72,9 @@ function scrollToHash(hash) {
   if (el) el.scrollIntoView(); else window.scrollTo(0, 0);
 }
 
+let swaps = 0;   // pages swapped in since the load
 function render(next, route, { push }) {
+  swaps++;
   mounter.release();
   page.innerHTML = next.html;
   document.title = next.title;
@@ -115,4 +117,10 @@ document.addEventListener('click', (e) => {
 addEventListener('popstate', () => go(location.href, { push: false }));
 
 const first = routeOf(location.href, origin);
-if (first) mounter.show(first).then(() => liveHost.resize());
+if (first) {
+  mounter.show(first).then(() => {
+    liveHost.resize();
+    // under the boot screen the page stays at the top; its hash (a product, a record, #cfMsg, any id) is reached after
+    landAfterBoot({ doc: document, page, route: first, scroll: scrollToHash, still: () => swaps === 0 });
+  });
+}

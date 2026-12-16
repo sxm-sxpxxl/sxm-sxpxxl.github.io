@@ -332,8 +332,8 @@ export function mount(root, ctx) {
     });
   }
 
-  // a link to a record: its product, open, in view. Unknown records and other hashes do nothing (false).
-  const openRecord = (hash, smooth) => {
+  // a link to a record: its product, open, and in view unless `land` is false. Unknown records and other hashes do nothing (false).
+  const openRecord = (hash, smooth, land = true) => {
     const d = parseDeepLink(hash);
     const row = d && rows.find((r) => r.id.split('-', 2).join('-') === `${d.kind}-${d.id}`);
     if (!row) return false;
@@ -341,21 +341,23 @@ export function mount(root, ctx) {
     const sec = row.closest('details');
     if (sec) sec.open = true;
     setOpen(row, true);
-    row.scrollIntoView({ behavior: smooth && !ctx.reducedMotion ? 'smooth' : 'auto', block: 'start' });
+    if (land) row.scrollIntoView({ behavior: smooth && !ctx.reducedMotion ? 'smooth' : 'auto', block: 'start' });
     return true;
   };
   // "Write to me": the message field takes the focus and the form scrolls to the middle of the screen
-  const writeToMe = (hash, smooth) => {
+  const writeToMe = (hash, smooth, land = true) => {
     if (hash !== '#cfMsg') return false;
     msg.focus({ preventScroll: true });
-    cf.scrollIntoView({ behavior: smooth && !ctx.reducedMotion ? 'smooth' : 'auto', block: 'center' });
+    if (land) cf.scrollIntoView({ behavior: smooth && !ctx.reducedMotion ? 'smooth' : 'auto', block: 'center' });
     return true;
   };
   on(root, 'samepage', (e) => {
     const hash = e.detail.route.hash;
     if (writeToMe(hash, true) || openRecord(hash, true)) e.preventDefault();
   });
-  if (!writeToMe(ctx.hash, true)) openRecord(ctx.hash, false);
+  // under the boot screen the page is pinned to the top: the record opens now, the scroll comes when the boot ends
+  // (app.js sends 'samepage' then)
+  if (!writeToMe(ctx.hash, true, !ctx.boot)) openRecord(ctx.hash, false, !ctx.boot);
 }
 
 export function unmount() {
