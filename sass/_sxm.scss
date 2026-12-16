@@ -78,17 +78,20 @@
 // the carousel: arrows sit outside the frame (the whole side strip is clickable), dots under it
 .gal { margin-left: -58px; padding: 0 58px; }
 .shot { position: relative; cursor: zoom-in; }
-.shot .view { position: relative; border: 1px solid #1c1e23; border-radius: 10px; overflow: hidden;
+.shot .view { position: relative; display: block; width: 100%; padding: 0; margin: 0; font: inherit; color: inherit; background: none; cursor: inherit; border: 1px solid #1c1e23; border-radius: 10px; overflow: hidden;
   box-shadow: 0 0 3px 1px rgba(0, 0, 0, .30), 0 0 8px 5px rgba(0, 0, 0, .20), 0 0 16px 12px rgba(0, 0, 0, .12); }
+.shot img.in { position: absolute; inset: 0; }
 .shot img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; }
-.arr { position: absolute; top: 0; bottom: 0; width: 58px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.arr { position: absolute; top: 0; bottom: 0; width: 58px; padding: 0; border: 0; background: none; display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .arr.l { left: -58px; }
 .arr.r { right: -58px; }
 .arr .c { width: 44px; height: 44px; border-radius: 50%; background: transparent; border: 1px solid #343740; color: var(--act); display: flex; align-items: center; justify-content: center; opacity: .45; transition: opacity .15s, border-color .15s; }
 .arr svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.arr:hover .c { opacity: 1; border-color: var(--act); }
+.arr:hover .c, .arr:focus-visible .c { opacity: 1; border-color: var(--act); }
 .dots { display: flex; justify-content: center; gap: 7px; margin-top: 12px; }
-.dot { width: 7px; height: 7px; border-radius: 50%; background: #343740; cursor: pointer; }
+.dot { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 50%; background: #343740; cursor: pointer; }
+.dot:hover, .dot:focus-visible { background: var(--act); outline: none; }
+.arr:focus-visible { outline: none; }
 .dot.on { background: var(--act); }
 
 // the question block
@@ -98,11 +101,13 @@
 // full-screen frame: a click closes it
 .lb { position: fixed; inset: 0; background: #0b0c0eee; display: none; align-items: center; justify-content: center; z-index: 1000; cursor: zoom-out; padding: 24px; }
 .lb.on { display: flex; }
+.lb:focus { outline: none; }
+html.lb-open { overflow: hidden; }
 .lb img { max-width: 100%; max-height: 100%; border: 1px solid #1c1e23; border-radius: 16px;
   box-shadow: 0 0 4px 2px rgba(0, 0, 0, .30), 0 0 12px 8px rgba(0, 0, 0, .22), 0 0 24px 18px rgba(0, 0, 0, .16), 0 0 40px 32px rgba(0, 0, 0, .10); }
 
 // the interface is not selectable, the content is; the carousel and all pictures are never selected
-.px .badges, .px .princ .n, .px .ph .i, .px .gal, .px img { -webkit-user-select: none; user-select: none; }
+.px .badges, .px .princ .n, .px .ph .i, .px .gal, .px img, .lb img { -webkit-user-select: none; user-select: none; }
 
 // phones (the three-tab menu and one column come from _phone.scss)
 @media (max-width: 700px) {

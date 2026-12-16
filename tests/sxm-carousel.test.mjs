@@ -1,0 +1,212 @@
+import { test, mock } from 'node:test';
+import assert from 'node:assert/strict';
+
+const tick = () => new Promise((r) => setImmediate(r));
+function el(extra = {}) {
+  const L = {}, classes = new Set(), attrs = {};
+  const e = {
+    dataset: {}, style: {}, ...extra,
+    classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c), toggle(c, f) { (f === undefined ? !classes.has(c) : f) ? classes.add(c) : classes.delete(c); } },
+    setAttribute: (k, v) => { attrs[k] = String(v); }, removeAttribute: (k) => { delete attrs[k]; }, getAttribute: (k) => attrs[k],
+    addEventListener: (t, fn) => (L[t] ||= []).push(fn), removeEventListener: (t, fn) => { L[t] = (L[t] || []).filter((f) => f !== fn); },
+    fire: (t, e2 = {}) => (L[t] || []).slice().forEach((fn) => fn({ preventDefault() {}, ...e2 })),
+    listeners: () => Object.values(L).flat().length,
+  };
+  return e;
+}
+const frames = ['f0.png', 'f1.png', 'f2.png', 'f3.png'];
+function setup({ reducedMotion = false, hidden = false } = {}) {
+  const anims = [], preloaded = [], focused = [];
+  const decodes = new Map(); // img -> { resolve, reject }
+  let imgN = 0;
+  const view = el({ children: [] });
+  const img = () => {
+    const i = el({ src: '', id: ++imgN });
+    i.cloneNode = () => img();
+    i.remove = () => { view.children = view.children.filter((c) => c !== i); };
+    i.decode = () => new Promise((resolve, reject) => decodes.set(i, { resolve, reject }));
+    i.animate = (kf, opts) => {
+      const a = { img: i, kf, opts, done: false, cancelled: false, finish() { a.done = true; }, cancel() { a.cancelled = true; }, finished: null };
+      a.finished = new Promise((r) => { a.end = r; }); anims.push(a); return a;
+    };
+    return i;
+  };
+  const first = img(); first.src = frames[0]; view.children.push(first);
+  view.appendChild = (n) => { view.children.push(n); return n; };
+  view.querySelector = (q) => (q === 'img' ? view.children[0] : null);
+  view.focus = () => focused.push('view');
+  const arrows = [el(), el()]; arrows[0].classList.add('l'); arrows[1].classList.add('r');
+  const dots = frames.map((_, k) => { const d = el(); d.setAttribute('aria-label', `Frame ${k + 1} of 4`); return d; });
+  dots[0].classList.add('on'); dots[0].setAttribute('aria-current', 'true');
+  const shot = el();
+  const gal = el({ dataset: { i: '0', frames: frames.join(' ') },
+    querySelector: (q) => (q === '.shot' ? shot : q === '.view' ? view : null),
+    querySelectorAll: (q) => (q === '.dot' ? dots : q === '.arr' ? arrows : []) });
+  const lbImg = el();
+  const lb = el({ querySelector: (q) => (q === 'img' ? lbImg : null), focus: () => focused.push('lb') });
+  const html = el();
+  const doc = { ...el(), hidden, documentElement: html,
+    defaultView: { Image: class { set src(v) { preloaded.push(v); } } }, getElementById: () => null };
+  const root = el({ ownerDocument: doc, closest: () => null,
+    querySelector: (q) => (q === '#lb' ? lb : null), querySelectorAll: (q) => (q === '.gal' ? [gal] : []) });
+  return { root, gal, view, dots, arrows, lb, lbImg, html, doc, anims, preloaded, decodes, focused, shot,
+    ctx: { live: null, hash: '', reducedMotion }, cur: () => view.children[0] };
+}
+const [L, R] = [0, 1];
+const dotOn = (s) => s.dots.map((d) => d.classList.contains('on'));
+
+test('carousel: an arrow slides the new frame in from its side, the old one out the other way', async () => {
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  const s = setup(); mount(s.root, s.ctx);
+  s.arrows[R].fire('click');
+  assert.equal(s.gal.dataset.i, '1');
+  assert.deepEqual(dotOn(s), [false, true, false, false]);
+  assert.equal(s.dots[1].getAttribute('aria-current'), 'true'); assert.equal(s.dots[0].getAttribute('aria-current'), undefined);
+  assert.equal(s.view.children.length, 2);
+  s.decodes.get(s.view.children[1]).resolve(); await tick();
+  assert.equal(s.anims.length, 2);
+  const [enter, leave] = s.anims;
+  assert.equal(enter.img.src, 'f1.png'); assert.equal(enter.kf[0].transform, 'translateX(48px)');
+  assert.equal(leave.img.src, 'f0.png'); assert.equal(leave.kf[1].transform, 'translateX(-48px)');
+  assert.equal(enter.opts.duration, 320);
+  s.anims.forEach((a) => a.end()); await tick();
+  assert.equal(s.view.children.length, 1); assert.equal(s.cur().src, 'f1.png');
+  unmount();
+});
+test('carousel: the arrow keeps its side round the end; a dot goes where it stands', async () => {
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  const s = setup(); mount(s.root, s.ctx);
+  s.arrows[L].fire('click'); // 0 -> 3 by the left arrow: the frame comes from the left
+  s.decodes.get(s.view.children[1]).resolve(); await tick();
+  assert.equal(s.gal.dataset.i, '3'); assert.equal(s.anims[0].kf[0].transform, 'translateX(-48px)');
+  s.dots[0].fire('click'); // 3 -> 0 by a dot, which lies to the left
+  s.decodes.get(s.view.children[1]).resolve(); await tick();
+  assert.equal(s.anims.at(-2).kf[0].transform, 'translateX(-48px)');
+  s.dots[3].fire('click'); // 0 -> 3 by a dot: from the right
+  s.decodes.get(s.view.children[1]).resolve(); await tick();
+  assert.equal(s.anims.at(-2).kf[0].transform, 'translateX(48px)');
+  unmount();
+});
+test('carousel: the next click finishes the running slide; never more than two frames, and two only during a slide', async () => {
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  const s = setup(); mount(s.root, s.ctx);
+  assert.equal(s.view.children.length, 1);
+  s.arrows[R].fire('click');
+  s.decodes.get(s.view.children[1]).resolve(); await tick();
+  assert.equal(s.view.children.length, 2);
+  s.arrows[R].fire('click'); // the first slide is over at once, the second begins
+  assert.ok(s.anims.slice(0, 2).every((a) => a.done));
+  assert.equal(s.view.children.length, 2);
+  assert.equal(s.view.children[0].src, 'f1.png');
+  s.arrows[R].fire('click'); // a third click while the second still waits for decoding
+  assert.equal(s.view.children.length, 2);
+  assert.equal(s.view.children[0].src, 'f2.png'); assert.equal(s.view.children[1].src, 'f3.png');
+  assert.equal(s.gal.dataset.i, '3');
+  s.decodes.get(s.view.children[1]).resolve(); await tick();
+  s.anims.forEach((a) => a.end()); await tick();
+  assert.equal(s.view.children.length, 1); assert.equal(s.cur().src, 'f3.png');
+  assert.equal(s.cur().style.opacity, '');
+  unmount();
+});
+test('carousel: a slow frame slides after 0.3 s', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const { mount, unmount } = await import('../static/js/pages/sxm.js');
+    const s = setup(); mount(s.root, s.ctx);
+    s.arrows[R].fire('click');
+    mock.timers.tick(299); await tick();
+    assert.equal(s.anims.length, 0);
+    mock.timers.tick(1); await tick();
+    assert.equal(s.anims.length, 2);
+    unmount();
+  } finally { mock.timers.reset(); }
+});
+test('carousel: a broken frame still changes, the next click works', async () => {
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  const s = setup(); mount(s.root, s.ctx);
+  s.arrows[R].fire('click');
+  s.decodes.get(s.view.children[1]).reject(new Error('broken')); await tick();
+  assert.equal(s.anims.length, 2);
+  s.arrows[R].fire('click');
+  assert.equal(s.gal.dataset.i, '2');
+  s.decodes.get(s.view.children[1]).resolve(); await tick();
+  s.anims.forEach((a) => a.end()); await tick();
+  assert.equal(s.view.children.length, 1); assert.equal(s.cur().src, 'f2.png');
+  unmount();
+});
+test('carousel: reduced motion dissolves without moving', async () => {
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  const s = setup({ reducedMotion: true }); mount(s.root, s.ctx);
+  s.arrows[R].fire('click'); s.decodes.get(s.view.children[1]).resolve(); await tick();
+  assert.equal(s.anims.length, 2);
+  for (const a of s.anims) for (const k of a.kf) assert.deepEqual(Object.keys(k), ['opacity']);
+  unmount();
+});
+test('carousel: a hidden browser tab swaps at once, nothing animates or piles up', async () => {
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  const s = setup({ hidden: true }); mount(s.root, s.ctx);
+  s.arrows[R].fire('click'); s.arrows[R].fire('click');
+  assert.equal(s.anims.length, 0); assert.equal(s.view.children.length, 1); assert.equal(s.cur().src, 'f2.png');
+  unmount();
+});
+test('carousel: the neighbours of the shown frame are loaded ahead', async () => {
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  const s = setup(); mount(s.root, s.ctx);
+  s.arrows[R].fire('click');
+  assert.ok(s.preloaded.includes('f0.png') && s.preloaded.includes('f2.png'));
+  unmount();
+});
+test('carousel: unmount while waiting for a frame or in the middle of a slide does not throw and leaves one frame', async () => {
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  const s = setup(); mount(s.root, s.ctx);
+  s.arrows[R].fire('click'); // waiting for decode
+  const late = s.decodes.get(s.view.children[1]);
+  unmount();
+  assert.equal(s.view.children.length, 1); assert.equal(s.cur().src, 'f1.png');
+  late.resolve(); await tick();
+  assert.equal(s.anims.length, 0);
+  const t = setup(); mount(t.root, t.ctx);
+  t.arrows[R].fire('click'); t.decodes.get(t.view.children[1]).resolve(); await tick();
+  unmount();
+  assert.ok(t.anims.every((a) => a.done)); assert.equal(t.view.children.length, 1);
+  t.arrows[R].fire('click'); assert.equal(t.gal.dataset.i, '1'); // listeners are gone
+});
+test('carousel: the frame opens full screen, Escape or a click closes it and focus goes back to the frame; the page stops scrolling meanwhile', async () => {
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  const s = setup(); mount(s.root, s.ctx);
+  s.arrows[R].fire('click'); s.decodes.get(s.view.children[1]).resolve(); await tick();
+  s.view.fire('click'); // a button: Enter and Space arrive as clicks
+  assert.ok(s.lb.classList.contains('on')); assert.equal(s.lbImg.src, 'f1.png');
+  assert.ok(s.html.classList.contains('lb-open'));
+  assert.deepEqual(s.focused, ['lb']);
+  s.doc.fire('keydown', { key: 'Escape' });
+  assert.equal(s.lb.classList.contains('on'), false); assert.equal(s.html.classList.contains('lb-open'), false);
+  assert.deepEqual(s.focused, ['lb', 'view']);
+  s.view.fire('click'); s.lb.fire('click');
+  assert.equal(s.lb.classList.contains('on'), false); assert.deepEqual(s.focused, ['lb', 'view', 'lb', 'view']);
+  s.doc.fire('keydown', { key: 'Escape' }); // closed already: no stray focus move
+  assert.equal(s.focused.length, 4);
+  s.view.fire('click');
+  unmount(); // takes the lock off too
+  assert.equal(s.html.classList.contains('lb-open'), false);
+});
+test('carousel: Tab inside the full screen frame stays on it', async () => {
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  const s = setup(); mount(s.root, s.ctx);
+  s.view.fire('click');
+  let prevented = false;
+  s.doc.fire('keydown', { key: 'Tab', preventDefault() { prevented = true; } });
+  assert.ok(prevented);
+  unmount();
+});
+test('carousel: a swipe goes by its direction and does not open the frame', async () => {
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  const s = setup(); mount(s.root, s.ctx);
+  s.shot.fire('touchstart', { touches: [{ clientX: 200 }] });
+  let prevented = false;
+  s.shot.fire('touchend', { changedTouches: [{ clientX: 100 }], preventDefault() { prevented = true; } });
+  assert.ok(prevented); assert.equal(s.gal.dataset.i, '1');
+  s.decodes.get(s.view.children[1]).resolve(); await tick();
+  assert.equal(s.anims[0].kf[0].transform, 'translateX(48px)');
+  unmount();
+});

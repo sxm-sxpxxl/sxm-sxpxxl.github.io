@@ -1,6 +1,6 @@
 // the sxm tab: products open one at a time, each carousel flips through its frames, a click on a frame shows it full screen.
 // Every listener is added through on() and removed by unmount().
-import { wrapIndex } from '../carousel.js';
+import { wrapIndex, sideOf, slidePlan, neighbours, readyWithin } from '../carousel.js';
 import { chartScene } from '../live/chart.js';
 import { mountNeon } from '../sxm/neon.js';
 import { foldPlan, createFolder } from '../sxm/fold.js';
@@ -98,39 +98,108 @@ export function mount(root, ctx) {
     });
   }
 
-  const show = (gal, i) => {
-    const frames = gal.dataset.frames.split(' ');
-    const k = wrapIndex(i, frames.length);
-    gal.dataset.i = k;
-    gal.querySelector('.shot img').src = frames[k];
-    gal.querySelectorAll('.dot').forEach((d, j) => d.classList.toggle('on', j === k));
+  // ---- the carousel: the new frame drifts in while the old one drifts out; the next click finishes a running change ----
+  const doc = root.ownerDocument;
+  const Img = doc.defaultView && doc.defaultView.Image;
+  const asked = new Set(), keep = [];
+  const preload = (src) => {
+    if (!Img || asked.has(src)) return;
+    asked.add(src);
+    const im = new Img();
+    im.src = src;
+    keep.push(im);
   };
-  const closeZoom = () => lb.classList.remove('on');
+  const states = new Map(); // gal -> { settle() }: ends the change in progress, waiting or running
+  const show = (gal, i, arrow) => {
+    const st = states.get(gal);
+    if (st && st.settle) st.settle();
+    const frames = gal.dataset.frames.split(' ');
+    const from = Number(gal.dataset.i), k = wrapIndex(i, frames.length);
+    if (k === from) return;
+    gal.dataset.i = String(k);
+    gal.querySelectorAll('.dot').forEach((d, j) => {
+      d.classList.toggle('on', j === k);
+      if (j === k) d.setAttribute('aria-current', 'true'); else d.removeAttribute('aria-current');
+    });
+    for (const n of neighbours(k, frames.length)) preload(frames[n]);
+    const view = gal.querySelector('.view');
+    const cur = view.querySelector('img');
+    // a hidden browser tab does not play the change: it would only pile up
+    if (doc.hidden || typeof cur.animate !== 'function') { cur.src = frames[k]; return; }
+    const nx = cur.cloneNode(false);
+    nx.src = frames[k];
+    nx.classList.add('in'); // over the old frame, invisible until it moves
+    nx.style.opacity = '0';
+    view.appendChild(nx);
+    const plan = slidePlan(sideOf(from, k, arrow), ctx.reducedMotion);
+    let over = false, running = false, anims = [];
+    const done = () => {
+      if (over) return;
+      over = true;
+      if (states.get(gal) === state) state.settle = null;
+      cur.remove();
+      nx.classList.remove('in');
+      nx.style.opacity = '';
+      for (const a of anims) if (typeof a.cancel === 'function') a.cancel(); // the held end state goes with the old frame
+    };
+    const folder = createFolder({ animate: (el, kf, opts) => el.animate(kf, opts) });
+    const state = { settle: () => { if (running) folder.settle(); done(); } };
+    states.set(gal, state);
+    readyWithin(nx, 300).then(() => {
+      if (over) return; // a quicker click, or unmount, got there first
+      running = true;
+      nx.style.opacity = '';
+      anims = folder.run([
+        { el: nx, keyframes: plan.enter.keyframes, options: plan.enter.options, done },
+        { el: cur, keyframes: plan.leave.keyframes, options: plan.leave.options },
+      ]);
+    });
+  };
+
+  // ---- the full screen frame: the page under it does not scroll ----
+  let zoomFrom = null;
+  const closeZoom = (back) => {
+    const was = zoomFrom;
+    zoomFrom = null;
+    lb.classList.remove('on');
+    if (doc.documentElement) doc.documentElement.classList.remove('lb-open');
+    if (back === true && was && was.focus) was.focus();
+  };
+  const openZoom = (gal, from) => {
+    const frames = gal.dataset.frames.split(' ');
+    lb.querySelector('img').src = frames[Number(gal.dataset.i)];
+    zoomFrom = from;
+    lb.classList.add('on');
+    if (doc.documentElement) doc.documentElement.classList.add('lb-open');
+    if (lb.focus) lb.focus();
+  };
   for (const gal of root.querySelectorAll('.gal')) {
     const shot = gal.querySelector('.shot');
+    const view = gal.querySelector('.view');
     const at = () => Number(gal.dataset.i);
-    on(gal, 'click', (e) => {
-      const arrow = e.target.closest('.arr');
-      const dot = e.target.closest('.dot');
-      if (arrow) show(gal, at() + (arrow.classList.contains('l') ? -1 : 1));
-      else if (dot) show(gal, [...gal.querySelectorAll('.dot')].indexOf(dot));
-      else if (e.target.closest('.shot')) {
-        lb.querySelector('img').src = shot.querySelector('img').src;
-        lb.classList.add('on');
-      }
-    });
+    off.push(() => { const st = states.get(gal); if (st && st.settle) st.settle(); });
+    for (const arrow of gal.querySelectorAll('.arr')) {
+      const d = arrow.classList.contains('l') ? -1 : 1;
+      on(arrow, 'click', () => show(gal, at() + d, d));
+    }
+    gal.querySelectorAll('.dot').forEach((dot, j) => on(dot, 'click', () => show(gal, j)));
+    on(view, 'click', () => openZoom(gal, view));
     let x0 = null;
     on(shot, 'touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
     on(shot, 'touchend', (e) => {
       if (x0 === null) return;
       const dx = e.changedTouches[0].clientX - x0;
       x0 = null;
-      if (Math.abs(dx) > SWIPE) { show(gal, at() + (dx < 0 ? 1 : -1)); e.preventDefault(); } // no click, so no full screen
+      if (Math.abs(dx) > SWIPE) { const d = dx < 0 ? 1 : -1; show(gal, at() + d, d); e.preventDefault(); } // no click, so no full screen
     });
   }
-  on(lb, 'click', closeZoom);
-  on(root.ownerDocument, 'keydown', (e) => { if (e.key === 'Escape') closeZoom(); });
-  off.push(closeZoom);
+  on(lb, 'click', () => closeZoom(true));
+  on(doc, 'keydown', (e) => {
+    if (!zoomFrom) return;
+    if (e.key === 'Escape') closeZoom(true);
+    else if (e.key === 'Tab') e.preventDefault(); // the dialog holds the focus
+  });
+  off.push(() => closeZoom(false));
 }
 
 export function unmount() {
