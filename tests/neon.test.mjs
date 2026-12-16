@@ -1,0 +1,312 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { mountNeon } from '../static/js/sxm/neon.js';
+import { makeContext } from '../static/js/pages.js';
+
+// ---- a synthetic logo: 300 x 200, two orange letters A (x 40-60) and B (x 140-160), a teal stroke under them ----
+function scene() {
+  const W = 300, H = 200, data = new Uint8ClampedArray(W * H * 4);
+  const fill = (x0, y0, x1, y1, [r, g, b], a = 255) => {
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = (y * W + x) * 4; data[i] = r; data[i + 1] = g; data[i + 2] = b; data[i + 3] = a; }
+  };
+  fill(36, 36, 64, 104, [251, 125, 34], 60);   // a little glow round A, under it
+  fill(40, 40, 60, 100, [251, 125, 34]);
+  fill(140, 40, 160, 100, [251, 125, 34]);
+  fill(20, 150, 280, 160, [40, 213, 228]);
+  return { data, width: W, height: H };
+}
+const A = { clientX: 50, clientY: 60 }, B = { clientX: 150, clientY: 60 }, EMPTY = { clientX: 100, clientY: 20 };
+
+function el() {
+  const classes = new Set(), ls = {};
+  return {
+    classList: { add: (...c) => c.forEach((x) => classes.add(x)), remove: (...c) => c.forEach((x) => classes.delete(x)), contains: (c) => classes.has(c) },
+    has: (c) => classes.has(c),
+    addEventListener: (t, fn) => { (ls[t] ||= new Set()).add(fn); }, removeEventListener: (t, fn) => { ls[t]?.delete(fn); },
+    fire: (t, ev = {}) => { for (const fn of [...(ls[t] || [])]) fn({ type: t, pointerType: 'mouse', ...ev }); },
+    listeners: () => Object.values(ls).reduce((n, s) => n + s.size, 0),
+  };
+}
+
+function setup({ reduced = false, boot = false, read, render, live = true } = {}) {
+  let clock = 1000;
+  const root = el(); if (boot) root.classList.add('boot');
+  const doc = { documentElement: root, hidden: false, ...el(), defaultView: {} };
+  const img = el(), canvas = el();
+  const crop = { ...el(), ownerDocument: doc, getBoundingClientRect: () => ({ left: 0, top: 0, width: 300, height: 200 }),
+    querySelector: (s) => (s === 'img' ? img : s === 'canvas.neo' ? canvas : null) };
+  const rafQ = new Map(); let rafN = 0; const cancelled = [];
+  const draws = [];
+  const views = [];
+  const fakeRender = ({ cut }) => {
+    const v = { cut, laid: 0, destroyed: false,
+      layout() { v.laid++; return true; },
+      draw(levelOf) { draws.push(Object.fromEntries(cut.pieces.map((p) => [p.k, levelOf(p.k)]))); },
+      destroy() { v.destroyed = true; } };
+    views.push(v);
+    return v;
+  };
+  const sound = { crackles: [], hums: [], crackle(k) { sound.crackles.push(k); }, hum(on) { sound.hums.push(on); } };
+  const subs = new Set();
+  const audio = { samples: [], isLive: live, wanted: () => true, live: () => audio.isLive,
+    sample(n) { audio.samples.push(n); return Promise.resolve(null); },
+    subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
+    emit(s) { for (const fn of [...subs]) fn(s); }, subs };
+  const warns = [];
+  const neon = mountNeon(crop, {
+    sound, audio, reduced, now: () => clock,
+    raf: (fn) => { rafQ.set(++rafN, fn); return rafN; }, caf: (id) => { cancelled.push(id); rafQ.delete(id); },
+    read: read || (() => Promise.resolve(scene())), render: render || fakeRender, warn: (...a) => warns.push(a),
+  });
+  // runs the pending frames at time ms (and only those)
+  const frame = (ms) => { clock = ms; const q = [...rafQ.values()]; rafQ.clear(); q.forEach((fn) => fn(ms)); };
+  // runs frames every 16 ms up to ms
+  const until = (ms) => { while (clock < ms) frame(Math.min(ms, clock + 16)); };
+  const at = (ms) => { clock = ms; };
+  return { neon, crop, img, canvas, doc, root, sound, audio, warns, draws, views, rafQ, cancelled, frame, until, at, get clock() { return clock; } };
+}
+const ready = () => new Promise((r) => setTimeout(r, 0));
+const kOf = (s, ev) => s.views[0].cut.label[ev.clientY * 300 + ev.clientX];
+const last = (s, ev) => s.draws.at(-1)[kOf(s, ev)];
+
+test('mountNeon: the pointer on a letter twitches it with one crackle through the gate, then it flares with the hum', async () => {
+  const s = setup(); await ready();
+  assert.equal(s.views.length, 1);
+  s.frame(1000);
+  assert.ok(s.crop.has('ready'), 'the canvas has drawn: the picture steps back');
+  s.at(1100); s.crop.fire('pointermove', A);
+  assert.equal(s.sound.crackles.length, 1);
+  assert.match(s.sound.crackles[0], /^logo-/);
+  assert.notEqual(s.sound.crackles[0], 'tab-sxm');
+  assert.deepEqual(s.sound.hums, [true]);
+  s.frame(1100);
+  assert.equal(last(s, A).glow, 0, 'the first dip');
+  assert.equal(last(s, B).glow, 1, 'the other letter stays lit');
+  s.until(1100 + 700);
+  assert.equal(last(s, A).flare, 1);
+  assert.equal(last(s, A).bright, 1.5);
+  s.frame(2000);
+  assert.equal(s.rafQ.size, 0, 'no frames while nothing changes');
+  s.crop.fire('pointermove', A);
+  assert.equal(s.sound.crackles.length, 1, 'the same letter again: nothing new');
+});
+
+test('mountNeon: back on the same letter before 0.9 s, it flares at once with no twitch', async () => {
+  const s = setup(); await ready();
+  s.at(1000); s.crop.fire('pointermove', A);
+  s.until(1800);
+  s.crop.fire('pointerleave', {});
+  assert.deepEqual(s.sound.hums, [true, false]);
+  s.until(1850);
+  s.crop.fire('pointermove', A);
+  assert.equal(s.sound.crackles.length, 1);
+  s.frame(1866);
+  assert.equal(last(s, A).glow, 1, 'no dip');
+  assert.ok(last(s, A).flare > 0.8);
+  // after 0.9 s it twitches again
+  s.crop.fire('pointerleave', {}); s.until(2500);
+  s.crop.fire('pointermove', A);
+  assert.equal(s.sound.crackles.length, 2);
+});
+
+test('mountNeon: from one letter to the next the hum stays; a twitch within 120 ms of another has no crackle', async () => {
+  const s = setup(); await ready();
+  s.at(1000); s.crop.fire('pointermove', A);
+  s.at(1050); s.crop.fire('pointermove', B);
+  assert.equal(s.sound.crackles.length, 1, '120 ms between any twitches');
+  s.at(1400); s.crop.fire('pointermove', A);
+  s.at(1600); s.crop.fire('pointermove', B);
+  assert.equal(s.sound.crackles.length, 2);
+  assert.notEqual(s.sound.crackles[0], s.sound.crackles[1]);
+  assert.deepEqual(s.sound.hums, [true], 'no hum(false) between letters');
+  s.crop.fire('pointermove', EMPTY);
+  assert.deepEqual(s.sound.hums, [true, false]);
+});
+
+test('mountNeon: after the pointer leaves, 0.6 s and it is as before', async () => {
+  const s = setup(); await ready();
+  s.at(1000); s.crop.fire('pointermove', A); s.until(1800);
+  s.crop.fire('pointerleave', {});
+  s.until(2400);
+  assert.equal(last(s, A).flare, 0);
+  s.frame(2500);
+  assert.equal(s.rafQ.size, 0);
+});
+
+test('mountNeon: reduced motion does nothing at all: no cut, no listeners, no sound', async () => {
+  let read = 0;
+  const s = setup({ reduced: true, read: () => { read++; return Promise.resolve(scene()); } }); await ready();
+  assert.equal(read, 0);
+  assert.equal(s.crop.listeners(), 0);
+  assert.equal(s.audio.subs.size, 0);
+  assert.deepEqual(s.audio.samples, []);
+  s.crop.fire('pointermove', A);
+  assert.deepEqual(s.sound.crackles, []); assert.deepEqual(s.sound.hums, []);
+  assert.ok(!s.crop.has('ready'));
+});
+
+test('mountNeon: under html.boot the logo does not answer; once boot ends it does', async () => {
+  const s = setup({ boot: true }); await ready();
+  s.crop.fire('pointermove', A); s.crop.fire('pointerdown', { ...A, pointerType: 'touch' });
+  assert.deepEqual(s.sound.crackles, []); assert.deepEqual(s.sound.hums, []);
+  s.root.classList.remove('boot');
+  s.crop.fire('pointermove', A);
+  assert.equal(s.sound.crackles.length, 1);
+});
+
+test('mountNeon: a touch lights the letter until the next touch', async () => {
+  const s = setup(); await ready();
+  const touch = { pointerType: 'touch' };
+  s.crop.fire('pointermove', { ...A, ...touch });
+  assert.deepEqual(s.sound.crackles, [], 'a moving finger is not hover');
+  s.at(1000); s.crop.fire('pointerdown', { ...A, ...touch });
+  assert.equal(s.sound.crackles.length, 1);
+  s.crop.fire('pointerleave', touch);
+  s.until(2000);
+  assert.equal(last(s, A).flare, 1, 'it burns on after the finger lifts');
+  s.crop.fire('pointerdown', { ...EMPTY, ...touch });
+  assert.deepEqual(s.sound.hums, [true, false]);
+  s.until(2700);
+  assert.equal(last(s, A).flare, 0);
+});
+
+test('mountNeon: stop() takes the frames, the listeners and the subscription, and the hum goes', async () => {
+  const s = setup(); await ready();
+  s.at(1000); s.crop.fire('pointermove', A);
+  assert.equal(s.rafQ.size, 1);
+  const n = s.draws.length;
+  s.neon.stop();
+  assert.equal(s.rafQ.size, 0); assert.equal(s.cancelled.length, 1);
+  assert.deepEqual(s.sound.hums, [true, false]);
+  assert.equal(s.crop.listeners(), 0);
+  assert.equal(s.doc.listeners(), 0);
+  assert.equal(s.audio.subs.size, 0);
+  assert.ok(s.views[0].destroyed); assert.ok(!s.crop.has('ready'));
+  s.crop.fire('pointermove', B);
+  s.audio.emit({ wanted: true, live: true });
+  assert.equal(s.draws.length, n);
+  assert.deepEqual(s.sound.hums, [true, false]);
+  s.neon.stop();   // twice is fine
+});
+
+test('mountNeon: stop() before the picture is cut leaves nothing behind', async () => {
+  let resolve;
+  const s = setup({ read: () => new Promise((r) => { resolve = r; }) });
+  s.neon.stop();
+  resolve(scene()); await ready();
+  assert.equal(s.views.length, 0);
+  assert.ok(!s.crop.has('ready'));
+  assert.equal(s.rafQ.size, 0);
+  assert.deepEqual(s.warns, []);
+});
+
+test('mountNeon: a picture that cannot be read or a canvas without a context leaves the picture and one warning', async () => {
+  const a = setup({ read: () => Promise.reject(new Error('EncodingError')) }); await ready();
+  assert.equal(a.warns.length, 1);
+  assert.ok(!a.crop.has('ready'));
+  a.crop.fire('pointermove', A);
+  assert.deepEqual(a.sound.crackles, []);
+  const b = setup({ render: () => { throw new Error('no 2d context'); } }); await ready();
+  assert.equal(b.warns.length, 1);
+  assert.ok(!b.crop.has('ready'));
+  b.crop.fire('pointermove', A);
+  assert.deepEqual(b.sound.crackles, []);
+  b.neon.stop();
+});
+
+test('mountNeon: a hum asked for before sound was live is asked again when it becomes live (R4)', async () => {
+  const s = setup({ live: false }); await ready();
+  s.crop.fire('pointermove', A);
+  assert.deepEqual(s.sound.hums, [true]);
+  s.audio.isLive = true;
+  s.audio.emit({ wanted: true, live: true });
+  assert.deepEqual(s.sound.hums, [true, true]);
+  s.crop.fire('pointerleave', {});
+  s.audio.emit({ wanted: true, live: true });
+  assert.deepEqual(s.sound.hums, [true, true, false], 'not after the pointer left');
+});
+
+test('mountNeon: the recordings are fetched on SXM Tools when sound is on, and not with it off', async () => {
+  const s = setup(); await ready();
+  assert.ok(s.audio.samples.includes('neon-crackle') && s.audio.samples.includes('neon-hum'));
+  const off = setup();
+  off.audio.samples.length = 0;
+  off.audio.wanted = () => false;
+  off.audio.emit({ wanted: false, live: false });
+  assert.deepEqual(off.audio.samples, []);
+});
+
+test('mountNeon: a hidden browser tab lets the flare go', async () => {
+  const s = setup(); await ready();
+  s.crop.fire('pointermove', A);
+  s.doc.hidden = true; s.doc.fire('visibilitychange');
+  assert.deepEqual(s.sound.hums, [true, false]);
+});
+
+// ---- the whole chain on fake canvases: the default reader and renderer, mounted by sxm.js with ctx's neonSound ----
+function fakeCanvasDoc(pic) {
+  const ctx2d = (c) => ({
+    canvas: c, globalAlpha: 1, globalCompositeOperation: 'source-over', filter: 'none', imageSmoothingQuality: 'low',
+    ops: [],
+    clearRect() {}, putImageData() {},
+    drawImage(src, x, y, w, h) { this.ops.push(['drawImage', src, x, y, w, h]); if (src.pic) c.pic = src.pic; },
+    createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+    getImageData(x0, y0, w, h) {   // the picture scaled to this canvas, nearest pixel
+      const out = new Uint8ClampedArray(w * h * 4), p = c.pic;
+      if (p) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const sx = Math.min(p.width - 1, Math.floor((x0 + x + 0.5) * p.width / c.width)), sy = Math.min(p.height - 1, Math.floor((y0 + y + 0.5) * p.height / c.height));
+        for (let i = 0; i < 4; i++) out[(y * w + x) * 4 + i] = p.data[(sy * p.width + sx) * 4 + i];
+      }
+      return { data: out, width: w, height: h };
+    },
+  });
+  const made = [];
+  const canvas = () => { const c = { width: 300, height: 150, ...el() }; c.getContext = () => (c.g ||= ctx2d(c)); made.push(c); return c; };
+  return { canvas, made };
+}
+
+test('sxm.js mounts the neon with the one neonSound of the context and unmount stops it (R6)', async () => {
+  const src = readFileSync('static/js/pages/sxm.js', 'utf8');
+  assert.doesNotMatch(src, /createNeonSound/, 'no second instance: the gate is shared with the header tab');
+  const app = readFileSync('static/js/app.js', 'utf8');
+  assert.match(app, /makeContext\(window, route, audio, live, neonSound\)/);
+  const win = { matchMedia: () => ({ matches: false }), performance: { now: () => 0 } };
+  const ns = {};
+  assert.equal(makeContext(win, { search: '', hash: '' }, null, null, ns).neonSound, ns);
+
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  const pic = scene(), cv = fakeCanvasDoc(pic);
+  const root = el();
+  const doc = { ...el(), documentElement: root, hidden: false, defaultView: { devicePixelRatio: 1 }, createElement: () => cv.canvas(),
+    getElementById: () => null };
+  const img = { ...el(), pic, naturalWidth: pic.width, naturalHeight: pic.height, decode: () => Promise.resolve() };
+  const neo = cv.canvas();
+  const crop = { ...el(), ownerDocument: doc, getBoundingClientRect: () => ({ left: 0, top: 0, width: 300, height: 200 }),
+    querySelector: (s) => (s === 'img' ? img : s === 'canvas.neo' ? neo : null) };
+  const lb = { addEventListener() {}, removeEventListener() {}, classList: { remove() {} } };
+  const page = { ownerDocument: doc, closest: () => null, addEventListener() {}, removeEventListener() {},
+    querySelector: (q) => (q === '#lb' ? lb : q === '.logo-crop' ? crop : null), querySelectorAll: () => [] };
+  const neonSound = { crackles: [], hums: [], crackle(k) { neonSound.crackles.push(k); }, hum(on) { neonSound.hums.push(on); } };
+  const audio = { wanted: () => false, live: () => false, subscribe: () => () => {}, sample: () => Promise.resolve(null) };
+  const frames = [];
+  const realRaf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = (fn) => { frames.push(fn); return frames.length; };
+  globalThis.cancelAnimationFrame = () => {};
+  try {
+    mount(page, { audio, live: null, neonSound, reducedMotion: false, now: () => 5000, hash: '' });
+    await ready(); await ready();
+    frames.splice(0).forEach((fn) => fn(5000));
+    assert.ok(crop.has('ready'), 'the canvas drew the logo');
+    assert.ok(neo.g.ops.some((o) => o[0] === 'drawImage'));
+    crop.fire('pointermove', A);
+    assert.equal(neonSound.crackles.length, 1, 'the crackle goes through ctx.neonSound');
+    assert.deepEqual(neonSound.hums, [true]);
+    unmount();
+    assert.deepEqual(neonSound.hums, [true, false], 'unmount lets the hum go');
+    assert.equal(crop.listeners(), 0);
+  } finally {
+    globalThis.requestAnimationFrame = realRaf;
+    delete globalThis.cancelAnimationFrame;
+  }
+});

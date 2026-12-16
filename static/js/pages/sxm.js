@@ -2,6 +2,7 @@
 // Every listener is added through on() and removed by unmount().
 import { wrapIndex } from '../carousel.js';
 import { chartScene } from '../live/chart.js';
+import { mountNeon } from '../sxm/neon.js';
 
 const SWIPE = 40; // px
 
@@ -20,6 +21,11 @@ export function mount(root, ctx) {
     ctx.live.use(chartScene({ limit, pointer: ctx.live.pointer }));
     off.push(() => ctx.live.use(null));
   }
+  // the logo is a neon sign: its pieces twitch and flare under the pointer, with the crackle and hum of ctx.neonSound
+  const neon = mountNeon(root.querySelector('.logo-crop'), {
+    sound: ctx.neonSound, audio: ctx.audio, reduced: ctx.reducedMotion, now: ctx.now,
+  });
+  off.push(() => neon.stop());
   const prods = [...root.querySelectorAll('.prod')];
   const lb = root.querySelector('#lb');
 

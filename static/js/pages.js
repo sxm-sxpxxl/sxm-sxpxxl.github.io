@@ -8,11 +8,13 @@ export const PAGE_MODULES = {
   contact: () => import('./pages/contact.js'),
 };
 
-export function makeContext(win, route, audio = null, live = null) {
+// neonSound: the one createNeonSound of app.js, so the crackle's pace gate is shared by the header tab and the logo
+export function makeContext(win, route, audio = null, live = null, neonSound = null) {
   return {
     reducedMotion: win.matchMedia('(prefers-reduced-motion: reduce)').matches,
     audio,
     live,
+    neonSound,
     now: () => win.performance.now(),
     params: new URLSearchParams(route.search),
     hash: route.hash,

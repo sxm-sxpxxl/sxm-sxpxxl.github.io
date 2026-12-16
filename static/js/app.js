@@ -27,7 +27,7 @@ installSound(document, audio);
 installSfx(document, audio, { touch: matchMedia('(hover: none) and (pointer: coarse)').matches });
 audio.theme(THEME_OF[document.body.dataset.tab]); // before a gesture this only fetches the bytes (and only if sound is on)
 
-// the neon's crackle (behind its pace gate) and hum; the header tabs use it now, the logo of SXM Tools next
+// the neon's crackle (behind its pace gate) and hum: one for the header tabs and the logo of SXM Tools (through the page context)
 const neonSound = createNeonSound(audio);
 // the project tabs of the header: neon, graphite and ash under the mouse, and a lure now and then
 installTabsFx(document, {
@@ -56,7 +56,7 @@ const liveHost = createLiveHost({
 watchSize(liveHost, { container: px, ResizeObserver: window.ResizeObserver, win: window, fonts: document.fonts }); // the page grows or shrinks: refit and redraw in that frame
 const mouse = trackPointer(window, () => performance.now(), () => px.getBoundingClientRect());
 const live = { use: liveHost.use, pointer: mouse.pointer };
-const mounter = createMounter({ load, root: page, context: (route) => makeContext(window, route, audio, live) });
+const mounter = createMounter({ load, root: page, context: (route) => makeContext(window, route, audio, live, neonSound) });
 
 async function fetchPage(path, signal) {
   const res = await fetch(path, { signal });
