@@ -15,7 +15,7 @@ export function mount(root, ctx) {
     off.push(() => el.removeEventListener(type, fn, opts));
   };
   // the chart plays behind the page, above the products row (8 px clear of it); the host clears it when this tab unmounts
-  const box = root.closest('.px') || root.ownerDocument.getElementById('px');
+  const box = root.ownerDocument.body; // the stage the canvas fills
   const row = root.querySelector('.prods')?.closest('.row');
   if (ctx.live && box) {
     const limit = () => (row && row.isConnected ? row.getBoundingClientRect().top - box.getBoundingClientRect().top - 8 : null);

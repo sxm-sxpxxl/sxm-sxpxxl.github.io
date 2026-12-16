@@ -186,9 +186,9 @@ test('sxm mount hands the chart scene to ctx.live and unmount takes it back', as
   const rect = (top) => ({ getBoundingClientRect: () => ({ top }), isConnected: true });
   const row = rect(700), box = rect(100);
   const lb = { addEventListener() {}, removeEventListener() {}, classList: { remove() {} } };
-  const doc = { getElementById: () => box, addEventListener() {}, removeEventListener() {} };
+  const doc = { body: box, addEventListener() {}, removeEventListener() {} };
   const root = {
-    ownerDocument: doc, closest: () => box, addEventListener() {}, removeEventListener() {},
+    ownerDocument: doc, addEventListener() {}, removeEventListener() {},
     querySelector: (q) => (q === '.prods' ? { closest: () => row } : q === '#lb' ? lb : null),
     querySelectorAll: () => [],
   };
@@ -198,7 +198,10 @@ test('sxm mount hands the chart scene to ctx.live and unmount takes it back', as
   assert.equal(used.length, 1);
   assert.equal(typeof used[0].init, 'function');
   used[0].init(1000, 1500, mid);
-  used[0].draw(fakeCtx(), 1000, 1500);   // the limit is row top - box top - 8
+  const grads = [];
+  const g = new Proxy({}, { get: (t, k) => (k === 'measureText' ? () => ({ width: 10 }) : k === 'createLinearGradient' ? (...a) => { grads.push(a); return { addColorStop() {} }; } : k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
+  used[0].draw(g, 1000, 1500);
+  assert.ok(grads.some((a) => a[1] === 592 - 110 && a[3] === 592), 'the limit is row top - body top - 8');
   unmount();
   assert.equal(used.length, 2);
   assert.equal(used[1], null);

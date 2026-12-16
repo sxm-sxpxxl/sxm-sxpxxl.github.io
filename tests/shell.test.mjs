@@ -58,7 +58,7 @@ test('the metro line states come from the config', () => {
 
 test('the page sits inside the px shell, after the header', () => {
   const html = readPage('/about/');
-  assert.match(html, /<div class="px" id="px">\s*(?:<canvas id="bg" aria-hidden="true"><\/canvas>\s*)?<header class="bar">[\s\S]*<main id="page"[^>]*>[\s\S]*<\/main>\s*(?:<div id="bootlog"[^>]*><\/div>\s*)?<\/div>/);
+  assert.match(html, /<div class="px" id="px">\s*<header class="bar">[\s\S]*<main id="page"[^>]*>[\s\S]*<\/main>\s*(?:<div id="bootlog"[^>]*><\/div>\s*)?<\/div>/);
 });
 
 // Zola 0.23 runs on Tera 2, which has no macros: label, badge and link_or_nothing are components (templates/components.html)
@@ -195,6 +195,15 @@ test('the tab transitions of the boot are scoped, so the phone menu keeps its ow
   const css = readOut('main.css');
   assert.doesNotMatch(css, /(^|\})\.tab,\.snd\{transition/);
   assert.match(css, /html\.(boot|reveal) \.tab[^{]*\{[^}]*transition:[^}]*opacity \.3s/);
+});
+
+test('the background canvas is the first child of the body and fills it, so it spans the whole window; the column has no ground of its own', () => {
+  const html = readPage('/about/');
+  assert.match(html, /<body[^>]*>\s*<canvas id="bg" aria-hidden="true"><\/canvas>\s*<div class="px" id="px">/);
+  const css = readOut('main.css');
+  assert.match(css, /(^|\})body\s*\{[^}]*position:\s*relative/);
+  assert.match(css, /#bg\s*\{[^}]*position:\s*absolute[^}]*inset:\s*0/);
+  assert.doesNotMatch(css.match(/(^|\})\.px\s*\{[^}]*\}/)[0], /background/);
 });
 
 test('the background canvas waits behind the boot screen and fades in with the page; the scene is not stepped meanwhile', () => {
