@@ -31,6 +31,7 @@ function el() {
 
 let srcN = 0;
 function setup({ reduced = false, boot = false, read, render, live = true, wanted = true, src = `/logo-${++srcN}.png` } = {}) {
+  const idles = [], idleCancels = [];
   let clock = 1000;
   const root = el(); if (boot) root.classList.add('boot');
   const observers = [];
@@ -61,6 +62,7 @@ function setup({ reduced = false, boot = false, read, render, live = true, wante
     sound, audio, reduced, now: () => clock,
     raf: (fn) => { rafQ.set(++rafN, fn); return rafN; }, caf: (id) => { cancelled.push(id); rafQ.delete(id); },
     read: read || (() => Promise.resolve(scene())), render: render || fakeRender, warn: (...a) => warns.push(a),
+    idle: (fn) => { idles.push(fn); return () => idleCancels.push(fn); },
   });
   // runs the pending frames at time ms (and only those)
   const frame = (ms) => { clock = ms; const q = [...rafQ.values()]; rafQ.clear(); q.forEach((fn) => fn(ms)); };
@@ -68,7 +70,8 @@ function setup({ reduced = false, boot = false, read, render, live = true, wante
   const until = (ms) => { while (clock < ms) frame(Math.min(ms, clock + 16)); };
   const at = (ms) => { clock = ms; };
   const resize = () => observers.filter((o) => !o.gone).forEach((o) => o.fn());
-  return { neon, resize, crop, img, canvas, doc, root, sound, audio, warns, draws, views, rafQ, cancelled, frame, until, at, get clock() { return clock; } };
+  const runIdle = () => idles.splice(0).forEach((fn) => fn());
+  return { idles, idleCancels, runIdle, neon, resize, crop, img, canvas, doc, root, sound, audio, warns, draws, views, rafQ, cancelled, frame, until, at, get clock() { return clock; } };
 }
 const ready = () => new Promise((r) => setTimeout(r, 0));
 const kOf = (s, ev) => s.views[0].cut.label[ev.clientY * 300 + ev.clientX];
@@ -155,8 +158,46 @@ test('mountNeon: under html.boot the logo does not answer; once boot ends it doe
   s.crop.fire('pointermove', A); s.crop.fire('pointerdown', { ...A, pointerType: 'touch' });
   assert.deepEqual(s.sound.crackles, []); assert.deepEqual(s.sound.hums, []);
   s.root.classList.remove('boot');
+  s.doc.fire('bootend'); s.runIdle(); await ready();
   s.crop.fire('pointermove', A);
   assert.equal(s.sound.crackles.length, 1);
+});
+
+test('mountNeon: under html.boot the logo is cut only after the boot ends, at an idle moment', async () => {
+  let reads = 0;
+  const s = setup({ boot: true, read: () => { reads++; return Promise.resolve(scene()); } }); await ready();
+  assert.equal(reads, 0, 'nothing is cut while the boot types');
+  assert.equal(s.idles.length, 0);
+  s.root.classList.remove('boot');
+  s.doc.fire('bootend');
+  assert.equal(reads, 0, 'not at once either');
+  assert.equal(s.idles.length, 1, 'an idle moment is asked for');
+  s.doc.fire('bootend');
+  assert.equal(s.idles.length, 1, 'once');
+  s.runIdle(); await ready();
+  assert.equal(reads, 1);
+  assert.equal(s.views.length, 1);
+  const t = setup(); await ready();
+  assert.equal(t.idles.length, 0, 'without a boot the cut starts at mount');
+  assert.equal(t.views.length, 1);
+});
+
+test('mountNeon: unmounted under the boot, or between its end and the idle moment, it never cuts and leaves nothing behind', async () => {
+  let reads = 0;
+  const read = () => { reads++; return Promise.resolve(scene()); };
+  const a = setup({ boot: true, read });
+  a.neon.stop();
+  assert.equal(a.doc.listeners(), 0, 'no bootend listener stays');
+  a.doc.fire('bootend');
+  assert.equal(a.idles.length, 0);
+  const b = setup({ boot: true, read });
+  b.doc.fire('bootend');
+  assert.equal(b.idles.length, 1);
+  b.neon.stop();
+  assert.equal(b.idleCancels.length, 1, 'the idle callback is cancelled');
+  b.runIdle(); await ready();   // a callback that comes anyway does nothing
+  assert.equal(reads, 0);
+  assert.equal(b.views.length, 0);
 });
 
 test('mountNeon: a touch lights the letter until the next touch', async () => {

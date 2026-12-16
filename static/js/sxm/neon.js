@@ -146,7 +146,7 @@ export function canvasRenderer({ crop, canvas, img, cut, doc }) {
 }
 
 // opts: sound (createNeonSound's, from ctx), audio (the engine: subscribe, sample, wanted), reduced, now (ms),
-// raf/caf, read (the pixels) and render (the canvas) for the tests, warn
+// raf/caf, read (the pixels) and render (the canvas) for the tests, idle (fn → cancel; requestIdleCallback), warn
 export function mountNeon(crop, opts = {}) {
   const {
     sound = null, audio = null, reduced = false,
@@ -160,6 +160,13 @@ export function mountNeon(crop, opts = {}) {
   const doc = opts.doc || crop.ownerDocument;
   const img = crop.querySelector('img'), canvas = crop.querySelector('canvas.neo');
   if (!img || !canvas || !doc) return noop;
+  // idle(fn) runs fn when the main thread is free (at most 1 s on), returns a cancel function
+  const idle = opts.idle || ((fn) => {
+    const w = doc.defaultView;
+    if (w && typeof w.requestIdleCallback === 'function') { const id = w.requestIdleCallback(fn, { timeout: 1000 }); return () => w.cancelIdleCallback(id); }
+    const id = setTimeout(fn, 50);
+    return () => clearTimeout(id);
+  });
 
   let dead = false, cut = null, view = null, rafId = null, drawn = false, laid = false, broken = false, fetched = false;
   let cur = null, humWanted = false, lastAny = -Infinity;
@@ -251,7 +258,7 @@ export function mountNeon(crop, opts = {}) {
   }
   fetchSound();
 
-  cutOf(img, doc, read).then((c) => {
+  const startCut = () => cutOf(img, doc, read).then((c) => {
     if (dead) return;
     const v = render({ crop, canvas, img, cut: c, doc });
     laid = v.layout();   // a throw here (a tainted canvas) leaves the plain picture
@@ -265,6 +272,18 @@ export function mountNeon(crop, opts = {}) {
       off.push(() => ro.disconnect());
     }
   }).catch((e) => { if (!dead) { view = cut = null; warn('neon: the logo could not be cut; the plain picture stays', e); } });
+  // the cut holds the main thread for a third of a second: under the boot screen it would stall the typing, so it waits
+  // for the boot to end and then for an idle moment
+  if (booting()) {
+    let cancel = null;
+    const afterBoot = () => {
+      doc.removeEventListener('bootend', afterBoot);
+      if (dead || cancel) return;
+      cancel = idle(() => { cancel = () => {}; if (!dead) startCut(); });
+    };
+    on(doc, 'bootend', afterBoot);
+    off.push(() => { if (cancel) cancel(); });
+  } else startCut();
 
   return {
     stop() {
