@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shouldBoot, beforeLogin, afterLogin, stillBoot, OPEN_PATH, runBoot } from '../static/js/boot.js';
+import { beforeLogin, afterLogin, stillBoot, OPEN_PATH, runBoot } from '../static/js/boot.js';
 import { fakeTimers } from './helpers/fake-audio.mjs';
 import { TABS, fakeDoc } from './helpers/fake-doc.mjs';
 
@@ -19,12 +19,6 @@ function render(events) {
 const text = (l) => `${l.key}  ${l.v}${l.s}`.trimEnd();
 const kinds = (ev, kind) => ev.filter((e) => e.kind === kind);
 const sorted = (ev) => ev.every((e, i) => i === 0 || e.at >= ev[i - 1].at);
-
-test('shouldBoot: once per visit, and only with javascript', () => {
-  assert.equal(shouldBoot({ booted: false, js: true }), true);
-  assert.equal(shouldBoot({ booted: true, js: true }), false);
-  assert.equal(shouldBoot({ booted: false, js: false }), false);
-});
 
 test('beforeLogin: the handle is typed from 500 ms, 60-130 ms a letter, then the session line and the login prompt', () => {
   for (const [rnd, step] of [[lo, 60], [hi, 130]]) {
@@ -187,15 +181,11 @@ function fakeAudio({ wanted = true, allow = true } = {}) {
   return a;
 }
 const flush = () => new Promise((r) => setImmediate(r));
-function boot({ wanted = true, allow = true, reduced = false, tab = 'sxm', throwing = false } = {}) {
+function boot({ wanted = true, allow = true, reduced = false, tab = 'sxm' } = {}) {
   const doc = fakeDoc({ tab }), audio = fakeAudio({ wanted, allow }), timers = fakeTimers();
-  const stored = {};
-  const storage = throwing
-    ? { getItem() { throw new Error('private'); }, setItem() { throw new Error('private'); } }
-    : { getItem: (k) => stored[k] ?? null, setItem: (k, v) => { stored[k] = v; } };
   const crackles = [];
-  runBoot(doc, audio, { reduced, timers, rnd: mid, storage, crackle: (a, r, o) => { if (a.live()) crackles.push(o); } });
-  return { doc, audio, timers, stored, crackles };
+  runBoot(doc, audio, { reduced, timers, rnd: mid, crackle: (a, r, o) => { if (a.live()) crackles.push(o); } });
+  return { doc, audio, timers, crackles };
 }
 const PROMPT_BY = 3000;   // with a mid rnd the typing ends near 1.3 s and the prompt is up by 2.2 s
 const squeeze = (lines) => lines.map((l) => l.replace(/\s+/g, ' '));
@@ -208,7 +198,7 @@ test('runBoot: holds the theme and warms the three recordings from the start; th
 });
 
 test('runBoot with sound off: nothing is held or warmed, no prompt, the page opens without a click', async () => {
-  const { doc, audio, timers, stored } = boot({ wanted: false });
+  const { doc, audio, timers } = boot({ wanted: false });
   assert.deepEqual(audio.holds, []);
   assert.deepEqual(audio.samples, []);
   timers.run(2500);
@@ -216,7 +206,6 @@ test('runBoot with sound off: nothing is held or warmed, no prompt, the page ope
   timers.run(1900); await flush();
   assert.ok(!doc.documentElement.has('boot'));
   assert.ok(doc.documentElement.has('reveal'));
-  assert.equal(stored['persona-boot'], '1');
   assert.equal(audio.plays.length, 0);
 });
 
@@ -260,7 +249,7 @@ test('runBoot: a key pressed while the handle is typed logs in once the prompt i
 });
 
 test('runBoot: heard, the log runs through to the open line, the theme is released and the page revealed', async () => {
-  const { doc, audio, timers, stored, crackles } = boot({ tab: 'contact' });
+  const { doc, audio, timers, crackles } = boot({ tab: 'contact' });
   timers.run(PROMPT_BY);
   doc.fire('click', {});
   await flush();
@@ -270,7 +259,6 @@ test('runBoot: heard, the log runs through to the open line, the theme is releas
   assert.ok(doc.documentElement.has('reveal'));
   assert.ok(!doc.documentElement.has('boot'));
   timers.run(60000);
-  assert.equal(stored['persona-boot'], '1');
   assert.equal(crackles.length, 3);
   assert.ok(crackles.every((o) => o.direct === true));
   assert.equal(audio.holds.at(-1), false);
@@ -289,7 +277,7 @@ test('runBoot: a direct link to another tab ends on it', async () => {
 
 test('runBoot: after the login a click or a key skips the rest, the page is open at once', async () => {
   for (const kind of ['key', 'click']) {
-    const { doc, audio, timers, stored } = boot();
+    const { doc, audio, timers } = boot();
     timers.run(PROMPT_BY);
     doc.fire('click', {});
     await flush();
@@ -299,8 +287,7 @@ test('runBoot: after the login a click or a key skips the rest, the page is open
     const ev = kind === 'key' ? doc.fire('keydown', { key: 'Escape' }) : doc.fire('click', {});
     assert.ok(ev.stopped);
     assert.ok(!doc.documentElement.has('boot'));
-    assert.equal(stored['persona-boot'], '1');
-    assert.equal(audio.holds.at(-1), false);
+      assert.equal(audio.holds.at(-1), false);
     assert.equal(doc.typed.textContent, 'sxm-sxpxxl');
     assert.equal(doc.lines().length, 0);
     assert.equal(timers.pending, 0, 'no timer is left to play anything later');
@@ -354,27 +341,17 @@ test('runBoot: sound switched off at the prompt: the login passes silently', asy
   assert.equal(audio.plays.length, 0);
 });
 
-test('runBoot: storage that throws does not stop the boot', async () => {
-  const { doc, timers } = boot({ throwing: true });
-  timers.run(PROMPT_BY);
-  assert.ok(doc.documentElement.has('boot'));
-  doc.fire('click', {});
-  await flush();
-  timers.run(60000);
-  assert.ok(!doc.documentElement.has('boot'));
-});
-
-test('runBoot already done this visit: html.boot is lifted and nothing runs', () => {
+test('runBoot: a stored persona-boot flag from an earlier load does not skip the boot (every page load boots, so sound can wake)', () => {
   const doc = fakeDoc(), audio = fakeAudio(), timers = fakeTimers();
   runBoot(doc, audio, { timers, rnd: mid, storage: { getItem: () => '1', setItem() {} } });
-  assert.ok(!doc.documentElement.has('boot'));
-  assert.deepEqual(audio.holds, []);
-  assert.equal(timers.pending, 0);
-  assert.equal((doc.L.click || []).length, 0);
+  assert.ok(doc.documentElement.has('boot'));
+  assert.ok(doc.documentElement.has('booting'));
+  assert.deepEqual(audio.holds, [true]);
+  assert.ok(timers.pending > 0);
 });
 
 test('runBoot, reduced motion: the still log stands at once, a click shows the dots whole and opens the page', async () => {
-  const { doc, audio, timers, stored } = boot({ reduced: true });
+  const { doc, audio, timers } = boot({ reduced: true });
   assert.equal(doc.typed.textContent, 'sxm-sxpxxl');
   assert.deepEqual(squeeze(doc.lines()), ['session connecting as sxm-sxpxxl ok', 'login click or press any key']);
   assert.equal(timers.pending, 0, 'nothing animates');
@@ -382,15 +359,13 @@ test('runBoot, reduced motion: the still log stands at once, a click shows the d
   await flush();
   timers.run(60000);
   assert.ok(!doc.documentElement.has('boot'));
-  assert.equal(stored['persona-boot'], '1');
   assert.deepEqual(audio.plays.map((p) => p.name), ['ui-tab']);
   assert.equal(audio.holds.at(-1), false);
 });
 
 test('runBoot, reduced motion with sound off: straight in', () => {
-  const { doc, audio, stored } = boot({ reduced: true, wanted: false });
+  const { doc, audio } = boot({ reduced: true, wanted: false });
   assert.ok(!doc.documentElement.has('boot'));
-  assert.equal(stored['persona-boot'], '1');
   assert.equal(audio.plays.length, 0);
 });
 

@@ -144,13 +144,12 @@ test('the inline head script run with stubs: off sets snd-off, anything else and
   assert.deepEqual(run(() => { throw new Error('SecurityError'); }), []);
 });
 
-test('the boot class is set in the head before the stylesheet, unless the visit already booted (storage in try)', () => {
+test('the boot class is set in the head before the stylesheet, on every load, whatever the storage holds', () => {
   const html = readPage('/');
   const head = html.match(/<head>([\s\S]*?)<\/head>/)[1];
-  const at = head.search(/<script>[^<]*persona-boot[^<]*<\/script>/);
+  const at = head.search(/<script>[^<]*booting[^<]*<\/script>/);
   assert.ok(at >= 0 && at < head.indexOf('<link rel="stylesheet"'));
-  const src = head.match(/<script>([^<]*persona-boot[^<]*)<\/script>/)[1];
-  assert.match(src, /try\s*\{/);
+  const src = head.match(/<script>([^<]*booting[^<]*)<\/script>/)[1];
   const run = (sessionStorage, { booting = false } = {}) => {
     const set = new Set(), timers = [];
     const document = { documentElement: { classList: { add: (c) => set.add(c), remove: (c) => set.delete(c), contains: (c) => set.has(c) } } };
@@ -161,7 +160,7 @@ test('the boot class is set in the head before the stylesheet, unless the visit 
     return added;
   };
   assert.deepEqual(run(() => ({ getItem: () => null })), ['boot']);
-  assert.deepEqual(run(() => ({ getItem: () => '1' })), []);
+  assert.deepEqual(run(() => ({ getItem: () => '1' })), ['boot'], 'a stored flag from an earlier load does not skip it');
   assert.deepEqual(run(() => ({ getItem: () => { throw new Error('private'); } })), ['boot']);
   assert.deepEqual(run(() => { throw new Error('SecurityError'); }), ['boot']);
   // the fail-safe: if the script never marks the page as booting within 3 s, the page is let through

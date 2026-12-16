@@ -13,7 +13,6 @@
 //   reveal {open}            the log goes, the page rises on tab `open`
 import { crackle as sparks } from './sound/sfx.js';
 
-const BOOTED = 'persona-boot';
 export const HANDLE = 'sxm-sxpxxl';
 export const OPEN_PATH = { about: '/about', sxm: '/sxm-tools', etudes: '/études', metta: '/metta-corpse', contact: '/contact' };
 const NEON = ['sxm', 'etudes', 'metta'];       // these tabs light with the crackle, the others with a low tick
@@ -21,8 +20,6 @@ const SAMPLES = ['ui-click', 'ui-tab', 'neon-crackle'];
 const READY_MS = 700;                           // the wait for the audio to wake after the login
 
 const between = (rnd, a, b) => a + rnd() * (b - a);
-
-export const shouldBoot = ({ booted, js = true }) => !!js && !booted;
 
 const tick = (at, name, gain, rate) => ({ at, kind: 'play', name, gain, ...(rate === undefined ? {} : { rate }), direct: true });
 const status = (at, line, text, cls) => ({ at, kind: 'status', line, text, ...(cls ? { cls } : {}) });
@@ -94,16 +91,10 @@ export function stillBoot({ heard, wanted = true, open = 'sxm' }) {
   return { before, after };
 }
 
-export function sessionStorageOf(win) {
-  try { return win.sessionStorage || null; } catch { return null; }
-}
 const realTimers = { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) };
 
-export function runBoot(doc, audio, { reduced = false, timers = realTimers, rnd = Math.random, storage = null, crackle = sparks } = {}) {
+export function runBoot(doc, audio, { reduced = false, timers = realTimers, rnd = Math.random, crackle = sparks } = {}) {
   const root = doc.documentElement;
-  let booted = false;
-  try { booted = !!(storage && storage.getItem(BOOTED)); } catch { /* private mode: it shows */ }
-  if (!shouldBoot({ booted, js: true })) { root.classList.remove('boot'); return; }
   root.classList.add('booting');                // tells the head's fail-safe that the script is running
 
   const typed = doc.getElementById('typed'), log = doc.getElementById('bootlog'), sndEl = doc.getElementById('snd');
@@ -149,7 +140,6 @@ export function runBoot(doc, audio, { reduced = false, timers = realTimers, rnd 
     doc.removeEventListener('keydown', onInput, true); doc.removeEventListener('click', onInput, true);
     audio.hold(false);
     typed.textContent = HANDLE;
-    try { if (storage) storage.setItem(BOOTED, '1'); } catch { /* private mode: the boot may show again */ }
     const clear = () => { log.replaceChildren(); [...tabEls, sndEl].forEach((el) => el && el.classList.remove('tube')); };
     root.classList.remove('boot', 'booting');
     if (!reveal) { clear(); return; }
