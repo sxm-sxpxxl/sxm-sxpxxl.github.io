@@ -3,6 +3,7 @@ import { createRouter, routeOf, isOpenTabClick } from './router.js';
 import { installPhoneMenu } from './phone-menu.js';
 import { PAGE_MODULES, makeContext, createMounter } from './pages.js';
 import { createSound, THEME_OF } from './sound/engine.js';
+import { installSfx } from './sound/sfx.js';
 import { soundFiles, installSound, safeStorage } from './sound/wire.js';
 
 installDragGuard(document);
@@ -15,6 +16,7 @@ const audio = createSound({
   files: soundFiles(),
 });
 installSound(document, audio);
+installSfx(document, audio, { touch: matchMedia('(hover: none) and (pointer: coarse)').matches });
 audio.theme(THEME_OF[document.body.dataset.tab]); // before a gesture this only fetches the bytes (and only if sound is on)
 
 const origin = location.origin;
