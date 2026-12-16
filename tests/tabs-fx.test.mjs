@@ -1,17 +1,29 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { twitchAt, scribble, lureDelay, lurePick, installTabsFx } from '../static/js/tabs-fx.js';
+import { scribble, lureDelay, lurePick, installTabsFx, TWITCH_MS } from '../static/js/tabs-fx.js';
 import { fakeTimers } from './helpers/fake-audio.mjs';
+import { readOut } from './helpers/site.mjs';
 
 const seeded = (s = 11) => (a, b) => { s = (s * 16807) % 2147483647; return a + (s / 2147483647) * (b - a); };
 
-test('twitchAt: dips at 0 and 141 ms, light in between and after 330 ms', () => {
-  assert.ok(twitchAt(0) < 0.5);
-  assert.ok(twitchAt(141) < 0.5);
-  assert.equal(twitchAt(100), 1);
-  assert.equal(twitchAt(330), 1);
-  assert.equal(twitchAt(900), 1);
-  assert.equal(twitchAt(-5), 1);
+test('the tabTwitch keyframes dip at 0 and 141 ms, are lit in between and after 330 ms, and last TWITCH_MS', () => {
+  const css = readOut('main.css');
+  const body = css.match(/@keyframes tabTwitch\s*\{((?:[^{}]*\{[^}]*\})*)\s*\}/)[1];
+  const keys = [];   // [offset 0..1, opacity]
+  for (const [, at, op] of body.matchAll(/([\d%,\s]+|from|to)\s*\{[^}]*opacity:\s*([\d.]+)/g)) {
+    for (const p of at.split(',')) keys.push([p.trim() === 'from' ? 0 : p.trim() === 'to' ? 1 : parseFloat(p) / 100, Number(op)]);
+  }
+  keys.sort((a, b) => a[0] - b[0]);
+  const run = css.match(/\.tab\.tw \.tl\s*\{[^}]*animation:\s*tabTwitch ([\d.]+)s steps\(1,\s*end\)/);
+  assert.ok(run, 'stepped, so each level holds until the next key');
+  const ms = Number(run[1]) * 1000;
+  assert.equal(ms, TWITCH_MS, 'the script takes the class off when the keyframes end');
+  const at = (t) => { let v = 1; for (const [k, o] of keys) if (t / ms >= k) v = o; return v; };
+  assert.ok(at(0) < 0.5);
+  assert.ok(at(141) < 0.5);
+  assert.equal(at(100), 1);
+  assert.equal(at(330), 1);
+  assert.equal(at(ms - 1), 1);
 });
 
 const coords = (d) => [...d.matchAll(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g)].map((m) => [Number(m[1]), Number(m[2])]);

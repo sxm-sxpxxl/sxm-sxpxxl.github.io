@@ -4,21 +4,13 @@
 //   Metta Corpse  ash     the name trembles and ash falls off it, on a little canvas over the header
 // The lure: every 2.5-5 s a project tab that is not open and is on the screen does its thing by itself, in silence.
 // Only the mouse answers (pointerType === 'mouse'). While html.boot is up, with reduced motion, or in a hidden browser tab,
-// nothing moves. The pure parts (twitchAt, scribble, lureDelay, lurePick) run in `node --test`; time comes from the
+// nothing moves. The pure parts (scribble, lureDelay, lurePick) run in `node --test`; time comes from the
 // timers and the frame stamp that are passed in. `rnd(a, b)` is a number in [a, b), as the live host hands to scenes.
 
 import { newFlake, stepFlake, drawFlake } from './live/ash.js';
 
-// the twitch of an unlit tube: the CSS keyframes `tabTwitch` (.45 s, steps) are the same numbers
+// the twitch of an unlit tube is the CSS keyframes `tabTwitch` (_shell.scss); the class comes off when they end
 export const TWITCH_MS = 450;
-const TWITCH_KEYS = [[0, 0.2], [0.13, 1], [0.31, 0.3], [0.42, 1]];
-export function twitchAt(t) {
-  if (!(t >= 0) || t >= TWITCH_MS) return 1;
-  const k = t / TWITCH_MS;
-  let level = 1;
-  for (const [at, v] of TWITCH_KEYS) if (k >= at) level = v;
-  return level;
-}
 
 // the stroke under a word w px wide: along it, past its end, and a short one back toward the start; a little different each time
 export function scribble(w, rnd) {

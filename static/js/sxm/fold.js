@@ -55,6 +55,5 @@ export function createFolder({ animate }) {
     return anim;
   };
   const run = (motions) => { settle(); return motions.map(start); };
-  const play = (el, keyframes, options, done) => run([{ el, keyframes, options, done }])[0];
-  return { run, play, settle, busy: () => running.length > 0 };
+  return { run, settle };
 }

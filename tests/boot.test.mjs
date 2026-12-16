@@ -341,9 +341,9 @@ test('runBoot: sound switched off at the prompt: the login passes silently', asy
   assert.equal(audio.plays.length, 0);
 });
 
-test('runBoot: a stored persona-boot flag from an earlier load does not skip the boot (every page load boots, so sound can wake)', () => {
+test('runBoot: it boots on every call, with nothing remembered from an earlier load (so sound can wake each time)', () => {
   const doc = fakeDoc(), audio = fakeAudio(), timers = fakeTimers();
-  runBoot(doc, audio, { timers, rnd: mid, storage: { getItem: () => '1', setItem() {} } });
+  runBoot(doc, audio, { timers, rnd: mid });
   assert.ok(doc.documentElement.has('boot'));
   assert.ok(doc.documentElement.has('booting'));
   assert.deepEqual(audio.holds, [true]);

@@ -1,4 +1,4 @@
-// The boot screen of the first visit: the handle is typed in the header, a terminal log runs, the visitor's click or key
+// The boot screen of every full page load: the handle is typed in the header, a terminal log runs, the visitor's click or key
 // logs in (and wakes the audio), the tabs light up with the neon's crackle, the tab's theme comes in and the page rises.
 //
 // The schedule is made of pure functions that return events `{ at, kind, ... }` (`at` in ms from the start of the phase);

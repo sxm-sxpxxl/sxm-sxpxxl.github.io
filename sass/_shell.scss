@@ -77,7 +77,7 @@ body[data-tab="sxm"] .px { --lit: var(--cy); --act: var(--or); }
 .t-scrib { position: absolute; left: 16px; bottom: -5px; height: 8px; overflow: visible; pointer-events: none; opacity: 0; transition: opacity .5s; }
 .t-scrib.on { opacity: .85; }
 .t-scrib path { fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
-// the neon's twitch: dips at 0 and 141 ms (twitchAt in tabs-fx.js has the same numbers)
+// the neon's twitch: dips at 0 and 141 ms; its length is TWITCH_MS in tabs-fx.js
 @keyframes tabTwitch { 0% { opacity: .2; } 13% { opacity: 1; } 31% { opacity: .3; } 42%, 100% { opacity: 1; } }
 .tab.tw .tl { animation: tabTwitch .45s steps(1, end); }
 @keyframes mcFilm {

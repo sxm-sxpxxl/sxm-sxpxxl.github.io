@@ -38,17 +38,18 @@ test('createFolder: a click during a motion finishes it, then starts the new one
   const { animate, made } = fakeAnimate();
   const f = createFolder({ animate });
   const log = [];
-  f.play('a', [], {}, () => log.push('a done'));
-  assert.ok(f.busy());
-  f.play('b', [], {}, () => log.push('b done'));
+  const motion = (el) => ({ el, keyframes: [], options: {}, done: () => log.push(el + ' done') });
+  const [a] = f.run([motion('a')]);
+  assert.equal(a, made[0], 'run returns the animations');
+  assert.equal(a.done, false);
+  f.run([motion('b'), motion('c')]);
   assert.equal(made[0].done, true);
   assert.deepEqual(log, ['a done']);
-  assert.equal(made.filter((m) => !m.done).length, 1);
+  assert.equal(made.filter((m) => !m.done).length, 2, 'both new motions run together');
   f.settle();
-  assert.deepEqual(log, ['a done', 'b done']);
-  assert.equal(f.busy(), false);
+  assert.deepEqual(log, ['a done', 'b done', 'c done']);
   f.settle(); // idempotent
-  assert.deepEqual(log, ['a done', 'b done']);
+  assert.deepEqual(log, ['a done', 'b done', 'c done']);
 });
 
 // ---- sxm.js: products fold and give the address ----

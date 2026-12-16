@@ -144,35 +144,31 @@ test('the inline head script run with stubs: off sets snd-off, anything else and
   assert.deepEqual(run(() => { throw new Error('SecurityError'); }), []);
 });
 
-test('the boot class is set in the head before the stylesheet, on every load, whatever the storage holds', () => {
+test('the boot class is set in the head before the stylesheet, on every load, with nothing read from storage', () => {
   const html = readPage('/');
   const head = html.match(/<head>([\s\S]*?)<\/head>/)[1];
   const at = head.search(/<script>[^<]*booting[^<]*<\/script>/);
   assert.ok(at >= 0 && at < head.indexOf('<link rel="stylesheet"'));
   const src = head.match(/<script>([^<]*booting[^<]*)<\/script>/)[1];
-  const run = (sessionStorage, { booting = false } = {}) => {
+  assert.doesNotMatch(src, /Storage/, 'nothing is remembered between loads');
+  const run = () => {
     const set = new Set(), timers = [];
     const document = { documentElement: { classList: { add: (c) => set.add(c), remove: (c) => set.delete(c), contains: (c) => set.has(c) } } };
-    vm.runInNewContext(src, { document, setTimeout: (fn, ms) => timers.push([fn, ms]), get sessionStorage() { return sessionStorage(); } });
-    const added = [...set];
-    if (booting) set.add('booting');
+    vm.runInNewContext(src, { document, setTimeout: (fn, ms) => timers.push([fn, ms]) });
     run.last = { set, timers };
-    return added;
+    return [...set];
   };
-  assert.deepEqual(run(() => ({ getItem: () => null })), ['boot']);
-  assert.deepEqual(run(() => ({ getItem: () => '1' })), ['boot'], 'a stored flag from an earlier load does not skip it');
-  assert.deepEqual(run(() => ({ getItem: () => { throw new Error('private'); } })), ['boot']);
-  assert.deepEqual(run(() => { throw new Error('SecurityError'); }), ['boot']);
+  assert.deepEqual(run(), ['boot'], 'it always adds boot');
   const hist = {};
   vm.runInNewContext(src, { document: { documentElement: { classList: { add() {}, remove() {}, contains: () => false } } }, setTimeout() {}, history: hist });
   assert.equal(hist.scrollRestoration, 'manual', 'a reload does not bring the old scroll back');
   // the fail-safe: if the script never marks the page as booting within 3 s, the page is let through
-  run(() => ({ getItem: () => null }));
+  run();
   assert.equal(run.last.timers.length, 1);
   assert.equal(run.last.timers[0][1], 3000);
   run.last.timers[0][0]();
   assert.ok(!run.last.set.has('boot'));
-  run(() => ({ getItem: () => null }), { booting: true });
+  run();
   run.last.set.add('booting');
   run.last.timers[0][0]();
   assert.ok(run.last.set.has('boot'), 'a boot that runs is left alone');
