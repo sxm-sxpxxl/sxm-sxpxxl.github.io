@@ -19,8 +19,8 @@ test('About text, portrait and buttons', () => {
 });
 test('About: LinkedIn and GitHub link to the real addresses', () => {
   const html = readPage('/about/');
-  assert.match(html, /<a class="lnk" href="https:\/\/www\.linkedin\.com\/in\/alexey-pestov\/">LinkedIn ↗<\/a>/);
-  assert.match(html, /<a class="lnk" href="https:\/\/github\.com\/sxm-sxpxxl">GitHub ↗<\/a>/);
+  assert.match(html, /<a class="lnk" href="https:\/\/www\.linkedin\.com\/in\/alexey-pestov\/" target="_blank" rel="noopener">LinkedIn ↗<\/a>/);
+  assert.match(html, /<a class="lnk" href="https:\/\/github\.com\/sxm-sxpxxl" target="_blank" rel="noopener">GitHub ↗<\/a>/);
 });
 test('About: LinkedIn and GitHub are not shown while their addresses are empty', () => {
   const data = readFileSync('data/credits.toml', 'utf8').replace(/^linkedin = .*$/m, 'linkedin = ""').replace(/^github = .*$/m, 'github = ""');
@@ -52,11 +52,11 @@ test('credits: groups, lead, links in a new tab, licences', () => {
   assert.ok(t.includes('“Limit 70”') && t.includes('the SXM Tools theme, looped') && t.includes('(music by Erik Satie)'));
   assert.ok(t.includes('freesound.org · CC BY 4.0') && t.includes('incompetech.com · CC BY 4.0'));
   const ext = [...html.matchAll(/<a[^>]*href="https:[^"]*"[^>]*>/g)].map(m => m[0]);
-  // 38 credit links plus the two of the author (LinkedIn, GitHub) that the real data now fills; the author's own links open in the same tab
+  // 38 credit links plus the two of the author (LinkedIn, GitHub) that the real data now fills; every one opens in a new tab
   assert.equal(ext.length, 40);
   const credit = ext.filter(a => !/linkedin\.com\/in\/|github\.com\/sxm-sxpxxl"/.test(a));
   assert.equal(credit.length, 38);
-  assert.ok(credit.every(a => /target="_blank"/.test(a) && /rel="noopener"/.test(a)));
+  assert.ok(ext.every(a => /target="_blank"/.test(a) && /rel="noopener"/.test(a)));
   assert.match(html, /href="https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/"[^>]*>CC BY 4\.0</);
   assert.match(html, /href="https:\/\/creativecommons\.org\/publicdomain\/zero\/1\.0\/"[^>]*>CC0</);
   assert.match(html, /href="https:\/\/freesound\.org\/s\/126088\/"/);

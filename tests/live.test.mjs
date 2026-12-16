@@ -20,7 +20,7 @@ test('the pages take version, unity, price and the store link from data/live.jso
   const read = (p) => readFileSync(`${out}${p}index.html`, 'utf8');
   const home = read('/'), t = textOf(home);
   assert.ok(t.includes('0.9.99') && t.includes('6.3+') && t.includes('$24.99'));
-  assert.match(home, /<a class="neon" href="https:\/\/assetstore\.unity\.com\/packages\/x">Asset Store →<\/a>/);
+  assert.match(home, /<a class="neon" href="https:\/\/assetstore\.unity\.com\/packages\/x" target="_blank" rel="noopener">Asset Store →<\/a>/);
   const chart = home.slice(home.indexOf('data-key="ui-line-chart"'), home.indexOf('data-key="ui-factory"'));
   assert.ok(!chart.includes('coming soon'));
   const contact = read('/contact/');

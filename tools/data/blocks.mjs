@@ -4,6 +4,9 @@
 const text = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const attr = (s) => text(s).replace(/"/g, '&quot;');
 const SAFE_SCHEMES = new Set(['http:', 'https:', 'mailto:']);
+// an outside page opens in a new tab, like every outside link on the site; mailto is not a page
+const NEW_TAB = ' target="_blank" rel="noopener"';
+const isWeb = (href) => /^https?:/i.test(href);
 
 const safeHref = (href) => {
   try {
@@ -26,7 +29,7 @@ export function blocksToHtml(blocks, { imageDir = '/img/notion' } = {}) {
     if (a.italic) out = `<i>${out}</i>`;
     if (r.href) {
       const href = safeHref(r.href);
-      if (href) out = `<a href="${attr(href)}">${out}</a>`;
+      if (href) out = `<a href="${attr(href)}"${isWeb(href) ? NEW_TAB : ''}>${out}</a>`;
       else warnings.push(`link dropped, scheme not allowed: ${r.href}`);
     }
     return out;

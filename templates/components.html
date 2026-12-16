@@ -1,6 +1,6 @@
 {% component label(nn, name) %}<div class="lbl"><b>{{ nn }}</b> / {{ name }}</div>{% endcomponent %}
 {% component badge(k, v, accent = false) %}<span><i>{{ k }}</i><b{% if accent %} class="pr"{% endif %}>{{ v }}</b></span>{% endcomponent %}
-{% component link_or_nothing(url, text, class) %}{% if url %}<a class="{{ class }}" href="{{ url }}">{{ text }}</a>{% endif %}{% endcomponent %}
+{% component link_or_nothing(url, text, class) %}{% if url %}<a class="{{ class }}" href="{{ url }}"{% if url is starting_with(pat="http://") or url is starting_with(pat="https://") %} target="_blank" rel="noopener"{% endif %}>{{ text }}</a>{% endif %}{% endcomponent %}
 {% component product(p, l, n, first = false) %}<div class="prod{% if first %} open{% endif %}" data-key="{{ p.key }}">
 <div class="ph"><span class="i">{% if n < 10 %}0{% endif %}{{ n }}</span><img class="pthumb" src="/img/sxm/{{ p.thumb }}" alt=""><span class="t">{{ p.name }}<small>{{ p.line }}</small></span><span class="pm"><span class="pm-l"></span><span class="pm-c"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg></span></span></div>
 <div class="pb">

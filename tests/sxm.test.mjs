@@ -34,11 +34,11 @@ test('UI Line Chart in the store: Asset Store → with the price and Docs ↗', 
 const factoryOf = (html) => html.split('data-key="ui-factory"')[1].split('<div class="row sec">')[0];
 test('real addresses: UI Line Chart shows Docs → (the store is not live yet), UI Factory shows GitHub → and OpenUPM ↗', () => {
   const html = readPage('/'), card = cardOf(`${process.cwd()}/.test-public`);
-  assert.match(card, /<a class="neon" href="https:\/\/sxm-sxpxxl\.github\.io\/ui-line-chart-docs\/">Docs →<\/a>/);
+  assert.match(card, /<a class="neon" href="https:\/\/sxm-sxpxxl\.github\.io\/ui-line-chart-docs\/" target="_blank" rel="noopener">Docs →<\/a>/);
   assert.doesNotMatch(card, /Asset Store →/);
   const factory = factoryOf(html);
-  assert.match(factory, /<a class="neon" href="https:\/\/github\.com\/sxm-sxpxxl\/ui-factory">GitHub →<\/a>/);
-  assert.match(factory, /<a class="lnk" href="https:\/\/openupm\.com\/packages\/com\.sxm-tools\.ui-factory\/">OpenUPM ↗<\/a>/);
+  assert.match(factory, /<a class="neon" href="https:\/\/github\.com\/sxm-sxpxxl\/ui-factory" target="_blank" rel="noopener">GitHub →<\/a>/);
+  assert.match(factory, /<a class="lnk" href="https:\/\/openupm\.com\/packages\/com\.sxm-tools\.ui-factory\/" target="_blank" rel="noopener">OpenUPM ↗<\/a>/);
 });
 test('empty addresses render no links; the contact button goes to /contact/', () => {
   const out = buildWith({ 'data/products.toml': blankAddresses() });

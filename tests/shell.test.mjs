@@ -65,13 +65,13 @@ test('the page sits inside the px shell, after the header', () => {
 test('components: label, badge, link_or_nothing', () => {
   const tpl = `{% extends "base.html" %}{% block content %}
 <div class="page on" id="p-about">{{< label nn="01" name="about" />}}{{< badge k="price" v="$19.99" accent={true} />}}{{< badge k="unity" v="6.0+" />}}
-[{{< link_or_nothing url="" text="Docs ↗" class="lnk" />}}][{{< link_or_nothing url="https://x.test/a" text="Docs ↗" class="lnk" />}}]</div>{% endblock content %}`;
+[{{< link_or_nothing url="" text="Docs ↗" class="lnk" />}}][{{< link_or_nothing url="https://x.test/a" text="Docs ↗" class="lnk" />}}][{{< link_or_nothing url="/contact/" text="Write" class="lnk" />}}]</div>{% endblock content %}`;
   const out = buildWith({ 'templates/about.html': tpl });
   const html = readFileSync(`${out}/about/index.html`, 'utf8');
   assert.match(html, /<div class="lbl"><b>01<\/b> \/ about<\/div>/);
   assert.match(html, /<span><i>price<\/i><b class="pr">\$19\.99<\/b><\/span>/);
   assert.match(html, /<span><i>unity<\/i><b>6\.0\+<\/b><\/span>/);
-  assert.match(html, /\[\]\[<a class="lnk" href="https:\/\/x\.test\/a">Docs ↗<\/a>\]/);
+  assert.match(html, /\[\]\[<a class="lnk" href="https:\/\/x\.test\/a" target="_blank" rel="noopener">Docs ↗<\/a>\]\[<a class="lnk" href="\/contact\/">Write<\/a>\]/);
 });
 
 test('the shell styles carry the selection and drag rules', () => {
