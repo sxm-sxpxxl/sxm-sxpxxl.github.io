@@ -315,7 +315,9 @@ export function mount(root, ctx, {
     token = null; // the widget may have refreshed an expired token while the thanks screen was up
     ts.reset(); // a new token comes; Send stays on «checking…» until then
     refreshSend();
-    toMessage(); // without a scroll, and not on a touch screen
+    // the cursor goes back to the message, without a scroll; on a touch screen the form itself takes the focus (the
+    // button that had it is gone, and a field would pop the keyboard)
+    if (touch) { cf.tabIndex = -1; cf.focus({ preventScroll: true }); } else toMessage();
     glow.wake();
   });
 
@@ -443,10 +445,11 @@ export function mount(root, ctx, {
   // under the boot screen the page is pinned to the top: the record opens now, the scroll comes when the boot ends
   // (app.js sends 'samepage' then)
   if (!writeToMe(ctx.hash, true, !ctx.boot)) openRecord(ctx.hash, false, !ctx.boot);
-  // the tab opens with the cursor in the message field (without a scroll: a link to a record keeps its own); under the
-  // boot screen that waits for its end, and so does the glow. On arrival through the router this runs after app.js
-  // has focused #page
-  if (ctx.afterBoot) off.push(ctx.afterBoot(() => { glow.wake(); toMessage(); }));
+  // the tab opens with the cursor in the message field, without a scroll; a link to a record keeps the focus off it, as
+  // before. Under the boot screen that waits for its end, and so does the glow. On arrival through the router this runs
+  // after app.js has focused #page
+  const record = !!parseDeepLink(ctx.hash);
+  if (ctx.afterBoot) off.push(ctx.afterBoot(() => { glow.wake(); if (!record) toMessage(); }));
 }
 
 export function unmount() {

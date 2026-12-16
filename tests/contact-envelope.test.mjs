@@ -333,14 +333,17 @@ test('contact: «write another one» brings the product row back, fades it and t
   } finally { s.unmount(); }
 });
 
-test('contact on a touch screen: «write another one» does not focus the message (no keyboard pops up)', async () => {
+test('contact on a touch screen: «write another one» does not focus the message (no keyboard pops up); the form takes the focus', async () => {
   for (const touch of ['coarse', 'hover']) {
     const { s, submit, fly } = await contact({ touch });
     try {
       await submit();
       await fly();
+      s.cf.focused = undefined;
       s.again.fire('click');
       assert.equal(s.msg.focused, undefined, touch);
+      assert.equal(s.cf.tabIndex, -1, `${touch}: the form can take the focus`);
+      assert.deepEqual(s.cf.focused, { preventScroll: true }, `${touch}: the focus stays on the form, not on <body>`);
       assert.equal(s.pick.style.display, '');
     } finally { s.unmount(); }
   }

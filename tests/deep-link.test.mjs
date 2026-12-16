@@ -50,6 +50,27 @@ test('contact without a boot: the record and #cfMsg are scrolled to at mount, as
   try { assert.deepEqual(b.cf.scrolls, [{ behavior: 'smooth', block: 'center' }]); } finally { b.unmount(); }
 });
 
+test('contact: a record link keeps the focus off the message field, at mount, through the router and after the boot, as before', async () => {
+  for (const hash of ['#ki-3-chart-flickers-on-resize', '#ki-3', '#faq-7-how-do-i']) {
+    const a = await mounted({ hash });   // a full load without a boot, or an arrival through the router
+    try { assert.equal(a.msg.focused, undefined, hash); } finally { a.unmount(); }
+    const b = await mounted({ hash, boot: true });
+    try {
+      land(b, hash);
+      b.html.classList.remove('boot');
+      b.doc.fire('bootend');
+      assert.equal(b.msg.focused, undefined, `${hash} under the boot`);
+    } finally { b.unmount(); }
+  }
+});
+
+test('contact: "Write to me" (#cfMsg) and a plain visit still put the cursor in the message field', async () => {
+  for (const hash of ['#cfMsg', '', '#about']) {
+    const s = await mounted({ hash });
+    try { assert.deepEqual(s.msg.focused, { preventScroll: true }, hash || 'plain'); } finally { s.unmount(); }
+  }
+});
+
 test('contact: a product switch, by click or by a record link, tells the router the new address through ctx.sync', async () => {
   const s = await mounted();
   try {
