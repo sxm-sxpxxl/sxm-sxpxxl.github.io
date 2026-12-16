@@ -8,6 +8,8 @@ import { runBoot, sessionStorageOf } from './boot.js';
 import { soundFiles, installSound, safeStorage } from './sound/wire.js';
 import { createLiveHost, watchSize } from './live/host.js';
 import { trackPointer } from './live/chart.js';
+import { createNeonSound } from './sound/neon-sound.js';
+import { installTabsFx } from './tabs-fx.js';
 
 installDragGuard(document);
 
@@ -24,6 +26,16 @@ if (document.documentElement.classList.contains('boot')) {
 installSound(document, audio);
 installSfx(document, audio, { touch: matchMedia('(hover: none) and (pointer: coarse)').matches });
 audio.theme(THEME_OF[document.body.dataset.tab]); // before a gesture this only fetches the bytes (and only if sound is on)
+
+// the neon's crackle (behind its pace gate) and hum; the header tabs use it now, the logo of SXM Tools next
+const neonSound = createNeonSound(audio);
+// the project tabs of the header: neon, graphite and ash under the mouse, and a lure now and then
+installTabsFx(document, {
+  audio, sound: neonSound,
+  reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+  timers: { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) },
+  raf: (fn) => requestAnimationFrame(fn), caf: (id) => cancelAnimationFrame(id),
+});
 
 const origin = location.origin;
 const page = document.getElementById('page');
@@ -65,7 +77,11 @@ function render(next, route, { push }) {
   page.innerHTML = next.html;
   document.title = next.title;
   document.body.dataset.tab = next.tab;
-  for (const a of document.querySelectorAll('.tab')) a.classList.toggle('on', a.dataset.p === next.tab);
+  for (const a of document.querySelectorAll('.tab')) {
+    const open = a.dataset.p === next.tab;
+    a.classList.toggle('on', open);
+    if (open) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  }
   phoneMenu.update(next.tab);
   audio.theme(THEME_OF[next.tab]);
   if (push) history.pushState(null, '', route.path + route.search + route.hash);

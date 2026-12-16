@@ -17,6 +17,38 @@ for (const [tab, path] of ORDER) test(`header on ${path}`, () => {
   assert.match(html, /id="snd"[^>]*>sound=<b class="s-on">on<\/b><b class="s-off">off<\/b>/);
 });
 
+for (const [tab, path] of ORDER) test(`aria-current="page" marks only the open tab on ${path}`, () => {
+  const html = readPage(path);
+  const nav = html.match(/<nav class="tabs">[\s\S]*?<\/nav>/)[0];
+  const marked = [...nav.matchAll(/<a class="tab[^"]*"([^>]*)>/g)].filter((m) => /aria-current="page"/.test(m[1]));
+  assert.equal(marked.length, 1);
+  assert.match(marked[0][1], new RegExp(`data-p="${tab}"`));
+  assert.match(marked[0][0], /class="tab on"/);
+});
+
+test('the header carries the tab effects: the boil filter, the name wrappers, the stroke and the flake canvas', () => {
+  const html = readPage('/');
+  const header = html.match(/<header class="bar">[\s\S]*?<\/header>/)[0];
+  assert.match(header, /<filter id="tabBoil"[^>]*>\s*<feTurbulence id="tabBoilT"[^>]*>\s*<feDisplacementMap/);
+  assert.match(header, /<a class="tab[^"]*" data-p="etudes"[^>]*><span class="tt">Études<\/span>/);
+  assert.match(header, /<a class="tab[^"]*" data-p="metta"[^>]*><span class="tt">Metta Corpse<\/span>/);
+  assert.match(header, /<svg class="t-scrib" aria-hidden="true"[^>]*><path[ />]/);
+  assert.match(header, /<canvas id="tabFx" aria-hidden="true"><\/canvas>/);
+  assert.match(header, /<span class="tl"><span class="t-o">SXM<\/span> Tools<\/span>/);
+});
+
+test('the tab effects styles: the colours of the moods, the boil, the tremor, no motion when reduced', () => {
+  const css = readOut('main.css');
+  assert.match(css, /\.tt\.boil\s*\{[^}]*filter:\s*url\(#tabBoil\)/);
+  assert.match(css, /#tabFx\s*\{[^}]*pointer-events:\s*none/);
+  assert.match(css, /@keyframes tabTwitch/);
+  assert.match(css, /\.tab\.tw \.tl\s*\{[^}]*animation:\s*tabTwitch/);
+  assert.match(css, /\.tt\.shake\s*\{[^}]*animation:\s*mcFilm/);
+  assert.match(css, /#9aa0a8/i); assert.match(css, /#e2e5ea/i); assert.match(css, /#8e887f/i); assert.match(css, /#d6d1c8/i);
+  assert.match(css, /78%/);
+  assert.match(css, /prefers-reduced-motion:\s*reduce\)\s*\{[^}]*\.tt\.boil\s*\{\s*filter:\s*none/);
+});
+
 test('the metro line states come from the config', () => {
   const html = readPage('/');
   for (const [p, st] of [['sxm', 'done'], ['etudes', 'wip'], ['metta', 'seed']]) {

@@ -64,6 +64,31 @@ body[data-tab="sxm"] .px { --lit: var(--cy); --act: var(--or); }
 .tab[data-p="metta"]:is(:hover, :focus-visible, .on) { --c: #D6D1C8; color: #D6D1C8; text-shadow: none; }
 .tab[data-p="etudes"].on::before, .tab[data-p="metta"].on::before { box-shadow: none; }
 
+// the tab effects (static/js/tabs-fx.js). The name of Etudes and Metta Corpse sits in a wrapper that boils or trembles,
+// so the tab itself never moves (the phone menu moves tabs). A hand-drawn frame for graphite, film jitter for ash
+.tab .tt { display: inline-block; white-space: nowrap; }
+.tab[data-p="etudes"] .tt.boil { filter: url(#tabBoil); }
+.t-scrib { position: absolute; left: 16px; bottom: -5px; height: 8px; overflow: visible; pointer-events: none; opacity: 0; transition: opacity .5s; }
+.t-scrib.on { opacity: .85; }
+.t-scrib path { fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+// the neon's twitch: dips at 0 and 141 ms (twitchAt in tabs-fx.js has the same numbers)
+@keyframes tabTwitch { 0% { opacity: .2; } 13% { opacity: 1; } 31% { opacity: .3; } 42%, 100% { opacity: 1; } }
+.tab.tw .tl { animation: tabTwitch .45s steps(1, end); }
+@keyframes mcFilm {
+  0% { transform: translate(0, 0); } 9% { transform: translate(calc(var(--sh) * .6), calc(var(--sh) * -.4)); }
+  18% { transform: translate(calc(var(--sh) * -.5), calc(var(--sh) * .3)); } 27% { transform: translate(calc(var(--sh) * .3), calc(var(--sh) * .7)); }
+  36% { transform: translate(calc(var(--sh) * -.7), calc(var(--sh) * -.2)); } 45% { transform: translate(calc(var(--sh) * .2), calc(var(--sh) * -.6)); }
+  54% { transform: translate(calc(var(--sh) * .7), calc(var(--sh) * .2)); } 63% { transform: translate(calc(var(--sh) * -.3), calc(var(--sh) * .6)); }
+  72% { transform: translate(calc(var(--sh) * -.6), calc(var(--sh) * -.5)); } 81% { transform: translate(calc(var(--sh) * .5), calc(var(--sh) * .4)); }
+  90% { transform: translate(calc(var(--sh) * -.2), calc(var(--sh) * -.3)); } }
+.tab[data-p="metta"] .tt.shake { --sh: 1px; animation: mcFilm 1.1s steps(1, end) infinite; }
+// the ash that falls off Metta Corpse: a canvas over the header, in the header's own box
+#tabFx { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 4; }
+@media (prefers-reduced-motion: reduce) {
+  .tab .tt.boil { filter: none; }
+  .tab.tw .tl, .tab .tt { animation: none !important; }
+}
+
 // the room of "off" either way, so switching to "on" does not shift the header
 .snd { font: 500 13px var(--f-mono); cursor: pointer; padding: 0 0 0 22px; border: 0; border-left: 1px solid var(--line); background: none; color: inherit;
   display: inline-flex; align-items: center; }
