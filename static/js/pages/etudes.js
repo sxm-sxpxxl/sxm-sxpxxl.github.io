@@ -5,25 +5,37 @@
 
 import { pencilScene } from '../live/pencil.js';
 import { mountPen } from '../etudes/pen.js';
+import { createRustle } from '../sound/rustle.js';
 
 let off = [];
 
 const play = (v) => { const p = v.play(); if (p && p.catch) p.catch(() => {}); };
 
-export function mount(root, ctx) {
+// `rustle` makes the pencil's voices (tests hand in their own)
+export function mount(root, ctx, { rustle: makeRustle = createRustle } = {}) {
   const on = (el, type, fn) => {
     el.addEventListener(type, fn);
     off.push(() => el.removeEventListener(type, fn));
   };
+  // the rustle: the recording is fetched while sound is on and the tab is open; at unmount the voices stop after the
+  // pens, so a pen's last word (speed 0) still reaches them
+  const rustle = ctx.audio ? makeRustle(ctx.audio) : null;
+  let unsub = null;
+  if (rustle) {
+    rustle.need();
+    unsub = ctx.audio.subscribe((s) => { if (s && s.wanted) rustle.need(); });
+  }
+  const voice = (source) => (rustle ? (kind, speed, dt) => rustle.pen(source, kind, speed, dt) : undefined);
   if (ctx.live) {
-    ctx.live.use(pencilScene({ canvas: ctx.live.canvas, dpr: ctx.live.dpr }));
+    ctx.live.use(pencilScene({ canvas: ctx.live.canvas, dpr: ctx.live.dpr, onPen: voice('bg') }));
     off.push(() => ctx.live.use(null));
   }
   const doc = root && root.ownerDocument, h1 = root && root.querySelector && root.querySelector('h1.big');
   if (h1 && doc && doc.defaultView) {
-    const pen = mountPen(h1, { doc, win: doc.defaultView, reduced: !!ctx.reducedMotion });
+    const pen = mountPen(h1, { doc, win: doc.defaultView, reduced: !!ctx.reducedMotion, onPen: voice('title') });
     off.push(() => pen.stop());
   }
+  if (rustle) off.push(() => { unsub(); rustle.stop(); });
   const videos = [...root.querySelectorAll('.et-shot video')];
 
   if (!ctx.reducedMotion) {

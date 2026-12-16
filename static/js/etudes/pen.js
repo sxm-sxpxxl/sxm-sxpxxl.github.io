@@ -181,6 +181,12 @@ export function mountPen(h1, { doc, win, now, raf, caf, reduced = false, onPen }
     last = t;
     tell(r.phase === 'rewind' ? 'rub' : 'lead', r.v * scale, dt);
   }
+  // the tip's speed in px: units × font size / 400, measured again on a resize (a phone turned across 700 px)
+  function measure() {
+    const cs = win && win.getComputedStyle ? win.getComputedStyle(h1) : null;
+    const size = cs ? parseFloat(cs.fontSize) : 0;
+    scale = size > 0 ? size / 400 : 0;
+  }
   const running = () => alive && ok && !reduced && !html.classList.contains('boot') && !doc.hidden && seen;
   function tick() {
     frame = 0;
@@ -192,9 +198,7 @@ export function mountPen(h1, { doc, win, now, raf, caf, reduced = false, onPen }
     if (!alive) return;
     if (running()) {
       if (frame) return;
-      const cs = win && win.getComputedStyle ? win.getComputedStyle(h1) : null;
-      const size = cs ? parseFloat(cs.fontSize) : 0;
-      scale = size > 0 ? size / 400 : 0;
+      measure();
       const t = now();
       base = base === null ? t : t - HOLD_AT * 1000;   // the first time from nothing, after a pause from the hold
       last = null;
@@ -209,6 +213,7 @@ export function mountPen(h1, { doc, win, now, raf, caf, reduced = false, onPen }
   const on = (target, type, fn) => { target.addEventListener(type, fn); off.push(() => target.removeEventListener(type, fn)); };
   on(doc, 'visibilitychange', sync);
   on(doc, 'bootend', sync);
+  if (win && win.addEventListener) on(win, 'resize', () => { if (frame) measure(); });
   if (IO) {
     const io = new IO((entries) => { for (const e of entries) seen = e.isIntersecting; sync(); });
     io.observe(h1);

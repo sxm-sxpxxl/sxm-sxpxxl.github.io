@@ -225,6 +225,26 @@ test('mountPen: the font in, the heading seen: written from nothing, the pen rep
   pen.stop();
 });
 
+test('mountPen: the font size is read again on a resize, so a turned phone keeps the pen\'s speed in px', async () => {
+  const s = setup();
+  let size = '104px';
+  listeners(s.win);
+  s.win.getComputedStyle = () => ({ fontSize: size });
+  const pen = mountPen(s.h1, s.opts);
+  await settle();
+  s.observers[0].send(true);
+  for (let i = 0; i < 60; i++) s.run();
+  size = '52px';
+  s.win.fire('resize');
+  let r;
+  for (let i = 0; i < 120; i++) { s.run(); r = titleAt(s.at() / 1000, TL); if (r.v > 0) break; }
+  const last = s.pens[s.pens.length - 1];
+  assert.ok(r.v > 0);
+  assert.ok(near(last.v, r.v * 52 / 400, 1e-9), `${last.v} vs ${r.v * 52 / 400}`);
+  pen.stop();
+  assert.equal(s.win.count(), 0, 'no listeners on the window');
+});
+
 test('mountPen: under html.boot nothing happens until bootend, then it writes from nothing', async () => {
   const s = setup({ boot: true });
   const pen = mountPen(s.h1, s.opts);
