@@ -22,6 +22,8 @@ const audio = createSound({
   storage: safeStorage(window),
   timers: { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) },
   files: soundFiles(),
+  // the site's tab hidden: the sound goes quiet, and comes back when it is seen (if it is still on)
+  visibility: { hidden: () => document.hidden, subscribe: (fn) => document.addEventListener('visibilitychange', fn) },
 });
 if (document.documentElement.classList.contains('boot')) {
   runBoot(document, audio, { reduced: matchMedia('(prefers-reduced-motion: reduce)').matches });
