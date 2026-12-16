@@ -3,6 +3,7 @@
 import { wrapIndex } from '../carousel.js';
 import { chartScene } from '../live/chart.js';
 import { mountNeon } from '../sxm/neon.js';
+import { foldPlan, createFolder } from '../sxm/fold.js';
 
 const SWIPE = 40; // px
 
@@ -38,10 +39,35 @@ export function mount(root, ctx) {
       else { ph.setAttribute('role', 'button'); ph.setAttribute('aria-expanded', 'false'); ph.setAttribute('tabindex', '0'); }
     }
   };
-  const openProd = (prod) => {
+  const folder = createFolder({ animate: (el, kf, opts) => el.animate(kf, opts) });
+  off.push(() => folder.settle());
+  // the bodies fold clipped, border-box, so the height in the keyframes is the whole body; `folding` keeps the old body on screen
+  const clip = (pb) => { pb.style.overflow = 'hidden'; pb.style.boxSizing = 'border-box'; };
+  const unclip = (pb, p) => () => { pb.style.overflow = ''; pb.style.boxSizing = ''; p.classList.remove('folding'); };
+  const openProd = (prod, animated) => {
     if (prod.classList.contains('open')) return;
+    folder.settle(); // a motion still running ends where it was going; the heights below are measured from that
+    const prev = prods.find((p) => p.classList.contains('open'));
+    const pbPrev = prev && prev.querySelector('.pb'), pbNext = prod.querySelector('.pb');
+    const prevH = pbPrev ? pbPrev.offsetHeight : 0;
     for (const p of prods) p.classList.toggle('open', p === prod);
     sync();
+    if (!animated || !pbNext || typeof pbNext.animate !== 'function') return;
+    const plan = foldPlan(prevH, pbNext.offsetHeight, ctx.reducedMotion);
+    clip(pbNext);
+    folder.play(pbNext, plan.open.keyframes, plan.open.options, unclip(pbNext, prod));
+    if (pbPrev && prevH) {
+      prev.classList.add('folding');
+      clip(pbPrev);
+      folder.play(pbPrev, plan.close.keyframes, plan.close.options, unclip(pbPrev, prev));
+    }
+  };
+  // the product that was clicked is in the address; the router is not involved: same page, same tab
+  const pick = (prod) => {
+    if (prod.classList.contains('open')) return;
+    openProd(prod, true);
+    const win = root.ownerDocument.defaultView;
+    if (win && win.history && win.location) win.history.replaceState(win.history.state, '', `${win.location.pathname}${win.location.search}#${encodeURIComponent(prod.dataset.key)}`);
   };
   sync();
   // /#ui-factory: that product, open, in view. Any other hash does nothing (false).
@@ -50,7 +76,7 @@ export function mount(root, ctx) {
     try { key = decodeURIComponent((hash || '').slice(1)); } catch { return false; }
     const prod = prods.find((p) => p.dataset.key === key);
     if (!prod) return false;
-    openProd(prod);
+    openProd(prod, smooth);
     prod.scrollIntoView({ behavior: smooth && !ctx.reducedMotion ? 'smooth' : 'auto', block: 'start' });
     return true;
   };
@@ -58,11 +84,11 @@ export function mount(root, ctx) {
   openKey(ctx.hash, false);
   for (const p of prods) {
     const ph = p.querySelector('.ph');
-    on(ph, 'click', () => openProd(p));
+    on(ph, 'click', () => pick(p));
     on(ph, 'keydown', (e) => {
       if (p.classList.contains('open') || (e.key !== 'Enter' && e.key !== ' ')) return;
       e.preventDefault();
-      openProd(p);
+      pick(p);
     });
   }
 

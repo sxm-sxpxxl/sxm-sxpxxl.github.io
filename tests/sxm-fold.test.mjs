@@ -1,0 +1,129 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { foldPlan, createFolder } from '../static/js/sxm/fold.js';
+
+test('foldPlan: the opening body grows 0 -> height, content 0 -> 1, 0.42 s', () => {
+  const { open } = foldPlan(300, 500, false);
+  assert.equal(open.options.duration, 420);
+  assert.deepEqual(open.keyframes[0], { height: '0px', paddingBottom: '0px', opacity: 0 });
+  assert.equal(open.keyframes.at(-1).height, '500px');
+  assert.equal(open.keyframes.at(-1).opacity, 1);
+  assert.ok(open.options.easing.startsWith('cubic-bezier'));
+});
+test('foldPlan: the folding body fades first, then height and bottom padding go to 0, 0.32 s', () => {
+  const { close } = foldPlan(300, 500, false);
+  assert.equal(close.options.duration, 320);
+  assert.equal(close.keyframes[0].height, '300px');
+  const mid = close.keyframes[1];
+  assert.equal(mid.opacity, 0); assert.ok(mid.offset > 0 && mid.offset < 1);
+  assert.deepEqual(close.keyframes.at(-1), { height: '0px', paddingBottom: '0px', opacity: 0 });
+});
+test('foldPlan: reduced motion is opacity only, 0.25 s', () => {
+  const { open, close } = foldPlan(300, 500, true);
+  for (const p of [open, close]) {
+    assert.equal(p.options.duration, 250);
+    for (const k of p.keyframes) assert.deepEqual(Object.keys(k), ['opacity']);
+  }
+});
+
+const fakeAnimate = () => {
+  const made = [];
+  const animate = (el, keyframes, options) => {
+    const a = { el, keyframes, options, finished: new Promise(() => {}), done: false, finish() { a.done = true; } };
+    made.push(a); return a;
+  };
+  return { animate, made };
+};
+test('createFolder: a click during a motion finishes it, then starts the new one', () => {
+  const { animate, made } = fakeAnimate();
+  const f = createFolder({ animate });
+  const log = [];
+  f.play('a', [], {}, () => log.push('a done'));
+  assert.ok(f.busy());
+  f.play('b', [], {}, () => log.push('b done'));
+  assert.equal(made[0].done, true);
+  assert.deepEqual(log, ['a done']);
+  assert.equal(made.filter((m) => !m.done).length, 1);
+  f.settle();
+  assert.deepEqual(log, ['a done', 'b done']);
+  assert.equal(f.busy(), false);
+  f.settle(); // idempotent
+  assert.deepEqual(log, ['a done', 'b done']);
+});
+
+// ---- sxm.js: products fold and give the address ----
+const tick = () => new Promise((r) => setImmediate(r));
+function el(extra = {}) {
+  const L = {}, classes = new Set(), attrs = {};
+  return {
+    dataset: {}, style: {}, ...extra,
+    classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c), toggle(c, f) { (f === undefined ? !classes.has(c) : f) ? classes.add(c) : classes.delete(c); } },
+    setAttribute: (k, v) => { attrs[k] = v; }, removeAttribute: (k) => { delete attrs[k]; }, getAttribute: (k) => attrs[k],
+    addEventListener: (t, fn) => (L[t] ||= []).push(fn), removeEventListener: (t, fn) => { L[t] = (L[t] || []).filter((f) => f !== fn); },
+    fire: (t, e = {}) => (L[t] || []).slice().forEach((fn) => fn({ preventDefault() {}, ...e })),
+    listeners: () => Object.values(L).flat().length,
+  };
+}
+function setup({ hash = '', reducedMotion = false } = {}) {
+  const anims = [], replaced = [];
+  const mk = (key, h, open) => {
+    const pb = el({ offsetHeight: h, animate(kf, opts) { const a = { kf, opts, done: false, finish() { a.done = true; }, finished: new Promise(() => {}) }; anims.push({ pb, a }); return a; } });
+    const ph = el();
+    const p = el({ scrollIntoView() {}, querySelector: (q) => (q === '.ph' ? ph : q === '.pb' ? pb : null) });
+    p.dataset.key = key; p.ph = ph; p.pb = pb; if (open) p.classList.add('open');
+    return p;
+  };
+  const prods = [mk('one', 300, true), mk('two', 500, false), mk('three', 200, false)];
+  const lb = el({ classList: { remove() {} } });
+  const win = { history: { state: 's', replaceState: (...a) => replaced.push(a) }, location: { pathname: '/', search: '?x=1' } };
+  const doc = { ...el(), defaultView: win, getElementById: () => null };
+  const root = el({ ownerDocument: doc, closest: () => null,
+    querySelector: (q) => (q === '#lb' ? lb : null), querySelectorAll: (q) => (q === '.prod' ? prods : []) });
+  return { root, prods, anims, replaced, ctx: { live: null, hash, reducedMotion }, doc };
+}
+const open = (p) => p.classList.contains('open');
+
+test('sxm: a click opens exactly one product, measures at click time and animates both bodies', async () => {
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  const s = setup();
+  mount(s.root, s.ctx);
+  s.prods[1].ph.fire('click');
+  assert.deepEqual(s.prods.map(open), [false, true, false]);
+  assert.equal(s.anims.length, 2);
+  const grow = s.anims.find((x) => x.pb === s.prods[1].pb).a, fold = s.anims.find((x) => x.pb === s.prods[0].pb).a;
+  assert.equal(grow.opts.duration, 420); assert.equal(fold.opts.duration, 320);
+  assert.equal(fold.kf[0].height, '300px'); assert.equal(grow.kf.at(-1).height, '500px');
+  assert.ok(s.prods[0].classList.contains('folding'));
+  // a quicker click settles the running folds and starts the next
+  s.prods[2].ph.fire('click');
+  assert.ok(s.anims.slice(0, 2).every((x) => x.a.done));
+  assert.deepEqual(s.prods.map(open), [false, false, true]);
+  assert.equal(s.prods.filter(open).length, 1);
+  assert.equal(s.anims.length, 4);
+  unmount();
+  assert.equal(s.prods[0].classList.contains('folding'), false);
+  s.prods[1].ph.fire('click'); // listeners are gone: no throw, nothing changes
+  assert.deepEqual(s.prods.map(open), [false, false, true]);
+});
+test('sxm: reduced motion uses the opacity-only plan', async () => {
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  const s = setup({ reducedMotion: true });
+  mount(s.root, s.ctx);
+  s.prods[1].ph.fire('click');
+  assert.ok(s.anims.every((x) => x.a.opts.duration === 250));
+  unmount();
+});
+test('sxm: the click puts /#key into the address with replaceState; opening by hash does not animate or rewrite', async () => {
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  const s = setup();
+  mount(s.root, s.ctx);
+  s.prods[2].ph.fire('click');
+  assert.equal(s.replaced.length, 1);
+  assert.deepEqual(s.replaced[0], ['s', '', '/?x=1#three']);
+  unmount();
+  const t = setup({ hash: '#two' });
+  mount(t.root, t.ctx);
+  assert.deepEqual(t.prods.map(open), [false, true, false]);
+  assert.equal(t.anims.length, 0); assert.equal(t.replaced.length, 0);
+  unmount();
+});
