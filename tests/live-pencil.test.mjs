@@ -65,25 +65,56 @@ test('figure: hatching lines are 0.05 s apart at 0.8 strength, inside a box of a
   }
 });
 
-test('figure: a stack is four segments a disc, a disc every 0.45 s, 3 to 5 discs 12 px high and 16 px apart', () => {
+test('figure: a stack is 3 to 5 discs 12 px high and 16 px apart, each traced around in 0.45 s, not stamped', () => {
   const counts = new Set();
   for (let seed = 1; seed < 40; seed++) {
     const f = figure('stack', 500, 400, seeded(seed * 104729));
-    assert.equal(f.segs.length % 4, 0);
-    const n = f.segs.length / 4;
+    const discs = [];
+    for (const s of f.segs) (discs[Math.floor(s.at / 0.45 + 1e-9)] ||= []).push(s);
+    const n = discs.length;
     counts.add(n);
     assert.ok(n >= 3 && n <= 5);
     near(f.end, n * 0.45);
-    for (let q = 0; q < n; q++) {
-      const d = f.segs.slice(q * 4, q * 4 + 4);
-      for (const s of d) { near(s.at, q * 0.45); assert.equal(s.k, 1); }
-      near(d[0].y1, 400 - q * 16);
-      near(d[1].y2 - d[1].y1, 12);
-    }
-    const w0 = f.segs[0].x2 - f.segs[0].x1;
-    assert.ok(w0 >= 90 && w0 <= 150);
+    let w0 = 0;
+    discs.forEach((d, q) => {
+      assert.ok(d.length >= 8, `disc ${q}: ${d.length} pieces`);
+      // the pen goes round: the pieces follow on, one after another, evenly over the disc's time, and close the ring
+      near(d[0].at, q * 0.45);
+      for (let i = 1; i < d.length; i++) {
+        assert.ok(d[i].at > d[i - 1].at, 'no two pieces of a disc at once');
+        near(d[i].at - d[i - 1].at, 0.45 / d.length, 1e-9);
+        near(d[i].x1, d[i - 1].x2); near(d[i].y1, d[i - 1].y2);
+      }
+      near(d.at(-1).x2, d[0].x1); near(d.at(-1).y2, d[0].y1);
+      for (const s of d) { assert.equal(s.k, 1); assert.ok(Math.hypot(s.x2 - s.x1, s.y2 - s.y1) <= 11, 'short pieces'); }
+      const ys = d.flatMap((s) => [s.y1, s.y2]), xs = d.flatMap((s) => [s.x1, s.x2]);
+      near(Math.min(...ys), 400 - q * 16, 1); near(Math.max(...ys) - Math.min(...ys), 12, 2);
+      const w = Math.max(...xs) - Math.min(...xs);
+      if (q === 0) { w0 = w; assert.ok(w0 >= 89 && w0 <= 151, `w0 ${w0}`); } else near(w, w0 * (1 - q / (n + 1)), 2);
+    });
   }
   assert.deepEqual([...counts].sort(), [3, 4, 5]);
+});
+
+test('advancePencil: a stack is drawn at an even pace, step by step, and is heard as a rustle', () => {
+  const base = seeded(31), rnd = (a, b) => (a === 0 && b === 1 ? 0.9 : base(a, b));
+  const m = pencilModel(1200, 3000, rnd);
+  m.limit = 1; m.spawn = 0; m.nextErase = 1e9;
+  const byDisc = [];
+  let ticks = 0, t = 0;
+  do {
+    const r = advancePencil(m, 1 / 60, rnd);
+    (byDisc[Math.floor(t / 0.45)] ||= []).push(r.lead);
+    t += 1 / 60; ticks += r.ticks;
+  } while (m.strokes.length);
+  assert.equal(ticks, 0);
+  assert.ok(byDisc.length >= 3);
+  // within a disc the pen keeps its pace (an upper, narrower disc is slower as a whole)
+  for (const d of byDisc) {
+    const inner = d.slice(1, -1), mean = inner.reduce((x, y) => x + y, 0) / inner.length;
+    assert.ok(mean > 0);
+    for (const v of inner) assert.ok(v > mean * 0.4 && v < mean * 1.8, `lead ${v} vs mean ${mean}`);
+  }
 });
 
 test('pencilModel: an empty sheet, the first figure due at 0.3 s, 14..18 figures to a sheet, the eraser at 6..9 s', () => {

@@ -11,6 +11,7 @@ const SHEET_MAX_SIDE = 8192;    // and its backing store no taller than this
 const SHEET_BUCKET = 512;       // the sheet's height goes up in steps of this many CSS px, as the host's canvas
 const HATCH_LINE = 0.05;        // s a hatching line takes
 const DISC = 0.45;              // s a disc of a stack takes
+const PIECE = 9;                // px, at most, of a piece of a disc's outline
 const EDGE = 80;                // px of the sweep's soft edge
 const TAU = Math.PI * 2;
 
@@ -95,12 +96,20 @@ export function figure(kind, x, y, rnd) {
     if (rnd(0, 1) < 0.4) hatch(ang + 1.3);
     return { segs, end: segs.length * HATCH_LINE, hatch: true };
   }
-  // a stack of 3..5 discs, narrower going up
+  // a stack of 3..5 discs, narrower going up; the pen goes round each disc from its top left corner in DISC seconds,
+  // in short, slightly shaky pieces
   const n = Math.min(5, 3 + Math.floor(rnd(0, 3))), w0 = rnd(90, 150), segs = [];
   for (let q = 0; q < n; q++) {
-    const ww = w0 * (1 - q / (n + 1)), x0 = x - ww / 2, y0 = y - q * 16, x1 = x0 + ww, y1 = y0 + 12, at = q * DISC;
-    segs.push({ x1: x0, y1: y0, x2: x1, y2: y0, at, k: 1 }, { x1, y1: y0, x2: x1, y2: y1, at, k: 1 },
-      { x1, y1, x2: x0, y2: y1, at, k: 1 }, { x1: x0, y1, x2: x0, y2: y0, at, k: 1 });
+    const ww = w0 * (1 - q / (n + 1)), x0 = x - ww / 2, y0 = y - q * 16, x1 = x0 + ww, y1 = y0 + 12;
+    const corners = [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]], pts = [[x0, y0]];
+    for (let c = 0; c < 4; c++) {
+      const [ax, ay] = corners[c], [bx, by] = corners[c + 1], k = Math.ceil(Math.hypot(bx - ax, by - ay) / PIECE);
+      for (let i = 1; i <= k; i++) {
+        const u = i / k, edge = i === k;   // the corners stay put, so the ring closes
+        pts.push([ax + (bx - ax) * u + (edge ? 0 : jitter(rnd, 1)), ay + (by - ay) * u + (edge ? 0 : jitter(rnd, 1))]);
+      }
+    }
+    for (const s of path(pts, DISC).segs) segs.push({ ...s, at: s.at + q * DISC });
   }
   return { segs, end: n * DISC };
 }
