@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { figure, pickKind, pencilModel, advancePencil, pencilScene, HATCH_VOICE, SHEET_MAX_PX } from '../static/js/live/pencil.js';
+import { figure, pickKind, pencilModel, advancePencil, pencilScene, SHEET_MAX_PX } from '../static/js/live/pencil.js';
 import { mount, unmount } from '../static/js/pages/etudes.js';
 
 const near = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) < e, `${a} vs ${b}`);
@@ -99,7 +99,7 @@ test('pencilModel: an empty sheet, the first figure due at 0.3 s, 14..18 figures
 });
 
 test('advancePencil: the first figure comes at 0.3 s, and the pen moves only while a figure is drawn', () => {
-  const rnd = seeded();
+  const rnd = seeded(2);   // a first figure that rustles (hatching ticks instead)
   const m = pencilModel(1200, 3000, rnd);
   let r = advancePencil(m, 0.29, rnd);
   assert.equal(m.strokes.length, 0);
@@ -413,23 +413,77 @@ test('advancePencil: the eraser picks a place the reader sees when there is one,
   assert.ok([100, 200, 300].includes(m.eraser.x0), `x0 ${m.eraser.x0}`);
 });
 
-test('advancePencil: hatching speaks at HATCH_VOICE of its pen speed, every other figure at full', () => {
-  assert.equal(HATCH_VOICE, 0.1);
-  assert.equal(figure('hatch', 500, 400, seeded()).voice, HATCH_VOICE);
-  for (const kind of ['curve', 'circle', 'scribble', 'stack']) assert.equal(figure(kind, 500, 400, seeded()).voice, 1, kind);
-  // a model whose every pick in [0, 1) is `pick`: the first figure is pickKind(pick)
-  const run = (pick) => {
-    const base = seeded(23), rnd = (a, b) => (a === 0 && b === 1 ? pick : base(a, b));
-    const m = pencilModel(1200, 3000, rnd);
-    m.limit = 1; m.spawn = 0; m.nextErase = 1e9;
-    let sum = advancePencil(m, 1 / 30, rnd).lead / 30;
-    const s = m.strokes[0];
-    while (m.strokes.length) sum += advancePencil(m, 1 / 30, rnd).lead / 30;
-    return { sum, len: s.lens.reduce((a, b) => a + b, 0) };
-  };
-  const h = run(0.7), c = run(0.1);
-  near(h.sum, HATCH_VOICE * h.len, 1e-6);
-  near(c.sum, c.len, 1e-6);
+// a model whose every pick in [0, 1) is `pick`: the first figure is pickKind(pick); one figure and no eraser
+const single = (pick, H = 3000) => {
+  const base = seeded(23), rnd = (a, b) => (a === 0 && b === 1 ? pick : base(a, b));
+  const m = pencilModel(1200, H, rnd);
+  m.limit = 1; m.spawn = 0; m.nextErase = 1e9;
+  return { m, rnd };
+};
+
+test('advancePencil: a hatching line ticks once, on the step it starts, and hatching adds nothing to the lead', () => {
+  const { m, rnd } = single(0.7);
+  let r = advancePencil(m, 1 / 30, rnd);
+  const s = m.strokes[0];
+  let ticks = 0;
+  for (;;) {
+    assert.equal(r.ticks, r.segs.length, 'a tick for each line that starts now');
+    assert.equal(r.lead, 0, 'no rustle under the hatching');
+    ticks += r.ticks;
+    if (!m.strokes.length) break;
+    r = advancePencil(m, 1 / 30, rnd);
+  }
+  assert.equal(ticks, s.segs.length);
+  // the other figures keep the rustle and do not tick
+  for (const pick of [0.1, 0.3, 0.5, 0.9]) {
+    const o = single(pick);
+    let lead = 0, t = 0;
+    do { const q = advancePencil(o.m, 1 / 30, o.rnd); lead += q.lead; t += q.ticks; } while (o.m.strokes.length);
+    assert.ok(lead > 0, `${pickKind(pick)} rustles`);
+    assert.equal(t, 0, `${pickKind(pick)} does not tick`);
+  }
+});
+
+test('advancePencil: a figure outside the band is silent, no lead and no tick, and sounds again in view', () => {
+  const here = { top: 5000, bottom: 5800 }, away = { top: 0, bottom: 800 };
+  for (const [pick, key] of [[0.1, 'lead'], [0.7, 'ticks']]) {
+    const { m, rnd } = single(pick, 8000);
+    advancePencil(m, 1 / 30, rnd, here);
+    assert.equal(m.strokes.length, 1);
+    let quiet = 0;
+    for (let i = 0; i < 4; i++) quiet += advancePencil(m, 1 / 30, rnd, away)[key];
+    assert.equal(quiet, 0, `${key} off screen`);
+    let loud = 0;
+    for (let i = 0; i < 20 && m.strokes.length; i++) loud += advancePencil(m, 1 / 30, rnd, here)[key];
+    assert.ok(loud > 0, `${key} in view`);
+  }
+});
+
+test('advancePencil: the eraser rubs silently outside the band; the sweep, the page tall, is heard anywhere', () => {
+  const rnd = seeded(2);
+  const m = pencilModel(1200, 8000, rnd);
+  m.spawn = 100; m.marks = [[100, 100], [200, 200], [300, 300], [400, 400]]; m.nextErase = 0.01;
+  const away = { top: 5000, bottom: 5800 };
+  let r = advancePencil(m, 1 / 30, rnd, away);
+  assert.ok(r.rub, 'it still rubs (and is drawn)');
+  assert.equal(r.rubSpeed, 0);
+  r = advancePencil(m, 1 / 30, rnd, away);
+  assert.equal(r.rubSpeed, 0);
+  r = advancePencil(m, 1 / 30, rnd, { top: 0, bottom: 800 });
+  assert.ok(r.rubSpeed > 0, 'in view it is heard');
+  const w = pencilModel(1200, 8000, rnd);
+  w.count = w.limit;
+  near(advancePencil(w, 1 / 30, rnd, away).rubSpeed, 1200 / 2.2);
+});
+
+test('pencilScene: onPen hears a tick for each hatching line', () => {
+  const heard = [];
+  const scene = pencilScene({ canvas: factory(), dpr: 1, onPen: (kind, v, dt) => heard.push([kind, v, dt]) });
+  scene.init(1200, 3000, seeded(104729));
+  for (let i = 0; i < 30 * 30; i++) scene.step(1 / 30, i / 30);
+  const ticks = heard.filter((h) => h[0] === 'tick');
+  assert.ok(ticks.length > 0, 'hatching ticks');
+  for (const t of ticks) assert.deepEqual(t, ['tick', 1, 1 / 30]);
 });
 
 test('pencilScene: a new init (a new width) gives a new clean sheet on the next step', () => {
@@ -449,7 +503,7 @@ test('pencilScene: a new init (a new width) gives a new clean sheet on the next 
 test('pencilScene: onPen hears the lead and the rub on every step', () => {
   const heard = [];
   const scene = pencilScene({ canvas: factory(), dpr: 1, onPen: (kind, speed, dt) => heard.push([kind, speed, dt]) });
-  scene.init(1200, 3000, seeded());
+  scene.init(1200, 3000, seeded(2));   // a first figure that rustles
   scene.step(0, 0);
   scene.step(0.31, 0.31);
   scene.step(0.1, 0.41);

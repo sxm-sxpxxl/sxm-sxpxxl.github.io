@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRustle } from '../static/js/sound/rustle.js';
+import { createRustle, HATCH_TICK } from '../static/js/sound/rustle.js';
 import { activeFrames } from '../static/js/sound/grains.js';
 import { gainOf, filterOf } from './helpers/fake-audio.mjs';
 import { seeded, stubAudio, settle } from './helpers/stand-in-audio.mjs';
@@ -236,4 +236,19 @@ test('Études: with reduced motion nothing moves, so the rustle is never fetched
 
 test('Études: without sound in ctx it mounts as before', () => {
   assert.doesNotThrow(() => { mount({ querySelectorAll: () => [] }, {}); unmount(); });
+});
+
+test('createRustle: a hatching tick of the pencil behind the page is one grain at HATCH_TICK, at the background\'s gain', async () => {
+  assert.equal(HATCH_TICK, 0.5);
+  const { a, r } = await ready();
+  r.pen('bg', 'lead', 665, 0.02);   // a rustle under way keeps what it gathered
+  assert.equal(r.pen('bg', 'tick', 1, 1 / 30), 1);
+  assert.equal(a.c.sources.length, 1);
+  const b = a.buffer, { norm } = activeFrames(b.getChannelData(0), b.sampleRate, b.duration);
+  near(peakOf(a.c.sources[0]), 0.5 * HATCH_TICK * norm * 0.4 * 0.5);
+  assert.equal(filterOf(a.c.sources[0]), null);
+  r.pen('bg', 'lead', 665, 0.02);
+  assert.equal(a.c.sources.length, 2);
+  r.stop();
+  assert.equal(r.pen('bg', 'tick', 1, 1 / 30), 0);
 });

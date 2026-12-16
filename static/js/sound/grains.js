@@ -44,6 +44,7 @@ function analysis(b) {
 // One voice of grains from the recording `name`. need() asks the engine for it (only while sound is wanted; asked
 // again later if it did not come); feed(level, dt) lets out the grains due in dt seconds, each
 // source → [low-pass] → gain → audio.out(); a pause (level or dt 0) drops what was gathered, as does reset().
+// one(level, opts) lets out a single grain now (a hatching line, say), through the same gates, leaving feed's count be.
 // stop() takes back the grains not started yet, and the voice is silent from then on.
 export function createGrains(audio, name, { rnd = Math.random } = {}) {
   let buf = null, an = null, loading = null, acc = 0, stopped = false;
@@ -76,6 +77,14 @@ export function createGrains(audio, name, { rnd = Math.random } = {}) {
     src.start(at, t0, len + 0.02);
   }
 
+  // the context and the output when a grain may sound now, else null
+  function ready() {
+    const c = !stopped && audio.live() ? audio.context() : null, out = c ? audio.out() : null;
+    if (!buf || !c || !out || !an.act.length) return null;
+    for (const w of waiting) if (w.at < c.currentTime - 1) waiting.delete(w);   // long started, whether onended came or not
+    return { c, out };
+  }
+
   return {
     need() {
       if (stopped || buf || loading || !audio.wanted()) return loading || Promise.resolve();
@@ -89,13 +98,20 @@ export function createGrains(audio, name, { rnd = Math.random } = {}) {
     },
     feed(level, dt, { gain = 1, rate = 1, lowpass = 0 } = {}) {
       if (stopped || !(dt > 0) || !(level > 0)) { acc = 0; return 0; }
-      const c = audio.live() ? audio.context() : null, out = c ? audio.out() : null;
-      if (!buf || !c || !out || !an.act.length) { acc = 0; return 0; }
-      for (const w of waiting) if (w.at < c.currentTime - 1) waiting.delete(w);   // long started, whether onended came or not
+      const r = ready();
+      if (!r) { acc = 0; return 0; }
+      const { c, out } = r;
       acc += dt * (RATE[0] + RATE[1] * level);
       let n = 0;
       while (acc >= 1) { acc -= 1; grain(c, out, level, { gain, rate, lowpass }); n++; }
       return n;
+    },
+    one(level, { gain = 1, rate = 1, lowpass = 0 } = {}) {
+      if (!(level > 0)) return 0;
+      const r = ready();
+      if (!r) return 0;
+      grain(r.c, r.out, level, { gain, rate, lowpass });
+      return 1;
     },
     reset() { acc = 0; },
     stop() {

@@ -171,3 +171,31 @@ test('createGrains: stop() takes back the grains that have not started yet, and 
   g.feed(1, 1);
   assert.equal(a.c.sources.length, 34);
 });
+
+test('createGrains: one(level) plays exactly one grain, leaves the accumulator alone, and keeps the gates', async () => {
+  const a = stubAudio(), g = createGrains(a, 'x', { rnd: seeded() });
+  await g.need();
+  g.feed(1, 0.02);   // 0.68 of a grain gathered
+  assert.equal(g.one(0.5, { gain: 0.2 }), 1);
+  assert.equal(a.c.sources.length, 1);
+  const b = a.buffer, { norm } = activeFrames(b.getChannelData(0), b.sampleRate, b.duration);
+  near(grainOf(a.c.sources[0]).peak, 0.5 * 0.5 * norm * 0.2);
+  g.feed(1, 0.02);
+  assert.equal(a.c.sources.length, 2, 'what feed gathered is still there');
+  g.one(1, { rate: 0.75, lowpass: 1200 });
+  const r = grainOf(a.c.sources[2]);
+  assert.ok(r.rate >= 0.94 * 0.75 - 1e-9 && r.rate <= 1.06 * 0.75 + 1e-9);
+  assert.equal(r.filter.frequency.value, 1200);
+  assert.equal(g.one(0), 0);
+  g.stop();
+  assert.equal(g.one(1), 0);
+  assert.equal(a.c.sources.length, 3);
+  const off = stubAudio({ live: false }), h = createGrains(off, 'x', { rnd: seeded() });
+  await h.need();
+  assert.equal(h.one(1), 0);
+  assert.equal(off.c.sources.length, 0);
+  const none = stubAudio({ buffer: null }), k = createGrains(none, 'x', { rnd: seeded() });
+  await k.need();
+  assert.equal(k.one(1), 0);
+  assert.equal(none.c.sources.length, 0);
+});

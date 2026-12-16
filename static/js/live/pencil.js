@@ -9,7 +9,6 @@ export const INK = '238,240,245';
 export const SHEET_MAX_PX = 8e6; // the sheet's pixels at most, as the host's canvas (MAX_AREA)
 const SHEET_MAX_SIDE = 8192;    // and its backing store no taller than this
 const SHEET_BUCKET = 512;       // the sheet's height goes up in steps of this many CSS px, as the host's canvas
-export const HATCH_VOICE = 0.1; // how loud hatching is heard against its pen speed (its lines come fast)
 const HATCH_LINE = 0.05;        // s a hatching line takes
 const DISC = 0.45;              // s a disc of a stack takes
 const EDGE = 80;                // px of the sweep's soft edge
@@ -55,13 +54,13 @@ export function clip(a, b, x0, y0, x1, y1) {
   return [[a[0] + t0 * dx, a[1] + t0 * dy], [a[0] + t1 * dx, a[1] + t1 * dy]];
 }
 
-// a figure at (x, y): its segments, each with the second from the figure's start when it is drawn, its length, and
-// its voice (how much of its pen speed is heard)
+// a figure at (x, y): its segments, each with the second from the figure's start when it is drawn, and its length;
+// hatching is marked `hatch` (each of its lines is heard as a tick, not as a rustle)
 export function figure(kind, x, y, rnd) {
   if (kind === 'curve') {
     const pts = bezierPts([x, y], [x + rnd(-220, 220), y + rnd(-130, 130)], [x + rnd(-220, 220), y + rnd(-130, 130)],
       [x + rnd(-280, 280), y + rnd(-70, 70)], 60);
-    return { ...path(pts, rnd(2.5, 4)), voice: 1 };
+    return path(pts, rnd(2.5, 4));
   }
   if (kind === 'circle') {
     const r = rnd(22, 70), pts = [];
@@ -69,7 +68,7 @@ export function figure(kind, x, y, rnd) {
       const a = -1.57 + i / 64 * 6.6;
       pts.push([x + Math.cos(a) * (r + jitter(rnd, 3)), y + Math.sin(a) * (r + jitter(rnd, 3))]);
     }
-    return { ...path(pts, rnd(2, 3)), voice: 1 };
+    return path(pts, rnd(2, 3));
   }
   if (kind === 'scribble') {   // a tight looping zig-zag
     const pts = [];
@@ -80,7 +79,7 @@ export function figure(kind, x, y, rnd) {
       cy += Math.sin(ang) * 6 + Math.cos(j * 1.1) * 4;
       pts.push([cx, cy]);
     }
-    return { ...path(pts, rnd(1.6, 2.6)), voice: 1 };
+    return path(pts, rnd(1.6, 2.6));
   }
   if (kind === 'hatch') {      // hatching in a box, sometimes cross-hatching
     const w = rnd(60, 150), h = rnd(40, 110), ang = rnd(-1.1, -0.4), gap = rnd(5, 8), segs = [];
@@ -94,7 +93,7 @@ export function figure(kind, x, y, rnd) {
     };
     hatch(ang);
     if (rnd(0, 1) < 0.4) hatch(ang + 1.3);
-    return { segs, end: segs.length * HATCH_LINE, voice: HATCH_VOICE };
+    return { segs, end: segs.length * HATCH_LINE, hatch: true };
   }
   // a stack of 3..5 discs, narrower going up
   const n = Math.min(5, 3 + Math.floor(rnd(0, 3))), w0 = rnd(90, 150), segs = [];
@@ -103,7 +102,7 @@ export function figure(kind, x, y, rnd) {
     segs.push({ x1: x0, y1: y0, x2: x1, y2: y0, at, k: 1 }, { x1, y1: y0, x2: x1, y2: y1, at, k: 1 },
       { x1, y1, x2: x0, y2: y1, at, k: 1 }, { x1: x0, y1, x2: x0, y2: y0, at, k: 1 });
   }
-  return { segs, end: n * DISC, voice: 1 };
+  return { segs, end: n * DISC };
 }
 
 const limitOf = (rnd) => Math.round(rnd(14, 18));
@@ -112,14 +111,17 @@ export function pencilModel(W, H, rnd) {
   return { W, H, strokes: [], spawn: 0.3, marks: [], eraser: null, nextErase: rnd(6, 9), fadeT: 0, count: 0, limit: limitOf(rnd), wipe: null };
 }
 
-// a stroke in progress: the figure, its age, how many segments are out, and how long the pen spends on each
+// a stroke in progress: the figure, its age, how many segments are out, how long the pen spends on each, and how far
+// up and down it reaches
 function startStroke(f) {
+  let top = Infinity, bottom = -Infinity;
+  for (const s of f.segs) { top = Math.min(top, s.y1, s.y2); bottom = Math.max(bottom, s.y1, s.y2); }
   const spans = f.segs.map((s, i) => {
     let j = i + 1;
     while (j < f.segs.length && f.segs[j].at === s.at) j++;
     return (j < f.segs.length ? f.segs[j].at : f.end) - s.at;
   });
-  return { ...f, spans, lens: f.segs.map((s) => Math.hypot(s.x2 - s.x1, s.y2 - s.y1)), age: 0, i: 0 };
+  return { ...f, spans, top, bottom, lens: f.segs.map((s) => Math.hypot(s.x2 - s.x1, s.y2 - s.y1)), age: 0, i: 0 };
 }
 
 // how far the pen has gone along a stroke at `age`: a segment is drawn over the time until the next one
@@ -139,11 +141,14 @@ const rubAt = (e, t) => {
 };
 
 // One step of `dt` seconds. Returns the segments to draw on the sheet now, where the eraser rubs, how far the sweep
-// has got, whether the sheet fades, and the speeds of the pen (px/s drawn, weighed by each figure's voice) and of the
-// eraser or the sweep. `band` ({ top, bottom }, page px) is the part of the page in the window: new figures come in it
-// and the eraser prefers places in it; with no band figures come near the top of the page.
+// has got, whether the sheet fades, the speeds of the pen (px/s drawn) and of the eraser or the sweep, and `ticks`, the
+// hatching lines that start now (each is heard on its own; hatching adds nothing to the pen's speed).
+// `band` ({ top, bottom }, page px) is the part of the page in the window: new figures come in it, the eraser prefers
+// places in it, and only what is in it is heard (the sweep spans the page and is always heard). With no band figures
+// come near the top of the page and everything is heard.
 export function advancePencil(m, dt, rnd, band) {
-  const out = { segs: [], rub: null, wipe: null, fade: false, lead: 0, rubSpeed: 0 };
+  const out = { segs: [], rub: null, wipe: null, fade: false, lead: 0, rubSpeed: 0, ticks: 0 };
+  const inView = (top, bottom) => !band || (bottom >= band.top && top <= band.bottom);
   m.spawn -= dt;
   // once the sheet holds enough figures, a soft sweep wipes it clean and drawing starts over
   if (!m.wipe && m.count >= m.limit && !m.strokes.length) { m.wipe = { x: -EDGE, speed: m.W / 2.2 }; m.eraser = null; }
@@ -166,10 +171,13 @@ export function advancePencil(m, dt, rnd, band) {
   }
   let pen = 0;
   m.strokes = m.strokes.filter((s) => {
-    const before = drawn(s, s.age);
+    const before = drawn(s, s.age), heard = inView(s.top, s.bottom);
     s.age += dt;
-    pen += s.voice * (drawn(s, s.age) - before);
-    for (; s.i < s.segs.length && s.segs[s.i].at <= s.age; s.i++) out.segs.push(s.segs[s.i]);
+    if (heard && !s.hatch) pen += drawn(s, s.age) - before;
+    for (; s.i < s.segs.length && s.segs[s.i].at <= s.age; s.i++) {
+      out.segs.push(s.segs[s.i]);
+      if (heard && s.hatch) out.ticks++;
+    }
     return s.age < s.end;
   });
   if (dt > 0) out.lead = pen / dt;
@@ -187,7 +195,7 @@ export function advancePencil(m, dt, rnd, band) {
     e.t += dt;
     const b = rubAt(e, e.t);
     out.rub = { x: b.x, y: b.y, ang: e.ang };
-    if (dt > 0) out.rubSpeed = Math.hypot(b.x - a.x, b.y - a.y) / dt;
+    if (dt > 0 && inView(b.y, b.y)) out.rubSpeed = Math.hypot(b.x - a.x, b.y - a.y) / dt;
     if (e.t >= e.dur) m.eraser = null;
   }
   // a very slow fade, so the sheet never fills up
@@ -216,7 +224,7 @@ export function dotTile(canvas) {
 }
 
 // `canvas(w, h)` makes an off-screen canvas (ctx.live.canvas); `onPen(kind, speed, dt)` hears the pen ('lead') and the
-// eraser or the sweep ('rub') on every step; `view()` gives the part of the page in the window, { top, bottom } in the
+// eraser or the sweep ('rub') on every step, and onPen('tick', 1, dt) each hatching line as it starts; `view()` gives the part of the page in the window, { top, bottom } in the
 // canvas's CSS px. The sheet is made on the first step, not in init: init runs at mount, under the boot screen too,
 // and the host takes no steps until the boot is over.
 // The host inits only on a new width; a taller or shorter page reaches the scene through draw(g, W, H), and the sheet
@@ -277,7 +285,10 @@ export function pencilScene({ canvas, dpr = 1, onPen, rnd, view }) {
         out(rg, rub.x - 26, rub.y - 26, 52, 52);
       }
       if (s.fade) out('rgba(0,0,0,.012)', 0, 0, sw, sh);
-      if (onPen) { onPen('lead', s.lead, dt); onPen('rub', s.rubSpeed, dt); }
+      if (onPen) {
+        onPen('lead', s.lead, dt); onPen('rub', s.rubSpeed, dt);
+        for (let i = 0; i < s.ticks; i++) onPen('tick', 1, dt);
+      }
     },
     draw(g, W, H) {
       // the dotted paper, the drawing, the eraser itself
