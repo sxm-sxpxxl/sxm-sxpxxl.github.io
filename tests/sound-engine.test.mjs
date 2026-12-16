@@ -19,7 +19,7 @@ function setup({ stored = null, getThrows = false, setThrows = false, seconds = 
   let contexts = 0;
   const audio = createSound({
     createContext: () => { contexts++; return ctx; },
-    fetchBytes: async (url) => { fetches.push(url); return bytesFor(seconds); },
+    fetchBytes: async (url) => { fetches.push(url); return bytesFor(url.includes('/ui-') || url.includes('neon') ? 0.5 : seconds); },
     storage, timers, files: URLS,
   });
   return { audio, ctx, timers, fetches, sets, contexts: () => contexts };
@@ -31,6 +31,8 @@ async function started(opts, theme = 'sxm') {
   await flush();
   return t;
 }
+// decodes of themes only (the samples are 0.5 s long, themes 5 s)
+const themeDecodes = (t) => t.ctx.decodeCalls.filter((c) => c.duration === 5).length;
 const trio = (log) => log.map((e) => [e.type, e.value, e.time]);
 
 test('THEME_OF maps tabs to theme files', () => {
@@ -77,7 +79,7 @@ test('gesture starts the current theme and fades the master in', async () => {
   assert.equal(g.out[0], master);
   // then every theme is fetched once, compressed
   for (const u of Object.values(URLS.theme)) assert.equal(t.fetches.filter((x) => x === u).length, 1, u);
-  assert.equal(t.ctx.decodeCalls.length, 1);
+  assert.equal(themeDecodes(t), 1);
 });
 
 test('a gesture the browser did not honour leaves the context suspended; the next one tries again', async () => {
@@ -193,13 +195,13 @@ test('a theme comes back at its offset', async () => {
 
 test('only sounding themes stay decoded', async () => {
   const t = await started();
-  assert.equal(t.ctx.decodeCalls.length, 1);
+  assert.equal(themeDecodes(t), 1);
   t.audio.theme('etudes'); await flush();
-  assert.equal(t.ctx.decodeCalls.length, 2);
+  assert.equal(themeDecodes(t), 2);
   t.timers.run(1600);                     // sxm has gone: its AudioBuffer is let go
   const fetched = t.fetches.length;
   t.audio.theme('sxm'); await flush();
-  assert.equal(t.ctx.decodeCalls.length, 3, 'decoded again from a copy of the bytes');
+  assert.equal(themeDecodes(t), 3, 'decoded again from a copy of the bytes');
   assert.equal(t.fetches.length, fetched, 'the bytes are kept, nothing fetched again');
 });
 
@@ -208,7 +210,7 @@ test('a theme still fading out is not decoded again when it comes back', async (
   t.audio.theme('etudes'); await flush();
   t.timers.run(800);
   t.audio.theme('sxm'); await flush();    // back mid-fade: uses the live source, no decode
-  assert.equal(t.ctx.decodeCalls.length, 2);
+  assert.equal(themeDecodes(t), 2);
 });
 
 test('hold keeps the theme back until release', async () => {
@@ -222,7 +224,7 @@ test('hold keeps the theme back until release', async () => {
   assert.equal(t.ctx.sources.length, 0);
   t.audio.hold(false); await flush();
   assert.equal(t.ctx.sources.length, 1);
-  assert.equal(t.ctx.decodeCalls.length, 1);   // only the latest theme
+  assert.equal(themeDecodes(t), 1);   // only the latest theme
 });
 
 test('preview muffles the other theme and ducks the playing one', async () => {
@@ -336,7 +338,7 @@ test('sample downloads and decodes once, then comes from the cache', async () =>
   const a = await t.audio.sample('ui-tab'), b = await t.audio.sample('ui-tab');
   assert.equal(a, b);
   assert.equal(t.fetches.filter((u) => u === URLS.sample['ui-tab']).length, 1);
-  assert.equal(t.ctx.decodeCalls.length, 2);   // the theme and the sample
+  assert.equal(t.ctx.decodeCalls.length, 3);   // the theme, ui-tab and ui-click (warmed at the gesture)
   assert.equal(await t.audio.sample('nope'), null);
 });
 
@@ -347,7 +349,7 @@ test('sample asked before the gesture waits for the context', async () => {
   await flush();
   assert.equal(got, undefined);
   t.audio.gesture(); await flush();
-  assert.equal(got.duration, 5);
+  assert.equal(got.duration, 0.5);
 });
 
 test('decodeAudioData in the callback form works too', async () => {
@@ -363,7 +365,7 @@ test('a sample that fails to decode gives null and one warning', async () => {
   try {
     const t = await started();
     t.ctx.decodeMode = 'fail';
-    assert.equal(await t.audio.sample('ui-tab'), null);
+    assert.equal(await t.audio.sample('neon-crackle'), null);
     assert.equal(warns.length, 1);
   } finally { console.warn = realWarn; }
 });
@@ -403,12 +405,73 @@ test('play does nothing while not live, and drops a sample that is not decoded y
   t.audio.play('ui-tab');
   assert.equal(t.ctx.sources.length, 0);
   t.audio.gesture(); await flush();
-  t.audio.play('ui-click');              // not decoded yet: loaded for next time, not played late
+  t.audio.play('neon-crackle');          // not decoded yet: loaded for next time, not played late
   assert.equal(t.ctx.sources.length, 0);
-  await t.audio.sample('ui-click');
-  t.audio.play('ui-click');
+  await t.audio.sample('neon-crackle');
+  t.audio.play('neon-crackle');
   assert.equal(t.ctx.sources.length, 1);
   t.audio.toggle();
-  t.audio.play('ui-click');
+  t.audio.play('neon-crackle');
   assert.equal(t.ctx.sources.length, 1);
+});
+
+test('A to B to A decodes only two themes in all', async () => {
+  const t = await started();
+  t.ctx.advance(2);
+  t.audio.theme('etudes'); await flush();
+  t.ctx.advance(0.5);
+  t.audio.theme('sxm'); await flush();
+  t.timers.run(5000);
+  assert.equal(themeDecodes(t), 2);
+});
+
+for (const mode of ['fail', 'manual']) {
+  test(`leaving a theme before it sounded gives no warning (decode ${mode})`, async () => {
+    const warns = [], realWarn = console.warn;
+    console.warn = (...a) => warns.push(a);
+    try {
+      const t = await started();
+      t.ctx.advance(2);
+      t.ctx.decodeMode = mode;
+      t.audio.theme('etudes'); t.audio.theme('sxm'); await flush();
+      t.timers.run(10000); await flush();
+      assert.deepEqual(warns, []);
+      assert.equal(gainOf(t.ctx.sources[0]).gain.value, 1);
+    } finally { console.warn = realWarn; }
+  });
+}
+
+test('the wall ducks every audible theme, also while a switch is pending', async () => {
+  const t = await started();
+  t.ctx.advance(2);
+  const ga = gainOf(t.ctx.sources[0]);
+  t.ctx.decodeMode = 'manual';
+  t.audio.theme('etudes'); await flush();       // etudes pending, sxm still the only voice
+  t.audio.preview('base'); await flush();
+  assert.deepEqual(trio(ga.gain.log.slice(2)), [['set', 1, 2], ['linear', 0.45, 2.4]]);
+  t.ctx.pendingDecodes[0].resolve(); await flush();   // etudes decodes while the wall is up
+  assert.equal(t.ctx.sources.length, 2);
+  const gb = gainOf(t.ctx.sources[1]);
+  assert.deepEqual(trio(gb.gain.log), [['set', 0, 2], ['linear', 0.45, 3.6]]);
+  t.ctx.advance(1);
+  t.audio.endPreview();
+  const up = gb.gain.log.at(-1);
+  assert.deepEqual([up.type, up.value], ['linear', 1]); near(up.time, 3 + 0.6);
+});
+
+test('the first gesture warms the two interface samples', async () => {
+  const t = await started();
+  assert.ok(t.fetches.includes(URLS.sample['ui-tab']));
+  assert.ok(t.fetches.includes(URLS.sample['ui-click']));
+  assert.ok(!t.fetches.includes(URLS.sample['neon-crackle']));
+});
+
+test('a sample still waiting for a context gives null when sound is turned off', async () => {
+  const t = setup();
+  let got;
+  t.audio.sample('ui-tab').then((b) => { got = b; });
+  await flush();
+  assert.equal(got, undefined);
+  t.audio.toggle(); await flush();
+  assert.equal(got, null);
 });

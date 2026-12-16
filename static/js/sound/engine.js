@@ -108,7 +108,9 @@ export function createSound({ createContext, fetchBytes, storage, timers, files 
     P.leaving = true;
     P.stopT = timers.set(() => finish(P), Math.round(dur * 1000));
   }
-  function settle(P) { muffle(P, false, FADE); vol(P, 1, FADE); }
+  // while the wall is up the playing voices stay ducked, so a theme that comes in now settles at the ducked level
+  function settle(P) { muffle(P, false, FADE); vol(P, wall.P ? DUCK : 1, FADE); }
+  const audible = () => active.filter((Q) => Q.src && !Q.leaving);
   function enter(P) {   // resolves once the theme really sounds
     if (P.src) { revive(P); settle(P); return Promise.resolve(); }
     return decoded(P).then((buffer) => {
@@ -124,7 +126,7 @@ export function createSound({ createContext, fetchBytes, storage, timers, files 
     if (!P) return;
     if (wall.P === P) wall.P = null; else endPreview();   // a click on the tab opens the wall
     if (cur === P) return;
-    if (cur && !cur.src) cur.want = false;                // a theme that never got to sound is called off
+    if (cur && !cur.src) { cur.want = false; timers.clear(cur.swapT); cur.swapT = null; }   // never got to sound: called off
     cur = P; P.want = true; P.warned = false;
     if (!active.includes(P)) active.push(P);
     let done = false;
@@ -137,11 +139,11 @@ export function createSound({ createContext, fetchBytes, storage, timers, files 
     };
     timers.clear(P.swapT);
     P.swapT = timers.set(() => {
-      if (!P.src && !P.warned) { P.warned = true; warn('theme ' + P.name + ' did not sound in 10 s'); }
+      if (P.want && !P.src && !P.warned) { P.warned = true; warn('theme ' + P.name + ' did not sound in 10 s'); }
       swap();
     }, GIVE_UP_MS);
     // a theme that cannot load or decode only warns: the old one is let go by the 10 s timer, the site stays silent
-    enter(P).then(swap, (e) => { if (!P.warned) { P.warned = true; warn('theme ' + P.name, e); } });
+    enter(P).then(swap, (e) => { if (P.want && !P.warned) { P.warned = true; warn('theme ' + P.name, e); } });
   }
   function stopAll() {
     wall.P = null;
@@ -156,7 +158,7 @@ export function createSound({ createContext, fetchBytes, storage, timers, files 
     if (!P || P === cur || wall.P === P) return;
     endPreview();
     wall.P = P;
-    if (cur) vol(cur, DUCK, DUCK_IN);
+    audible().forEach((Q) => vol(Q, DUCK, DUCK_IN));
     decoded(P).then((buffer) => {
       if (wall.P !== P) { release(P); return; }
       if (!P.src) startBuf(P, buffer, true); else { revive(P); }
@@ -168,7 +170,7 @@ export function createSound({ createContext, fetchBytes, storage, timers, files 
     const P = wall.P; wall.P = null;
     if (!P) return;
     if (P !== cur) leave(P, WALL_OUT);
-    if (cur) vol(cur, 1, WALL_OUT);
+    audible().forEach((Q) => vol(Q, 1, WALL_OUT));
   }
 
   // ---- the context ----
@@ -188,6 +190,7 @@ export function createSound({ createContext, fetchBytes, storage, timers, files 
       emit();
       if (!held && curName) play(curName);
       themeNames.forEach(prefetch);
+      ['ui-tab', 'ui-click'].forEach((n) => audio.sample(n));   // warm, so the first click is heard
     }).catch(() => {});
   }
 
@@ -205,6 +208,7 @@ export function createSound({ createContext, fetchBytes, storage, timers, files 
         start();
       } else {
         // everything fades with the master for 0.6 s, then the sources are stopped
+        for (const r of ctxWaiters.splice(0)) r(null);   // a sample still waiting for a context gives up: null
         if (ctx) ramp(master.gain, 0, MASTER_OUT);
         stopAll();
         live = false;
@@ -227,7 +231,7 @@ export function createSound({ createContext, fetchBytes, storage, timers, files 
     out: () => master,
 
     // Short recordings: downloaded and decoded once. Before the first gesture there is no context to decode with,
-    // so the bytes are fetched and the decode waits for the context. Resolves null when sound is off, the name is
+    // so the bytes are fetched and the decode waits for the first live gesture (or resolves null if sound is turned off first). Resolves null when sound is off, the name is
     // unknown or the file fails (one warning).
     sample(name) {
       const url = files.sample && files.sample[name];
@@ -239,6 +243,7 @@ export function createSound({ createContext, fetchBytes, storage, timers, files 
         try {
           const bytes = await load(url);
           const c = ctx || await new Promise((r) => ctxWaiters.push(r));
+          if (!c) { delete samples[name]; return null; }
           S.buffer = await decode(bytes);
           return S.buffer;
         } catch (e) {
