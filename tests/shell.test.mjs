@@ -155,6 +155,11 @@ test('the handle in the header is a span the boot types into, the log is in the 
   assert.doesNotMatch(page, /\bhidden\b|display:\s*none/);
 });
 
+test('app.js starts the boot exactly once', () => {
+  const src = readFileSync(new URL('../static/js/app.js', import.meta.url), 'utf8');
+  assert.equal([...src.matchAll(/\brunBoot\(/g)].length, 1);
+});
+
 test('the tab transitions of the boot are scoped, so the phone menu keeps its own', () => {
   const css = readOut('main.css');
   assert.doesNotMatch(css, /(^|\})\.tab,\.snd\{transition/);
