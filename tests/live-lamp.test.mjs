@@ -94,3 +94,17 @@ test('about mounts the lamp and unmount takes it away', () => {
   assert.doesNotThrow(() => mount({}, {}), 'a page without the live host still mounts');
   unmount();
 });
+
+test('a resize before the first step re-centres the lamp, one after steps keeps its place', () => {
+  const lampX = (scene, W) => { const g = fakeCtx(); scene.draw(g, W, 3000); return g.grads[0].a[0]; };
+  const still = lampScene({ pointer: () => null, canvas: () => fakeCanvas(), rnd: seeded() });
+  still.init(1000, 3000);
+  still.init(600, 3000);
+  assert.equal(lampX(still, 600), 300);
+  const moved = lampScene({ pointer: () => ({ x: 100, y: 800, idle: 0 }), canvas: () => fakeCanvas(), rnd: seeded() });
+  moved.init(1000, 3000);
+  moved.step(0.1, 0.1);
+  const before = lampX(moved, 1000);
+  moved.init(600, 3000);
+  assert.equal(lampX(moved, 600), before);
+});

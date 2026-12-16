@@ -21,18 +21,17 @@ export function followStep(f, target, dt) {
 
 // `pointer()` is the mouse (null without one); `canvas(w, h)` makes an off-screen canvas (ctx.live.canvas)
 export function lampScene({ pointer, canvas, rnd }) {
-  let tile = null, r = rnd, W = 0, t = 0;
+  let tile = null, r = rnd, W = 0, stepped = false;
   const f = { x: 0, y: 0 };
   return {
     init(w, h, hostRnd) {
       if (!r) r = hostRnd;
-      const first = !W;
       W = w;
-      if (first) Object.assign(f, lampTarget(0, w, null));   // the light stands at (W/2, 300): the still frame, too
+      if (!stepped) Object.assign(f, lampTarget(0, w, null));   // until it has moved the light stands at (W/2, 300), after a resize too
     },
     step(dt, time) {
-      t = time;
-      followStep(f, lampTarget(t, W, pointer ? pointer() : null), dt);
+      stepped = true;
+      followStep(f, lampTarget(time, W, pointer ? pointer() : null), dt);
     },
     draw(g, w, h) {
       const grad = g.createRadialGradient(f.x, f.y, 0, f.x, f.y, RADIUS);
