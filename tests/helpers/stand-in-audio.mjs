@@ -26,8 +26,8 @@ export function stubAudio({ wanted = true, live = true, buffer = standIn() } = {
     c, master, on: wanted, isLive: live, buffer, asked: [], subs: new Set(),
     wanted: () => a.on,
     live: () => a.isLive,
-    context: () => (a.isLive ? c : null),
-    out: () => (a.isLive ? master : null),
+    context: () => c,   // like the engine after the first gesture: the context stays when sound goes off
+    out: () => master,
     sample(name) { a.asked.push(name); return Promise.resolve(a.on ? a.buffer : null); },
     subscribe(fn) { a.subs.add(fn); return () => a.subs.delete(fn); },
     emit() { for (const fn of [...a.subs]) fn({ wanted: a.on, live: a.isLive }); },

@@ -122,6 +122,9 @@ test('createGrains: nothing sounds before sound is live or before the recording 
   a.isLive = true;
   g.feed(1, 1);
   assert.equal(a.c.sources.length, 34);
+  a.isLive = false;   // sound turned off: the context is still there, the grains are not
+  g.feed(1, 1);
+  assert.equal(a.c.sources.length, 34);
   // a recording that is not there (an unknown name: sample() gives null) stays silent, and need() asks again later
   const n = stubAudio({ buffer: null }), h = createGrains(n, 'pencil-rustle', { rnd: seeded() });
   await h.need();
