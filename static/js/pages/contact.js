@@ -103,7 +103,8 @@ export function mount(root, ctx) {
     refreshType();
     const url = new URL(location.href);
     url.searchParams.set('product', product);
-    history.replaceState(history.state, '', url); // the router is not involved: same page, same tab
+    history.replaceState(history.state, '', url); // same page, same tab; the router only needs to know the new address
+    if (ctx.sync) ctx.sync(url.href);
     announce();
   };
   for (const s of prodSpans) press(s, () => switchTo(s.dataset.p));

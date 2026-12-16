@@ -56,7 +56,7 @@ const liveHost = createLiveHost({
 watchSize(liveHost, { container: px, ResizeObserver: window.ResizeObserver, win: window, fonts: document.fonts }); // the page grows or shrinks: refit and redraw in that frame
 const mouse = trackPointer(window, () => performance.now(), () => px.getBoundingClientRect());
 const live = { use: liveHost.use, pointer: mouse.pointer };
-const mounter = createMounter({ load, root: page, context: (route) => makeContext(window, route, audio, live, neonSound) });
+const mounter = createMounter({ load, root: page, context: (route) => ({ ...makeContext(window, route, audio, live, neonSound), sync: (href) => router.sync(href) }) });
 
 async function fetchPage(path, signal) {
   const res = await fetch(path, { signal });

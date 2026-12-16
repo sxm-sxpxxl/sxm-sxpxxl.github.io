@@ -49,25 +49,31 @@ export function mount(root, ctx) {
     folder.settle(); // a motion still running ends where it was going; the heights below are measured from that
     const prev = prods.find((p) => p.classList.contains('open'));
     const pbPrev = prev && prev.querySelector('.pb'), pbNext = prod.querySelector('.pb');
-    const prevH = pbPrev ? pbPrev.offsetHeight : 0;
+    const prevH = pbPrev ? pbPrev.scrollHeight : 0;
     for (const p of prods) p.classList.toggle('open', p === prod);
     sync();
     if (!animated || !pbNext || typeof pbNext.animate !== 'function') return;
-    const plan = foldPlan(prevH, pbNext.offsetHeight, ctx.reducedMotion);
+    const plan = foldPlan(prevH, pbNext.scrollHeight, ctx.reducedMotion);
+    const motions = [];
     clip(pbNext);
-    folder.play(pbNext, plan.open.keyframes, plan.open.options, unclip(pbNext, prod));
+    motions.push({ el: pbNext, keyframes: plan.open.keyframes, options: plan.open.options, done: unclip(pbNext, prod) });
     if (pbPrev && prevH) {
       prev.classList.add('folding');
       clip(pbPrev);
-      folder.play(pbPrev, plan.close.keyframes, plan.close.options, unclip(pbPrev, prev));
+      motions.push({ el: pbPrev, keyframes: plan.close.keyframes, options: plan.close.options, done: unclip(pbPrev, prev) });
     }
+    folder.run(motions); // both start together; the settle() above already ended the earlier ones
   };
   // the product that was clicked is in the address; the router is not involved: same page, same tab
   const pick = (prod) => {
     if (prod.classList.contains('open')) return;
     openProd(prod, true);
     const win = root.ownerDocument.defaultView;
-    if (win && win.history && win.location) win.history.replaceState(win.history.state, '', `${win.location.pathname}${win.location.search}#${encodeURIComponent(prod.dataset.key)}`);
+    if (win && win.history && win.location) {
+      const href = `${win.location.pathname}${win.location.search}#${encodeURIComponent(prod.dataset.key)}`;
+      win.history.replaceState(win.history.state, '', href);
+      if (ctx.sync) ctx.sync(href); // the router's idea of the current address follows
+    }
   };
   sync();
   // /#ui-factory: that product, open, in view. Any other hash does nothing (false).

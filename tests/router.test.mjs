@@ -103,3 +103,13 @@ test('a click on the open header tab without a hash is silent, the others naviga
   assert.equal(isOpenTabClick('sxm', 'sxm', '/', O), true);
   assert.equal(isOpenTabClick('contact', 'contact', 'https://elsewhere.test/contact/', O), false);
 });
+
+test('sync(href): an address changed in place becomes the current one', async () => {
+  const { router, log } = recorder('/');
+  router.sync(O + '/#ui-factory');
+  await router.go(O + '/#ui-factory');   // same as now: not a change of hash
+  assert.deepEqual(log.same, [['#ui-factory', false]]);
+  router.sync(O + '/elsewhere/');        // not a page of this site: ignored
+  await router.go(O + '/#x');
+  assert.deepEqual(log.fetched, []);
+});

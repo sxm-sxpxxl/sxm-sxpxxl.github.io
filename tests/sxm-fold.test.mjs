@@ -65,9 +65,10 @@ function el(extra = {}) {
   };
 }
 function setup({ hash = '', reducedMotion = false } = {}) {
-  const anims = [], replaced = [];
+  const anims = [], replaced = [], synced = [];
   const mk = (key, h, open) => {
-    const pb = el({ offsetHeight: h, animate(kf, opts) { const a = { kf, opts, done: false, finish() { a.done = true; }, finished: new Promise(() => {}) }; anims.push({ pb, a }); return a; } });
+    const pb = el({ scrollHeight: h, offsetHeight: 0, animate(kf, opts) { const a = { kf, opts, done: false, finish() { a.done = true; }, finished: null };
+      a.finished = new Promise((r) => { a.end = r; }); anims.push({ pb, a }); return a; } });
     const ph = el();
     const p = el({ scrollIntoView() {}, querySelector: (q) => (q === '.ph' ? ph : q === '.pb' ? pb : null) });
     p.dataset.key = key; p.ph = ph; p.pb = pb; if (open) p.classList.add('open');
@@ -79,7 +80,7 @@ function setup({ hash = '', reducedMotion = false } = {}) {
   const doc = { ...el(), defaultView: win, getElementById: () => null };
   const root = el({ ownerDocument: doc, closest: () => null,
     querySelector: (q) => (q === '#lb' ? lb : null), querySelectorAll: (q) => (q === '.prod' ? prods : []) });
-  return { root, prods, anims, replaced, ctx: { live: null, hash, reducedMotion }, doc };
+  return { root, prods, anims, replaced, synced, ctx: { live: null, hash, reducedMotion, sync: (h) => synced.push(h) }, doc };
 }
 const open = (p) => p.classList.contains('open');
 
@@ -120,10 +121,36 @@ test('sxm: the click puts /#key into the address with replaceState; opening by h
   s.prods[2].ph.fire('click');
   assert.equal(s.replaced.length, 1);
   assert.deepEqual(s.replaced[0], ['s', '', '/?x=1#three']);
+  assert.deepEqual(s.synced, ['/?x=1#three']);
   unmount();
   const t = setup({ hash: '#two' });
   mount(t.root, t.ctx);
   assert.deepEqual(t.prods.map(open), [false, true, false]);
   assert.equal(t.anims.length, 0); assert.equal(t.replaced.length, 0);
+  unmount();
+});
+
+test('sxm: both motions of one click run together; only the next click finishes them', async () => {
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  const s = setup();
+  mount(s.root, s.ctx);
+  s.prods[1].ph.fire('click');
+  assert.equal(s.anims.length, 2);
+  assert.ok(s.anims.every((x) => !x.a.done), 'neither motion is finished by the click that started them');
+  s.prods[2].ph.fire('click');
+  assert.ok(s.anims.slice(0, 2).every((x) => x.a.done));
+  assert.ok(s.anims.slice(2).every((x) => !x.a.done));
+  unmount();
+});
+test('sxm: the natural end of the motions clears folding, overflow and box-sizing', async () => {
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  const s = setup();
+  mount(s.root, s.ctx);
+  s.prods[1].ph.fire('click');
+  assert.equal(s.prods[0].pb.style.overflow, 'hidden');
+  s.anims.forEach((x) => x.a.end());
+  await tick();
+  assert.equal(s.prods[0].classList.contains('folding'), false);
+  for (const p of s.prods.slice(0, 2)) { assert.equal(p.pb.style.overflow, ''); assert.equal(p.pb.style.boxSizing, ''); }
   unmount();
 });

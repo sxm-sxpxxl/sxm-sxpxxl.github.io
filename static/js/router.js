@@ -28,6 +28,8 @@ export function createRouter({ origin, fetchPage, render, onSamePage = () => {},
   let pending = null;
   let here = start && routeOf(start, origin);
   return {
+    // a page changed its own address with replaceState: the router's current address follows
+    sync(href) { const route = routeOf(href, origin); if (route) here = route; },
     async go(href, { push = true } = {}) {
       const route = routeOf(href, origin);
       if (!route) throw new Error(`not a page of this site: ${href}`);

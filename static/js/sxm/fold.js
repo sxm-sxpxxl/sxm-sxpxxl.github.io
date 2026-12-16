@@ -31,8 +31,8 @@ export function foldPlan(prevH, nextH, reduced) {
   };
 }
 
-// play(el, keyframes, options, done) starts a motion; the next play() first brings every running motion to its end
-// (finish() plus its done()), so only the newest motion is ever running. settle() does just that.
+// run([{ el, keyframes, options, done }, ...]) first brings every running motion to its end (finish() plus its done()),
+// then starts all of these together, so only the newest click's motions are ever running. settle() does just the first part.
 export function createFolder({ animate }) {
   let running = [];
   const settle = () => {
@@ -41,8 +41,7 @@ export function createFolder({ animate }) {
       r.fin();
     }
   };
-  const play = (el, keyframes, options, done) => {
-    settle();
+  const start = ({ el, keyframes, options, done }) => {
     const anim = animate(el, keyframes, options);
     let over = false;
     const fin = () => {
@@ -55,5 +54,7 @@ export function createFolder({ animate }) {
     if (anim.finished) anim.finished.then(fin, fin);
     return anim;
   };
-  return { play, settle, busy: () => running.length > 0 };
+  const run = (motions) => { settle(); return motions.map(start); };
+  const play = (el, keyframes, options, done) => run([{ el, keyframes, options, done }])[0];
+  return { run, play, settle, busy: () => running.length > 0 };
 }
