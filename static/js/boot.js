@@ -96,6 +96,9 @@ const realTimers = { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTi
 export function runBoot(doc, audio, { reduced = false, timers = realTimers, rnd = Math.random, crackle = sparks } = {}) {
   const root = doc.documentElement;
   root.classList.add('booting');                // tells the head's fail-safe that the script is running
+  const win = doc.defaultView;                  // the page stays at the top while it boots (no anchor jump, no scrollIntoView)
+  const top = () => win.scrollTo(0, 0);
+  if (win) { top(); win.addEventListener('scroll', top); }
 
   const typed = doc.getElementById('typed'), log = doc.getElementById('bootlog'), sndEl = doc.getElementById('snd');
   const tabEls = [...doc.querySelectorAll('.bar .tab[data-p]')];
@@ -142,6 +145,8 @@ export function runBoot(doc, audio, { reduced = false, timers = realTimers, rnd 
     typed.textContent = HANDLE;
     const clear = () => { log.replaceChildren(); [...tabEls, sndEl].forEach((el) => el && el.classList.remove('tube')); };
     root.classList.remove('boot', 'booting');
+    if (win) win.removeEventListener('scroll', top);
+    if (doc.dispatchEvent) doc.dispatchEvent(new Event('bootend'));   // a page that waited to scroll to its hash does it now
     if (!reveal) { clear(); return; }
     root.classList.add('reveal');
     const el = lit(tab);

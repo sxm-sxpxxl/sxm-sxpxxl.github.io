@@ -377,6 +377,29 @@ test('runBoot: the handle starts empty (only javascript clears it), typed from 5
   timers.run(1); assert.equal(doc.typed.textContent, 's');
 });
 
+test('runBoot: the page is put at the top and kept there while it boots, the listener is gone after', async () => {
+  const doc = fakeDoc(), audio = fakeAudio(), timers = fakeTimers(), calls = [], L = [];
+  doc.defaultView = { scrollTo: (x, y) => calls.push([x, y]), addEventListener: (t, fn) => L.push([t, fn]), removeEventListener: (t, fn) => L.splice(L.findIndex((l) => l[0] === t && l[1] === fn), 1) };
+  runBoot(doc, audio, { timers, rnd: mid });
+  assert.deepEqual(calls, [[0, 0]]);
+  assert.equal(L.length, 1); assert.equal(L[0][0], 'scroll');
+  L[0][1]();   // something (an anchor jump) scrolled the page
+  assert.equal(calls.length, 2);
+  timers.run(PROMPT_BY);
+  doc.fire('click', {});
+  await flush(); timers.run(60000);
+  assert.ok(!doc.documentElement.has('boot'));
+  assert.equal(L.length, 0, 'the page may scroll again');
+});
+
+test('runBoot: when the boot ends the document hears bootend, after html.boot is lifted', async () => {
+  const doc = fakeDoc(), audio = fakeAudio({ wanted: false }), timers = fakeTimers(), seen = [];
+  doc.addEventListener('bootend', () => seen.push(doc.documentElement.has('boot')));
+  runBoot(doc, audio, { timers, rnd: mid });
+  timers.run(60000); await flush(); timers.run(60000);
+  assert.deepEqual(seen, [false]);
+});
+
 test('runBoot: booting is lifted when the boot finishes', async () => {
   const { doc, timers } = boot();
   timers.run(PROMPT_BY);

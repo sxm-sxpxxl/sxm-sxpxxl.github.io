@@ -163,6 +163,9 @@ test('the boot class is set in the head before the stylesheet, on every load, wh
   assert.deepEqual(run(() => ({ getItem: () => '1' })), ['boot'], 'a stored flag from an earlier load does not skip it');
   assert.deepEqual(run(() => ({ getItem: () => { throw new Error('private'); } })), ['boot']);
   assert.deepEqual(run(() => { throw new Error('SecurityError'); }), ['boot']);
+  const hist = {};
+  vm.runInNewContext(src, { document: { documentElement: { classList: { add() {}, remove() {}, contains: () => false } } }, setTimeout() {}, history: hist });
+  assert.equal(hist.scrollRestoration, 'manual', 'a reload does not bring the old scroll back');
   // the fail-safe: if the script never marks the page as booting within 3 s, the page is let through
   run(() => ({ getItem: () => null }));
   assert.equal(run.last.timers.length, 1);

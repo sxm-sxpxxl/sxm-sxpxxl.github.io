@@ -6,7 +6,7 @@
 <title>persona=sxm-sxpxxl / {{ doc.title | lower }}</title>
 <script>document.documentElement.classList.add('js')</script>
 <script>try{if(localStorage.getItem('persona-sound')==='off')document.documentElement.classList.add('snd-off')}catch(e){}</script>
-<script>(function(d){var c=d.documentElement.classList;c.add('boot');setTimeout(function(){if(!c.contains('booting'))c.remove('boot')},3000)})(document)</script>
+<script>(function(d){var c=d.documentElement.classList;try{history.scrollRestoration='manual'}catch(e){}c.add('boot');setTimeout(function(){if(!c.contains('booting'))c.remove('boot')},3000)})(document)</script>
 <script nomodule>document.documentElement.classList.remove('boot')</script>
 <link rel="stylesheet" href="/main.css">
 <script type="module" src="/js/app.js"></script>

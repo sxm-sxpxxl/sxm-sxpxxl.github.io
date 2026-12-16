@@ -77,12 +77,42 @@ function setup({ hash = '', reducedMotion = false } = {}) {
   const prods = [mk('one', 300, true), mk('two', 500, false), mk('three', 200, false)];
   const lb = el({ classList: { remove() {} } });
   const win = { history: { state: 's', replaceState: (...a) => replaced.push(a) }, location: { pathname: '/', search: '?x=1' } };
-  const doc = { ...el(), defaultView: win, getElementById: () => null };
+  const doc = { ...el(), defaultView: win, documentElement: el(), getElementById: () => null };
   const root = el({ ownerDocument: doc, closest: () => null,
     querySelector: (q) => (q === '#lb' ? lb : null), querySelectorAll: (q) => (q === '.prod' ? prods : []) });
   return { root, prods, anims, replaced, synced, ctx: { live: null, hash, reducedMotion, sync: (h) => synced.push(h) }, doc };
 }
 const open = (p) => p.classList.contains('open');
+
+test('sxm: a product hash does not scroll while html.boot is on, it scrolls when the boot ends (smooth, or instant when reduced)', async () => {
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  for (const reducedMotion of [false, true]) {
+    const t = setup({ hash: '#two', reducedMotion });
+    const calls = [];
+    t.prods[1].scrollIntoView = (o) => calls.push(o);
+    t.doc.documentElement = el(); t.doc.documentElement.classList.add('boot');
+    mount(t.root, t.ctx);
+    assert.deepEqual(t.prods.map(open), [false, true, false], 'it opens at once');
+    assert.equal(calls.length, 0);
+    t.doc.documentElement.classList.remove('boot');
+    t.doc.fire('bootend');
+    assert.deepEqual(calls, [{ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' }]);
+    t.doc.fire('bootend'); assert.equal(calls.length, 1);
+    unmount();
+  }
+  const u = setup({ hash: '#two' }), calls = [];
+  u.prods[1].scrollIntoView = (o) => calls.push(o);
+  u.doc.documentElement = el();
+  mount(u.root, u.ctx);
+  assert.equal(calls.length, 1, 'without a boot it scrolls at once, as before');
+  unmount();
+  const n = setup(), c2 = [];
+  n.prods.forEach((p) => { p.scrollIntoView = () => c2.push(1); });
+  n.doc.documentElement = el(); n.doc.documentElement.classList.add('boot');
+  mount(n.root, n.ctx); n.doc.fire('bootend');
+  assert.equal(c2.length, 0, 'no hash: stays at the top');
+  unmount();
+});
 
 test('sxm: a click opens exactly one product, measures at click time and animates both bodies', async () => {
   const { mount, unmount } = await import('../static/js/pages/sxm.js');

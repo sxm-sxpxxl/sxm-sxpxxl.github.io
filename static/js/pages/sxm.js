@@ -101,7 +101,12 @@ export function mount(root, ctx) {
     const prod = prods.find((p) => p.dataset.key === key);
     if (!prod) return false;
     openProd(prod, smooth);
-    prod.scrollIntoView({ behavior: smooth && !ctx.reducedMotion ? 'smooth' : 'auto', block: 'start' });
+    const doc = root.ownerDocument;
+    const go = (soft) => prod.scrollIntoView({ behavior: soft && !ctx.reducedMotion ? 'smooth' : 'auto', block: 'start' });
+    if (doc.documentElement.classList.contains('boot')) {   // the page stays at the top under the boot screen, then goes to the product
+      const land = () => { doc.removeEventListener('bootend', land); go(true); };
+      on(doc, 'bootend', land);
+    } else go(smooth);
     return true;
   };
   on(root, 'samepage', (e) => { if (openKey(e.detail.route.hash, true)) e.preventDefault(); });
