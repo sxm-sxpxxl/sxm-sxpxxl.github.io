@@ -13,7 +13,7 @@ for (const [tab, path] of ORDER) test(`header on ${path}`, () => {
   const header = html.match(/<header class="bar">[\s\S]*?<\/header>/)[0];
   assert.match(textOf(header), /persona\s*=\s*sxm-sxpxxl/);
   assert.match(html, /data-p="sxm"[^>]*data-st="done"|data-st="done"[^>]*data-p="sxm"/);
-  assert.match(html, /id="snd"[^>]*>sound=<b>on<\/b>/);
+  assert.match(html, /id="snd"[^>]*>sound=<b class="s-on">on<\/b><b class="s-off">off<\/b>/);
 });
 
 test('the metro line states come from the config', () => {
@@ -79,4 +79,18 @@ test('known issues and faq bodies are hidden only when javascript runs', () => {
   assert.match(readPage('/'), /<script>document\.documentElement\.classList\.add\('js'\)<\/script>/);
   assert.match(css, /\.js \.ki-d:not\(\.open\)\s*\{[^}]*display:\s*none/);
   assert.doesNotMatch(css, /(^|[}\s,])\.ki-d\s*\{[^}]*display:\s*none/);
+});
+
+test('the sound preference class is set before the stylesheet, so the switch reads right from the first paint', () => {
+  const html = readPage('/');
+  const head = html.match(/<head>([\s\S]*?)<\/head>/)[1];
+  const at = head.search(/<script>[^<]*persona-sound[^<]*<\/script>/);
+  assert.ok(at >= 0 && at < head.indexOf('<link rel="stylesheet"'));
+  const script = head.match(/<script>([^<]*persona-sound[^<]*)<\/script>/)[1];
+  assert.match(script, /try\s*\{/);
+  assert.match(script, /'off'/);
+  assert.match(script, /snd-off/);
+  const css = readOut('main.css');
+  assert.match(css, /html\.snd-off \.snd \.s-on\s*\{[^}]*display:\s*none/);
+  assert.match(css, /\.snd \.s-off\s*\{[^}]*display:\s*none/);
 });
