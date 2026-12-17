@@ -1,5 +1,6 @@
 import { installDragGuard } from './behaviour.js';
-import { createRouter, routeOf, isOpenTabClick } from './router.js';
+import { createRouter, routeOf, isOpenTabClick, safeHash } from './router.js';
+export { safeHash };
 import { installPhoneMenu } from './phone-menu.js';
 import { PAGE_MODULES, makeContext, createMounter, landAfterBoot } from './pages.js';
 import { createSound, THEME_OF } from './sound/engine.js';
@@ -76,7 +77,8 @@ async function fetchPage(path, signal) {
 }
 
 function scrollToHash(hash) {
-  const el = hash.length > 1 && document.getElementById(decodeURIComponent(hash.slice(1)));
+  const id = safeHash(hash);
+  const el = id && document.getElementById(id);
   if (el) el.scrollIntoView(); else window.scrollTo(0, 0);
 }
 

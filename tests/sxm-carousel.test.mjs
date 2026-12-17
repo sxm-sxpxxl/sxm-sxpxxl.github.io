@@ -219,6 +219,17 @@ test('carousel: a swipe goes by its direction and does not open the frame', asyn
   assert.equal(s.anims[0].kf[0].transform, 'translateX(48px)');
   unmount();
 });
+test('carousel: a swipe in the gallery does nothing when the page is zoomed, or when it began with two fingers', async () => {
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  const s = setup(); mount(s.root, s.ctx);
+  const swipe = (start) => { let p = false; s.shot.fire('touchstart', { touches: start }); s.shot.fire('touchend', { changedTouches: [{ clientX: 100 }], preventDefault() { p = true; } }); return p; };
+  s.doc.defaultView.visualViewport = { scale: 2 };
+  assert.equal(swipe([{ clientX: 200 }]), false); assert.equal(s.clicks.arr, 0);
+  s.doc.defaultView.visualViewport = { scale: 1 };
+  assert.equal(swipe([{ clientX: 200 }, { clientX: 260 }]), false); assert.equal(s.clicks.arr, 0);
+  assert.equal(swipe([{ clientX: 200 }]), true, 'scale 1 still swipes'); assert.equal(s.clicks.arr, 1);
+  unmount();
+});
 
 // ---- fix round 1 ----
 function twoProducts() {
@@ -342,6 +353,19 @@ test('lightbox: a second finger makes it a pinch, not a swipe', async () => {
   assert.equal(s.lbImg.src, 'f0.png'); assert.equal(s.clicks.lb, 0);
   unmount();
 });
+test('lightbox: a zoomed page (visualViewport.scale above 1) does not swipe', async () => {
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  const s = setup(); mount(s.root, s.ctx); await open(s);
+  s.doc.defaultView.visualViewport = { scale: 1.5 };
+  s.lb.fire('touchstart', { touches: [{ clientX: 200 }] });
+  s.lb.fire('touchend', { changedTouches: [{ clientX: 60 }], preventDefault() {} });
+  assert.equal(s.lbImg.src, 'f0.png'); assert.equal(s.clicks.lb, 0);
+  s.doc.defaultView.visualViewport = { scale: 1 };
+  s.lb.fire('touchstart', { touches: [{ clientX: 200 }] });
+  s.lb.fire('touchend', { changedTouches: [{ clientX: 60 }], preventDefault() {} });
+  assert.equal(s.clicks.lb, 1);
+  unmount();
+});
 test('lightbox: with one frame Tab keeps the focus on the dialog itself', async () => {
   const { mount, unmount } = await import('../static/js/pages/sxm.js');
   const s = setup(); s.gal.dataset.frames = 'only.png'; mount(s.root, s.ctx); await open(s);
@@ -394,6 +418,7 @@ test('keys: Enter and Space on a closed product header click it once; the action
   const { mount, unmount } = await import('../static/js/pages/sxm.js');
   const s = twoProducts(); mount(s.root, s.ctx);
   let clicks = 0;
+  s.b.ph.focus = () => {};
   s.b.ph.click = () => { clicks++; s.b.ph.fire('click'); };
   let opened = 0;
   for (const key of ['Enter', ' ']) {
@@ -405,6 +430,29 @@ test('keys: Enter and Space on a closed product header click it once; the action
   }
   assert.equal(clicks, opened, 'one click per key');
   s.b.ph.fire('keydown', { key: 'a' }); assert.equal(clicks, opened);
+  unmount();
+});
+
+test('keys: a product opened by Enter or Space keeps the focus on its header; a mouse click does not take it', async () => {
+  const { mount, unmount } = await import('../static/js/pages/sxm.js');
+  const s = twoProducts(); mount(s.root, s.ctx);
+  const focusCalls = [];
+  s.b.ph.focus = (o) => focusCalls.push(o);
+  s.b.ph.click = () => s.b.ph.fire('click');
+  s.b.ph.fire('click');
+  assert.ok(s.b.p.classList.contains('open'));
+  assert.deepEqual(focusCalls, [], 'a click leaves the focus alone');
+  assert.equal(s.b.ph.getAttribute('tabindex'), undefined);
+  for (const key of ['Enter', ' ']) {
+    s.b.p.classList.remove('open');
+    focusCalls.length = 0;
+    s.b.ph.fire('keydown', { key });
+    assert.ok(s.b.p.classList.contains('open'));
+    assert.deepEqual(focusCalls, [{ preventScroll: true }], key);
+    assert.equal(s.b.ph.getAttribute('tabindex'), '-1');
+    assert.equal(s.b.ph.getAttribute('role'), undefined);
+    assert.equal(s.b.ph.getAttribute('aria-expanded'), undefined);
+  }
   unmount();
 });
 

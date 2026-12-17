@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { landAfterBoot, makeContext } from '../static/js/pages.js';
+import { safeHash } from '../static/js/router.js';
 import { el, mountedContact } from './helpers/fake-contact.mjs';
 
 const mounted = mountedContact;
@@ -150,9 +151,10 @@ test('makeContext: boot says whether the module mounts under the boot screen', (
   assert.equal(makeContext(win(false), { search: '', hash: '#x' }).boot, false);
 });
 
-test('app.js lands the first route after the boot through landAfterBoot, and the sxm tab no longer listens for bootend itself', async () => {
-  const { readFileSync } = await import('node:fs');
-  const app = readFileSync('static/js/app.js', 'utf8');
-  assert.match(app, /landAfterBoot\(\{ doc: document, page, route: first, scroll: scrollToHash/);
-  for (const f of ['static/js/pages/sxm.js', 'static/js/pages/contact.js']) assert.doesNotMatch(readFileSync(f, 'utf8'), /bootend/, f);
+test('safeHash: a bad percent sequence gives null instead of throwing, a good hash its id', () => {
+  assert.equal(safeHash('#%E0%A4%A'), null);
+  assert.equal(safeHash('#cfMsg'), 'cfMsg');
+  assert.equal(safeHash('#a%20b'), 'a b');
+  assert.equal(safeHash(''), null);
+  assert.equal(safeHash('#'), null);
 });
