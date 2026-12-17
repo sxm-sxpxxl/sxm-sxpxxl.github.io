@@ -8,6 +8,7 @@ const MAX_SIDE = 8192;       // a very tall page lowers the pixel ratio instead 
 export const MAX_AREA = 8e6; // nor more pixels than this in all (the canvas is the window wide and the page tall)
 export const BUCKET = 512;   // the backing store's height goes up in steps of this many CSS px, so a fold does not
                              // reallocate it on every tick; the drawing is stretched onto the CSS box exactly
+export const SETTLE_MS = 150; // a still scene (or reduced motion) repaints once the page height has not changed for this long
 
 const defaultRnd = (a, b) => a + Math.random() * (b - a);
 
@@ -30,7 +31,7 @@ export const VIEW_MARGIN = 200;  // px of the page above and below the window th
 
 // `view` gives the window's band of the page, { top, bottom } in the canvas's CSS px (by default from the canvas's place
 // and the window's height); `win` is told of scrolling, which under reduced motion repaints the scene (there is no loop then).
-export function createLiveHost({ canvas, raf, now, dpr = 1, reduced = false, hidden = () => false, size, rnd = defaultRnd, view, win }) {
+export function createLiveHost({ canvas, raf, now, setTimeout: setT = (fn, ms) => globalThis.setTimeout(fn, ms), clearTimeout: clearT = (id) => globalThis.clearTimeout(id), dpr = 1, reduced = false, hidden = () => false, size, rnd = defaultRnd, view, win }) {
   const g = canvas && canvas.getContext ? canvas.getContext('2d') : null;
   if (!g) return { use() {}, resize: () => false, stop() {} };
 
@@ -47,11 +48,13 @@ export function createLiveHost({ canvas, raf, now, dpr = 1, reduced = false, hid
   };
   // the backing store: assigned only when it changes, since every assignment clears and reallocates it
   const store = (w, h) => {
-    if (canvas.width !== w) canvas.width = w;
-    if (canvas.height !== h) canvas.height = h;
+    let changed = false;
+    if (canvas.width !== w) { canvas.width = w; changed = true; }
+    if (canvas.height !== h) { canvas.height = h; changed = true; }
+    return changed;
   };
 
-  // refits the canvas to the container; returns null when nothing changed, else { wide } (did the width change)
+  // refits the canvas to the container; returns null when nothing changed, else { wide, stored } (did the width change, did the backing store change, which clears it)
   const fit = (force) => {
     const r = measure();
     const w = r.width, h = r.height;
@@ -61,8 +64,8 @@ export function createLiveHost({ canvas, raf, now, dpr = 1, reduced = false, hid
     W = w; H = h;
     const hb = Math.ceil(H / BUCKET) * BUCKET;   // the scale follows the bucket too, or the width would change on every tick
     const scale = Math.min(dpr, MAX_SIDE / Math.max(W, hb), Math.sqrt(MAX_AREA / (W * hb)));
-    store(Math.max(1, Math.round(W * scale)), Math.max(1, Math.round(hb * scale)));
-    return { wide };
+    const stored = store(Math.max(1, Math.round(W * scale)), Math.max(1, Math.round(hb * scale)));
+    return { wide, stored };
   };
   // a scene that throws must not take the page with it: warn once, drop it, stop the loop
   const guard = (fn) => {
@@ -98,6 +101,18 @@ export function createLiveHost({ canvas, raf, now, dpr = 1, reduced = false, hid
     t = 0; last = null;
     if (reduced || scene.still) paint(); else loop(gen);   // a still scene is drawn now and when the page changes, no more
   };
+  // a repaint after the page height stopped changing (a fold animates it on every frame); a newer resize, use() or stop() drops it
+  let settleId = null;
+  const unsettle = () => { if (settleId !== null) { clearT(settleId); settleId = null; } };
+  const settle = () => {
+    unsettle();
+    const mine = gen;
+    settleId = setT(() => {
+      settleId = null;
+      if (mine !== gen || !scene || !ready) return;
+      paint();
+    }, SETTLE_MS);
+  };
   const clear = () => {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, canvas.width, canvas.height);
@@ -120,7 +135,7 @@ export function createLiveHost({ canvas, raf, now, dpr = 1, reduced = false, hid
 
   return {
     use(next) {
-      gen++;
+      gen++; unsettle();
       scene = next || null;
       ready = false;
       clear();
@@ -134,9 +149,12 @@ export function createLiveHost({ canvas, raf, now, dpr = 1, reduced = false, hid
       // a taller or shorter page keeps the scene's data; only a new width starts it over
       if (f.wide) { if (!guard(() => scene.init(W, H, rnd))) return true; }
       else if (scene.resize && !guard(() => scene.resize(W, H))) return true;
-      paint();   // the new size is drawn in this very call, not at the next frame
+      // a new width or a reallocated store has cleared the canvas: drawn in this very call, so it never shows empty.
+      // Otherwise only the height moved: the loop paints it at the next frame, a still scene waits for the page to settle
+      if (f.wide || f.stored) { unsettle(); paint(); }
+      else if (reduced || scene.still || !scene.step) settle();
       return true;
     },
-    stop() { gen++; scene = null; ready = false; },
+    stop() { gen++; unsettle(); scene = null; ready = false; },
   };
 }

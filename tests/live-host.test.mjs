@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createLiveHost } from '../static/js/live/host.js';
+import { createLiveHost, SETTLE_MS } from '../static/js/live/host.js';
 
 const fakeCtx = () => {
   const calls = [];
@@ -18,13 +18,25 @@ const setup = (opts = {}) => {
     step: (dt, t) => log.step.push([dt, t]),
     draw: (ctx, W, H) => log.draw.push([W, H]),
   };
+  const timers = []; let tclock = 0, tid = 0;
   const host = createLiveHost({
     canvas, dpr: 1, now: () => clock, size: () => ({ ...box }),
     raf: (fn) => { rafCalls++; queue.push(fn); return queue.length; },
+    setTimeout: (fn, ms) => { timers.push({ id: ++tid, at: tclock + ms, fn }); return tid; },
+    clearTimeout: (id) => { const i = timers.findIndex((x) => x.id === id); if (i >= 0) timers.splice(i, 1); },
     ...opts,
   });
+  const wait = (ms) => {
+    const end = tclock + ms;
+    for (;;) {
+      const next = timers.filter((x) => x.at <= end).sort((a, b) => a.at - b.at)[0];
+      if (!next) break;
+      timers.splice(timers.indexOf(next), 1); tclock = next.at; next.fn();
+    }
+    tclock = end;
+  };
   const frame = (ms) => { clock = ms; const q = queue.splice(0); q.forEach((fn) => fn(ms)); };
-  return { host, scene, log, frame, box, canvas, g, rafCount: () => rafCalls, setClock: (v) => { clock = v; } };
+  return { host, scene, log, frame, wait, box, canvas, g, rafCount: () => rafCalls, setClock: (v) => { clock = v; } };
 };
 
 test('frames come no more often than every 1/30 s', () => {
@@ -72,6 +84,8 @@ test('reduced motion: one draw after init and one after each resize, no frames',
   assert.equal(s.rafCount(), 0);
   s.box.height = 500;
   s.host.resize();
+  assert.equal(s.log.draw.length, 1, 'inside the bucket the repaint waits for the page to settle');
+  s.wait(SETTLE_MS);
   assert.equal(s.log.draw.length, 2);
   assert.equal(s.log.step.length, 0);
   assert.equal(s.rafCount(), 0);
@@ -135,18 +149,20 @@ const countingCanvas = (g) => {
   return c;
 };
 
-test('a fold changes the page height on every tick: the store is reallocated only when it crosses a 512 px bucket, and every tick is drawn', () => {
+test('a fold changes the page height on every tick: the store is reallocated only when it crosses a 512 px bucket', () => {
   const g = fakeCtx(), canvas = countingCanvas(g), box = { width: 1920, height: 3000 }, draws = [];
   const host = createLiveHost({ canvas, dpr: 2, now: () => 0, raf: () => 0, size: () => ({ ...box }) });
   host.use({ init() {}, step() {}, draw: (ctx, W, H) => draws.push(H) });
+  draws.length = 0;
   const w0 = canvas.width, sets0 = canvas.sets;
   for (let h = 3001; h <= 3060; h++) { box.height = h; host.resize(); }
   assert.equal(canvas.sets, sets0, 'no reallocation inside the bucket (3072), with the area cap at work');
   assert.equal(canvas.width, w0);
-  assert.equal(draws.length, 60, 'each height is drawn');
-  assert.equal(draws.at(-1), 3060);
+  assert.equal(draws.length, 0, 'an animated scene is drawn by the loop, not by the resize');
   box.height = 3100; host.resize();
   assert.ok(canvas.sets > sets0, 'the next bucket reallocates');
+  assert.equal(draws.length, 1, 'and is drawn in that same call');
+  assert.equal(draws.at(-1), 3100);
 });
 
 test('the store is capped at 8e6 pixels (and 8192 px a side) on a big page', () => {
@@ -222,12 +238,13 @@ test('watchSize refits and redraws the scene through the observer, window events
   const drawn = () => s.log.draw.at(-1)[1];
   s.box.height = 1699.39; cb();
   assert.equal(drawn(), 1699.39); assert.equal(s.canvas.height, 2048);
+  const n = s.log.draw.length;
   s.box.height = 1631; cb();
-  assert.equal(drawn(), 1631);
   s.box.height = 1700; ev.load();
-  assert.equal(drawn(), 1700);
   s.box.height = 1650; ev.resize();
-  assert.equal(drawn(), 1650);
+  assert.equal(s.log.draw.length, n, 'inside the bucket the loop draws, not the resize');
+  s.frame(0);
+  assert.equal(drawn(), 1650, 'the loop draws the latest size');
   s.box.height = 2600; fontsDone(); await fonts.ready;
   assert.equal(drawn(), 2600); assert.equal(s.canvas.height, 3072);
   stop();
@@ -353,4 +370,65 @@ test('a taller page reaches the scene as resize(W, H); a new width starts it ove
   s.host.resize();
   assert.deepEqual(calls.at(-1), ['init', 500, 900]);
   assert.equal(calls.length, 3);
+});
+
+// --- a growing page repaints its background once it settles (plan 8, task 9) ---
+test('an animated scene: a height-only resize paints nothing until the next frame', () => {
+  const s = setup();
+  s.host.use(s.scene);
+  s.frame(0);
+  const n = s.log.draw.length;
+  s.box.height = 350; assert.equal(s.host.resize(), true);
+  s.box.height = 400; s.host.resize();
+  assert.equal(s.log.draw.length, n, 'no paint from the resize');
+  s.frame(100);
+  assert.equal(s.log.draw.length, n + 1);
+  assert.deepEqual(s.log.draw.at(-1), [400, 400]);
+});
+
+test('a still scene: five height changes 20 ms apart paint nothing, then once 150 ms after the last', () => {
+  const s = setup();
+  s.host.use({ ...s.scene, still: true });
+  const n = s.log.draw.length;
+  for (let i = 1; i <= 5; i++) { s.box.height = 300 + i * 20; s.host.resize(); s.wait(20); }
+  assert.equal(s.log.draw.length, n);
+  s.wait(SETTLE_MS - 20 - 1);
+  assert.equal(s.log.draw.length, n, 'not yet');
+  s.wait(1);
+  assert.equal(s.log.draw.length, n + 1);
+  assert.deepEqual(s.log.draw.at(-1), [400, 400]);
+  s.wait(1000);
+  assert.equal(s.log.draw.length, n + 1, 'only once');
+});
+
+test('a width change paints at once, even on a still scene', () => {
+  const s = setup();
+  s.host.use({ ...s.scene, still: true });
+  const n = s.log.draw.length;
+  s.box.width = 500; s.host.resize();
+  assert.equal(s.log.draw.length, n + 1);
+  assert.equal(s.log.init.length, 2);
+});
+
+test('a height change that crosses a bucket paints at once, so a cleared canvas never shows', () => {
+  const s = setup();
+  s.host.use({ ...s.scene, still: true });
+  const n = s.log.draw.length;
+  s.box.height = 600; s.host.resize();   // 300 is in the 512 bucket, 600 in the 1024 one
+  assert.equal(s.log.draw.length, n + 1);
+  assert.equal(s.canvas.height, 1024);
+  s.wait(1000);
+  assert.equal(s.log.draw.length, n + 1, 'no second paint is left pending');
+});
+
+test('stop() or use() before the settle means no paint', () => {
+  for (const end of [(h) => h.stop(), (h) => h.use(null)]) {
+    const s = setup();
+    s.host.use({ ...s.scene, still: true });
+    const n = s.log.draw.length;
+    s.box.height = 400; s.host.resize();
+    end(s.host);
+    s.wait(1000);
+    assert.equal(s.log.draw.length, n);
+  }
 });
