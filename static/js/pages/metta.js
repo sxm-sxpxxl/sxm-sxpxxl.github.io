@@ -76,8 +76,8 @@ export function placeLetters(root) {
   }
 }
 
-// `sweep` makes the voice of the wiping (tests hand in their own)
-export function mount(root, ctx, { sweep: makeSweep = createSweep } = {}) {
+// `sweep` makes the voice of the wiping, `mountCover` the ash (tests hand in their own)
+export function mount(root, ctx, { sweep: makeSweep = createSweep, mountCover: makeCover = mountCover } = {}) {
   const page = root.querySelector('#p-metta');
   if (!page) return;
   let frame = 0, dead = false;
@@ -121,7 +121,7 @@ export function mount(root, ctx, { sweep: makeSweep = createSweep } = {}) {
   if (ctx && typeof ctx.afterBoot === 'function' && !ctx.reducedMotion) {
     const forget = ctx.afterBoot(() => {
       if (dead) return;
-      cover = mountCover(page, {
+      cover = makeCover(page, {
         doc: document, win: window, raf: (fn) => requestAnimationFrame(fn), now: ctx.now || (() => performance.now()),
         coarse: !!(window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches),
         onSweep: sweep ? (speed, touched, dt) => sweep.feed(speed, touched, dt) : () => {},

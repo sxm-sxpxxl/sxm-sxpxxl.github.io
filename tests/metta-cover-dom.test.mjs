@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { storeSize, mountCover } from '../static/js/metta/cover-dom.js';
+import { stepCover } from '../static/js/metta/cover.js';
 import { readOut } from './helpers/site.mjs';
 
 // ---- storeSize ----
@@ -97,8 +98,10 @@ function scene({ boot = false, fonts = true, film = [], lay = [block()], io = tr
     },
   });
   const layout = () => { st.layoutCalls++; return structuredClone(st.lay); };
+  st.steps = 0;
+  const step = (...a) => { st.steps++; return stepCover(...a); };
   const opts = { doc, win, raf: (fn) => st.rafs.push(fn), now: () => st.t, coarse: false, rnd: RND,
-    onSweep: (...a) => st.sweeps.push(a), layout, raster };
+    onSweep: (...a) => st.sweeps.push(a), layout, raster, step };
   const target = { owner: entry, closest: (s) => (s === '.mc-entry' ? entry : null) };
   const tick = (t) => { st.t = t; const q = st.rafs; st.rafs = []; q.forEach(fn => fn()); };
   const down = (x, y, pointerType = 'mouse', button = 0) => list.fire('pointerdown', { pointerType, button, buttons: 1 << (button === 2 ? 1 : 0), clientX: x, clientY: y, target });
@@ -345,6 +348,88 @@ test('an empty frame (no hand, nothing flying, the same film shift) is not drawn
   c.frame(0.1);
   assert.equal(g.calls.length, 0);
   c.stop();
+});
+
+// ---- rest ----
+
+test('with every grain home and no hand a frame does not step the model; a press wakes it', () => {
+  const s = scene({ lay: far() }), c = s.mount();
+  c.frame(0.1); c.frame(0.1);
+  const n = s.st.steps;
+  for (let i = 0; i < 5; i++) c.frame(0.1);
+  assert.equal(s.st.steps, n, 'resting: no steps');
+  s.down(477, 402); c.frame(0.1);
+  assert.ok(s.st.steps > n, 'the press brings the steps back');
+  assert.equal(s.st.sweeps[0][1], 1, 'and the hand finds the grain');
+  c.stop();
+});
+
+test('swept grains keep the model stepping until they lie home again, then it rests', () => {
+  const s = scene({ lay: far() }), c = s.mount();
+  s.down(477, 402); c.frame(0.1); s.move(470, 402); c.frame(0.1);
+  s.win.fire('pointerup', {});
+  let n = s.st.steps;
+  c.frame(0.1);
+  assert.ok(s.st.steps > n, 'grains in the air');
+  for (let i = 0; i < 400; i++) c.frame(0.1);
+  n = s.st.steps;
+  for (let i = 0; i < 5; i++) c.frame(0.1);
+  assert.equal(s.st.steps, n, 'home: rests');
+  c.stop();
+});
+
+test('a resting ash is drawn again only when the film shift changes', () => {
+  const film = [];
+  const s = scene({ film, lay: far() }), c = s.mount(), g = s.ash().g;
+  c.frame(0.1); c.frame(0.1);
+  const n = s.st.steps;
+  g.calls.length = 0;
+  c.frame(0.1);
+  assert.equal(g.calls.length, 0, 'same shift: no draw');
+  film.push({ animationName: 'mcFilm', currentTime: 150 });
+  c.frame(0.1);
+  const cache = g.calls.filter(k => k[0] === 'drawImage' && k[1] !== s.ash() && s.canvases.includes(k[1]));
+  assert.deepEqual(cache.at(-1).slice(2), [0.6, -0.4, 800, 600], 'drawn with the new shift');
+  assert.equal(s.st.steps, n, 'and still no steps');
+  c.stop();
+});
+
+test('a rebuilt or shifted layout wakes the steps', () => {
+  for (const lay of [[block({ w: 90, lx: 400, ly: 400, ls: 4 })], far().map(b => ({ ...b, y: b.y + 30, letter: { ...b.letter, y: b.letter.y + 30 }, runs: b.runs.map(r => ({ ...r, y: r.y + 30 })) }))]) {
+    const s = scene({ lay: far() }), c = s.mount();
+    c.frame(0.1); c.frame(0.1);
+    const n = s.st.steps;
+    c.frame(0.1);
+    assert.equal(s.st.steps, n);
+    s.st.lay = lay;
+    c.frame(0.25); c.frame(0.25);
+    assert.ok(s.st.steps > n);
+    c.stop();
+  }
+});
+
+test('the list coming back on screen checks the layout in the frame that resumes the loop', () => {
+  const s = scene({ lay: far() }), c = s.mount();
+  s.tick(0);
+  s.st.io.cb([{ isIntersecting: false }]); s.tick(40);
+  const n = s.st.layoutCalls;
+  s.st.io.cb([{ isIntersecting: true }]);
+  s.tick(80);
+  assert.equal(s.st.layoutCalls, n + 1, 'no wait for the 0.5 s timer');
+  c.stop();
+});
+
+test('a window resize checks the layout in the next frame; stop lets the listener go', () => {
+  const s = scene({ lay: far() }), c = s.mount();
+  c.frame(0.1);
+  const n = s.st.layoutCalls;
+  s.win.fire('resize', {});
+  c.frame(0.1);
+  assert.equal(s.st.layoutCalls, n + 1);
+  c.frame(0.1);
+  assert.equal(s.st.layoutCalls, n + 1, 'once, not every frame');
+  c.stop();
+  assert.equal((s.win.L.resize || []).length, 0);
 });
 
 // ---- unmount ----
