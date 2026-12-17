@@ -18,6 +18,7 @@
 // principles: three columns, thin dividers, a number each
 .princ { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; margin-top: 34px; }
 .princ > div { border-left: 1px solid var(--line); padding: 2px 22px 4px; }
+.princ > div:first-child { border-left: 0; padding-left: 0; }   // dividers only between the columns; the first lines up with the lead
 .princ .n { font-family: var(--f-mono); font-size: 12px; color: var(--lit); }
 .princ b { display: block; font-size: 19px; font-weight: 700; margin: 2px 0 4px; }
 .princ span { font-size: 14px; color: var(--mute); line-height: 1.5; }
@@ -136,7 +137,7 @@ html.lb-open { overflow: hidden; }
   .logo-crop { width: 330px; margin: -6px auto 0; }
   #p-sxm .lead { font-size: calc(18px * var(--tk)); }
   .princ { grid-template-columns: 1fr; gap: 14px; margin-top: 22px; }
-  .princ > div { padding: 2px 0 4px 14px; }
+  .princ > div, .princ > div:first-child { border-left: 1px solid var(--line); padding: 2px 0 4px 14px; }   // stacked: a line by each
   .ph { grid-template-columns: 26px 1fr auto; gap: 12px; padding: 14px 10px; }
   .pthumb, .pm-l { display: none; }
   .ph .t { grid-column: 2; }
