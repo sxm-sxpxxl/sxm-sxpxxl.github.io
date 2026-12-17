@@ -331,7 +331,7 @@ Keyboard Events, IntersectionObserver, ffmpeg (локально, для WebP).
 **Файлы:**
 - Create: `static/img/about/portrait-2.jpg`, `static/js/about/photos.js`, `tests/about-photos.test.mjs`
 - Modify: `templates/about.html`, `sass/_about.scss`, `static/js/about/lens.js`, `static/js/pages/about.js`,
-  `static/js/sound/sfx.js`, `tests/about.test.mjs`, `tests/about-lens.test.mjs`, тест `sfx.js`
+  `static/js/sound/sfx.js`, `tests/about.test.mjs`, `tests/about-lens.test.mjs`, тест `sfx.js`, `data/credits.toml`
 
 **Интерфейсы:**
 - `photos.js` экспортирует `PHOTO_EVERY_MS = 8000`, `CRACKLE_MS = [60, 50, 90, 40]` и
@@ -360,6 +360,8 @@ Keyboard Events, IntersectionObserver, ffmpeg (локально, для WebP).
   - на теге `html` класс `boot` или `doc.hidden` в момент срабатывания — смены нет; `visibilitychange` на видимую
     вкладку заново заводит отсчёт 8000 мс;
   - `stop()` снимает таймеры и слушатель `visibilitychange`; после `stop()` посреди треска класс больше не меняется;
+  - в авторах у записи TRP «Light switch, fluorescent flickering electric bulb» назначение — `the crackle of the
+    neon logo and the photos on About` (тот же звук теперь и у фото);
   - `lensCopy`: у копии `ph-b` противоположен странице (у страницы нет — у копии есть, и наоборот);
   - звук: в начале каждого треска ровно две искры `neon-crackle` с громкостью в `0,11…0,17` (половина неоновой);
     с выключенным звуком (`audio.live()` ложно) и с `audio: null` — ни одной; `crackle` без `scale` даёт прежние
