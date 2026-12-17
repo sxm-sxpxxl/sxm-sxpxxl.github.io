@@ -11,10 +11,11 @@
 // Ported from the prototype (`cut`, `layout`, `boxBlur`, `draw`, `touch`, mode `under-fire`).
 
 import { cutLogo, hitAt, neonLevel, neonMoving, AGAIN_MS, ANY_MS } from './neon-cut.js';
+import { holdDrag, HOLD_MS, HOLD_SLOP } from '../hold-drag.js';
+
+export { HOLD_MS, HOLD_SLOP };   // the hold gesture is shared (hold-drag.js)
 
 const NEON_FILES = ['neon-crackle', 'neon-hum'];
-export const HOLD_MS = 300;          // a finger held this long on the logo starts a drag-light
-export const HOLD_SLOP = 10;         // …if it stays within this many px of where it went down
 export const TOUCH_COOL_MS = 1500;   // a touched target cools by itself this long after the touch
 
 // The cut is dear (a third of a second on a phone-class main thread), so it is made once per picture address and kept
@@ -247,43 +248,37 @@ export function mountNeon(crop, opts = {}) {
   // a finger's target cools by itself TOUCH_COOL_MS after the touch; the next touch starts the count afresh
   let coolId = null;
   const clearCool = () => { if (coolId !== null) { clearTimer(coolId); coolId = null; } };
-  // the hold: a finger down and still for HOLD_MS starts a drag-light (pointer id, where it went down, the timer)
-  let holdId = null, dragging = false, fingerId, downX = 0, downY = 0;
-  const clearHold = () => { if (holdId !== null) { clearTimer(holdId); holdId = null; } };
-  const endDrag = () => { clearHold(); dragging = false; };
+  // the hold (hold-drag.js): a finger down and still for HOLD_MS starts a drag-light
+  let fingerId;
+  const hd = holdDrag(crop, {
+    setTimeout: setTimer, clearTimeout: clearTimer,
+    onDrag(active) {
+      if (dead) return;
+      if (active) clearCool();
+      else if (cur != null) { clearCool(); startCool(); }   // the last target cools after the lift
+    },
+  });
+  off.push(hd.stop);
   const startCool = () => { coolId = setTimer(() => { coolId = null; touch(null); }, TOUCH_COOL_MS); };
   const onPoint = (e) => {
     if (dead || booting()) return;
     if (e.pointerType !== 'mouse' && e.type !== 'pointerdown') {   // hover is the mouse's; a finger lights on touch
-      if (e.pointerId !== fingerId) return;
-      if (dragging) touch(targetAt(e));
-      else if (holdId !== null && Math.hypot(e.clientX - downX, e.clientY - downY) > HOLD_SLOP) clearHold();   // a scroll
+      if (e.pointerId === fingerId && hd.active) touch(targetAt(e));
       return;
     }
     const finger = e.pointerType !== 'mouse';
-    if (finger) { clearCool(); endDrag(); }
+    if (finger) clearCool();
     const id = targetAt(e);
     touch(id);
     if (finger) {
-      fingerId = e.pointerId; downX = e.clientX; downY = e.clientY;
-      holdId = setTimer(() => { holdId = null; dragging = true; clearCool(); }, HOLD_MS);
+      fingerId = e.pointerId;
       if (id != null && cur === id) startCool();
     }
   };
-  const onEnd = (e) => {
-    if (e.pointerType === 'mouse' || e.pointerId !== fingerId) return;
-    const was = dragging;
-    endDrag();
-    if (was && !dead && cur != null) { clearCool(); startCool(); }   // the last target cools after the lift
-  };
   on(crop, 'pointermove', onPoint);
   on(crop, 'pointerdown', onPoint);
-  on(crop, 'pointerup', onEnd);
-  on(crop, 'pointercancel', onEnd);
-  on(crop, 'lostpointercapture', onEnd);
-  on(crop, 'touchmove', (e) => { if (dragging) e.preventDefault(); }, { passive: false });   // the page stays put under a drag
   on(crop, 'pointerleave', (e) => { if (e.pointerType === 'mouse') touch(null); });   // a touched target cools by its own timer
-  on(doc, 'visibilitychange', () => { if (doc.hidden) { clearCool(); endDrag(); touch(null); } });
+  on(doc, 'visibilitychange', () => { if (doc.hidden) { clearCool(); hd.cancel(); touch(null); } });
 
   // a hum asked for before sound was live is forgotten by the engine: ask again once it is live (and fetch the files
   // when sound is turned on here)
@@ -329,7 +324,7 @@ export function mountNeon(crop, opts = {}) {
       if (dead) return;
       hum(false);   // the hum fades out in 0.6 s
       dead = true;
-      clearCool(); endDrag();
+      clearCool(); hd.cancel();
       off.splice(0).forEach((fn) => fn());
       if (rafId !== null) { caf(rafId); rafId = null; }
       if (view) view.destroy();
