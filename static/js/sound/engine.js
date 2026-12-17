@@ -221,9 +221,11 @@ export function createSound({ createContext, fetchBytes, storage, timers, files,
     b = !!b;
     if (b === hushed) return;
     hushed = b;
-    if (!ctx || !live) return;
-    ramp(master.gain, hushed ? 0 : MASTER, hushed ? HUSH_OUT : MASTER_IN);
-    ramp(bus.gain, hushed ? 0 : 1, hushed ? HUSH_OUT : MASTER_IN);
+    if (!ctx) return;
+    const dur = hushed ? HUSH_OUT : MASTER_IN;
+    ramp(bus.gain, hushed ? 0 : 1, dur);   // the boot's sounds can come before the engine is live, so it follows from the context on
+    if (!live) return;
+    ramp(master.gain, hushed ? 0 : MASTER, dur);
   }
   if (visibility) visibility.subscribe(() => hush(visibility.hidden()));
 

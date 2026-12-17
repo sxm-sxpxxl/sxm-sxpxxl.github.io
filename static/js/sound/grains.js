@@ -122,7 +122,7 @@ export function createGrains(audio, name, { rnd = Math.random } = {}) {
       const c = audio.context(), now = c ? c.currentTime : Infinity;
       for (const w of waiting) {
         try {
-          if (w.at > now) w.src.stop();   // not started yet: it never will
+          if (w.at > now) w.src.stop();   // not started yet: it never will (one starting exactly now counts as sounding)
           else {   // sounding: down over 20 ms, then stopped; onended lets go of the nodes
             const v = w.g.gain.value;
             w.g.gain.cancelScheduledValues(now); w.g.gain.setValueAtTime(v, now); w.g.gain.linearRampToValueAtTime(0, now + HALT);

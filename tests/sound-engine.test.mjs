@@ -658,3 +658,33 @@ test('a loop stopped before its buffer is ready never starts; one asked for and 
   t.timers.run(600);
   assert.equal(t.timers.pending, 0);
 });
+
+function tabbed(hidden) {
+  const tab = { hidden, fns: [] };
+  return { visibility: { hidden: () => tab.hidden, subscribe: (fn) => tab.fns.push(fn) }, flip: (h) => { tab.hidden = h; tab.fns.forEach((fn) => fn()); } };
+}
+
+test('the direct node follows the tab between the context and the engine going live: hidden in that window', async () => {
+  const v = tabbed(false), t = setup({ visibility: v.visibility });
+  t.ctx.resumeTo = 'suspended';
+  t.audio.gesture(); await flush();   // the context exists, sound is not live yet
+  assert.equal(t.audio.live(), false);
+  const bus = t.ctx.gains[1];
+  v.flip(true); t.ctx.advance(0.5);
+  near(bus.gain.value, 0, 'hidden before live');
+  t.ctx.resumeTo = 'running'; t.audio.gesture(); await flush(); t.ctx.advance(1);
+  assert.equal(t.audio.live(), true);
+  near(bus.gain.value, 0, 'still quiet once live');
+});
+
+test('the direct node follows the tab between the context and the engine going live: created hidden, then shown', async () => {
+  const v = tabbed(true), t = setup({ visibility: v.visibility });
+  t.ctx.resumeTo = 'suspended';
+  t.audio.gesture(); await flush();
+  const bus = t.ctx.gains[1];
+  near(bus.gain.value, 0, 'created hidden');
+  v.flip(false); t.ctx.advance(1);
+  near(bus.gain.value, 1, 'shown before live');
+  t.ctx.resumeTo = 'running'; t.audio.gesture(); await flush(); t.ctx.advance(1);
+  near(bus.gain.value, 1, 'and live');
+});
