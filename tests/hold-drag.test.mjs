@@ -99,3 +99,18 @@ test('holdDrag: a new pointerdown restarts the hold', () => {
   s.el.fire('pointerdown', { ...finger, pointerId: 4, clientX: 0, clientY: 0 });
   assert.equal(s.hd.active, false); assert.equal(s.timers.size, 1);
 });
+
+test('holdDrag: a finger held on the target does not open the phone context menu, before and during the drag', () => {
+  const s = setup();
+  const before = tm(); s.el.fire('contextmenu', before);
+  assert.equal(before.prevented, 0, 'no finger down: the menu is left alone');
+  s.el.fire('pointerdown', { ...finger, clientX: 5, clientY: 5 });
+  const held = tm(); s.el.fire('contextmenu', held);
+  assert.equal(held.prevented, 1, 'while held');
+  s.fire();
+  const dragging = tm(); s.el.fire('contextmenu', dragging);
+  assert.equal(dragging.prevented, 1, 'while dragging');
+  s.el.fire('pointerup', finger);
+  const after = tm(); s.el.fire('contextmenu', after);
+  assert.equal(after.prevented, 0, 'after the finger is up');
+});

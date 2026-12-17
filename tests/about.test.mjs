@@ -92,3 +92,10 @@ test('link underlines are visible on the dark ground, not the divider colour', (
     assert.match(rule, /border-bottom:\s*1px solid var\(--uline\)/, String(sel));
   }
 });
+
+test('a long press on the photo, the logo or the ash opens no phone menu (iOS callout, text selection)', () => {
+  const css = readOut('main.css');
+  const rule = css.match(/\.portrait\s*,\s*\.logo-crop\s*,\s*#p-metta\.ash-cover \.mc-entry:not\(\.open\)\s*\{([^}]*)\}/)?.[1] ?? '';
+  assert.match(rule, /-webkit-touch-callout:\s*none/);
+  assert.match(rule, /user-select:\s*none/);
+});

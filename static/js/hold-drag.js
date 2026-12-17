@@ -2,7 +2,7 @@
 // drag lasts the page does not scroll (a non-passive touchmove listener prevents it); a finger that leaves the slop before
 // the hold ends is a scroll and nothing is prevented. The drag ends on pointerup, pointercancel or lostpointercapture of
 // that finger. A mouse is ignored. The touchmove listener is there only from the finger's pointerdown to its end, so a page
-// pays for it only while a finger is down on a target.
+// pays for it only while a finger is down on a target; so is a contextmenu preventer (the long press menu).
 // holdDrag(el, { onDrag(active), accept(e), setTimeout, clearTimeout }) → { active, cancel(), stop() }
 // onDrag(true) at the start of a drag and onDrag(false) when the finger ends it; cancel() ends a drag without onDrag
 // (the owner is doing it), stop() also removes every listener. accept(e) says whether a pointerdown may start a hold.
@@ -16,11 +16,13 @@ export function holdDrag(el, {
 } = {}) {
   let holdId = null, active = false, fingerId = null, downX = 0, downY = 0, listening = false;
   const prevent = (e) => { if (active) e.preventDefault(); };
+  // a held finger is the phone's long press: without this it opens the image or text menu over the gesture
+  const noMenu = (e) => e.preventDefault();
   const listen = (on) => {
     if (on === listening) return;
     listening = on;
-    if (on) el.addEventListener('touchmove', prevent, { passive: false });
-    else el.removeEventListener('touchmove', prevent, { passive: false });
+    if (on) { el.addEventListener('touchmove', prevent, { passive: false }); el.addEventListener('contextmenu', noMenu); }
+    else { el.removeEventListener('touchmove', prevent, { passive: false }); el.removeEventListener('contextmenu', noMenu); }
   };
   const clearHold = () => { if (holdId !== null) { clearTimer(holdId); holdId = null; } };
   const reset = () => { clearHold(); active = false; fingerId = null; listen(false); };

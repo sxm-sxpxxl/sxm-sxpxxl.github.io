@@ -161,3 +161,7 @@ h1.big { font-weight: 900; font-size: 104px; line-height: .9; letter-spacing: -.
   padding-top: max(0em, calc(var(--hk, 0em) * -2)); padding-bottom: max(0em, calc(var(--hk, 0em) * 2)); }
 .tproj .tab::before { position: relative; top: var(--hk, 0em); }
 @media (max-width: 700px) { .tproj .tab { font-size: var(--hs-ph, 13.5px); } }
+
+// a held finger on the photo (lens), the logo (neon) or the ash (wipe) is a gesture, not a long press: no iOS callout
+// (the image menu) and no text selection; Android's menu is stopped by hold-drag.js
+.portrait, .logo-crop, #p-metta.ash-cover .mc-entry:not(.open) { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
