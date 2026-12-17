@@ -87,6 +87,17 @@ export function mount(root, ctx, { sweep: makeSweep = createSweep, mountCover: m
     frame = requestAnimationFrame(() => placeLetters(root));
   };
   placeLetters(root);
+  // the logo shows once it is decoded: a first visit would otherwise paint it late, piece by piece (a loaded one never waits)
+  const logo = page.querySelector('.mc-pic img');
+  if (logo && (!logo.complete || !logo.naturalWidth)) {
+    page.classList.add('mc-wait');
+    const show = () => { if (!dead) page.classList.remove('mc-wait'); };
+    if (typeof logo.decode === 'function') logo.decode().then(show, show);
+    else if (typeof logo.addEventListener === 'function') {
+      logo.addEventListener('load', show); logo.addEventListener('error', show);
+      off.push(() => { logo.removeEventListener('load', show); logo.removeEventListener('error', show); });
+    } else show();
+  }
   let width = page.getBoundingClientRect().width;
   if (typeof ResizeObserver !== 'undefined') {
     const ro = new ResizeObserver(() => {

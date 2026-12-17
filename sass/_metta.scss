@@ -36,7 +36,11 @@
 .mc-pic img { display: block; width: 100%; height: 100%; max-width: none; }
 #p-metta .mc-pic { animation: mcFilm 1.1s steps(1, end) infinite; }
 
-@media (prefers-reduced-motion: reduce) { #p-metta .mc-pic { animation: none; } }
+// a logo not yet decoded stays clear, then fades in
+.mc-pic img { transition: opacity .35s ease-out; }
+#p-metta.mc-wait .mc-pic img { opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) { #p-metta .mc-pic { animation: none; } .mc-pic img { transition: none; } }
 
 // text: the text face for lead and lines, scaled by --tk to Geologica's x-height; greys step down
 #p-metta :is(.lead, .mc-note, .mc-entry p) { font-family: var(--t); font-synthesis: none; }

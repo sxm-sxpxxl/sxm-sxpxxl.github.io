@@ -47,9 +47,12 @@ function withDom(fn) {
     cancelAnimationFrame() {}, requestAnimationFrame: () => 1 };
   const saved = {};
   for (const k of Object.keys(stubs)) { saved[k] = Object.getOwnPropertyDescriptor(globalThis, k); globalThis[k] = stubs[k]; }
-  try { return fn(); } finally {
-    for (const k of Object.keys(stubs)) { if (saved[k]) Object.defineProperty(globalThis, k, saved[k]); else delete globalThis[k]; }
-  }
+  const restore = () => { for (const k of Object.keys(stubs)) { if (saved[k]) Object.defineProperty(globalThis, k, saved[k]); else delete globalThis[k]; } };
+  let out;
+  try { out = fn(); } catch (e) { restore(); throw e; }
+  if (out && typeof out.then === 'function') return out.finally(restore);   // an async body keeps the stubs until it is done
+  restore();
+  return out;
 }
 const fakePage = () => ({ isConnected: false, getClientRects: () => [], getBoundingClientRect: () => ({ width: 0 }), style: { setProperty() {} }, querySelectorAll: () => [], querySelector: () => null });
 const fakeRoot = () => { const page = fakePage(); return { querySelector: (s) => (s === '#p-metta' ? page : null) }; };
@@ -127,3 +130,69 @@ test('under reduced motion there is no ash: no canvas, no classes, no listeners'
   assert.equal(listening(page.L), 0); assert.equal(listening(winL), 0);
   unmount();
 }));
+
+// ---- the logo waits for its decoding ----
+function logoRoot(img) {
+  const classes = new Set();
+  const page = { ...fakePage(), classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) },
+    querySelector: (s) => (s === '.mc-pic img' ? img : null) };
+  return { classes, root: { querySelector: (s) => (s === '#p-metta' ? page : null) } };
+}
+const later = () => new Promise((r) => setImmediate(r));
+
+test('an unloaded logo hides the page until it is decoded', () => withDom(async () => {
+  let done; const img = { complete: false, naturalWidth: 0, decode: () => new Promise((r) => (done = r)) };
+  const { classes, root } = logoRoot(img);
+  mount(root, {});
+  assert.ok(classes.has('mc-wait'));
+  done(); await later();
+  assert.ok(!classes.has('mc-wait'));
+  unmount();
+}));
+
+test('a loaded logo never hides the page', () => withDom(() => {
+  const img = { complete: true, naturalWidth: 1280, decode: () => Promise.resolve() };
+  const { classes, root } = logoRoot(img);
+  mount(root, {});
+  assert.ok(!classes.has('mc-wait'));
+  unmount();
+}));
+
+test('a logo that fails to decode shows the page all the same', () => withDom(async () => {
+  let fail; const img = { complete: false, naturalWidth: 0, decode: () => new Promise((_, r) => (fail = r)) };
+  const { classes, root } = logoRoot(img);
+  mount(root, {});
+  assert.ok(classes.has('mc-wait'));
+  fail(new Error('x')); await later();
+  assert.ok(!classes.has('mc-wait'));
+  unmount();
+}));
+
+test('without decode() the load and error events end the wait', () => withDom(() => {
+  const L = {}, img = { complete: false, naturalWidth: 0,
+    addEventListener: (t, fn) => (L[t] ||= []).push(fn), removeEventListener: (t, fn) => { L[t] = (L[t] || []).filter(f => f !== fn); } };
+  const { classes, root } = logoRoot(img);
+  mount(root, {});
+  assert.ok(classes.has('mc-wait'));
+  L.load[0]();
+  assert.ok(!classes.has('mc-wait'));
+  unmount();
+  assert.equal((L.load || []).length, 0); assert.equal((L.error || []).length, 0);
+}));
+
+test('unmount before the decoding settles leaves the page alone', () => withDom(async () => {
+  let done; const img = { complete: false, naturalWidth: 0, decode: () => new Promise((r) => (done = r)) };
+  const { classes, root } = logoRoot(img);
+  mount(root, {});
+  unmount();
+  assert.doesNotThrow(() => done());
+  await later();
+  assert.ok(classes.has('mc-wait'), 'the dead page is not touched');
+}));
+
+test('the logo is invisible while it waits and fades in, but not under reduced motion', () => {
+  const css = readOut('main.css').replace(/\s+/g, ' ');
+  assert.match(css, /#p-metta\.mc-wait \.mc-pic img\s*\{[^}]*opacity:\s*0/);
+  assert.match(css, /\.mc-pic img\s*\{[^}]*transition:\s*opacity \.35s ease-out/);
+  assert.match(css, /prefers-reduced-motion:\s*reduce\)\s*\{.*?\.mc-pic img\s*\{[^}]*transition:\s*none/);
+});
