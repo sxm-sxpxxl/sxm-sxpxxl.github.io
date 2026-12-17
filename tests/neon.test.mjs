@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { mountNeon, TOUCH_COOL_MS, HOLD_MS, HOLD_SLOP, IGNITE_GAP_MS, IGNITE_DELAY_MS } from '../static/js/sxm/neon.js';
-import { neonLevel, neonMoving, TWITCH_MS, DIP_LIGHT } from '../static/js/sxm/neon-cut.js';
+import { neonLevel, neonMoving, igniteSteps, TWITCH_MS, DIP_LIGHT } from '../static/js/sxm/neon-cut.js';
 import { makeContext } from '../static/js/pages.js';
 
 // ---- a synthetic logo: 300 x 200, two orange letters A (x 40-60) and B (x 140-160), a teal stroke under them ----
@@ -540,7 +540,7 @@ test('mountNeon: a quick swipe past the slop starts no drag, scrolls, and the pi
   const s = setup(); await ready();
   s.at(1000); s.crop.fire('pointerdown', { ...A, ...finger });
   s.at(1100); s.crop.fire('pointermove', { clientX: 70, clientY: 60, ...finger });
-  s.tick(1400);
+  s.tick(1210);
   s.at(1500); s.crop.fire('pointermove', { ...B, ...finger });
   const mv = tm(); s.crop.fire('touchmove', mv);
   assert.equal(mv.prevented, 0);
@@ -612,10 +612,23 @@ test('mountNeon: the mouse neither holds nor drags', async () => {
 
 // ---- the ignition: the logo lights piece by piece when the tab opens ----
 const ignTimers = (s) => [...s.timers.values()].filter((t) => t.ms >= IGNITE_DELAY_MS && t.ms !== TOUCH_COOL_MS && t.ms !== HOLD_MS);
-const zero = () => 0;   // rnd 0: the shuffle of [0,1,2] is [1,2,0]
+
+test('igniteSteps: the mark clockwise from the top, then sxm, tools, the motto words left to right', () => {
+  const t = (id, box, word = false) => ({ id, word, box });
+  const piece = (k, tube, target) => ({ k, tube, target });
+  const cut = {
+    targets: [t('r', [90, 40, 100, 50]), t('l', [0, 40, 10, 50]), t('b', [40, 90, 60, 100]), t('top', [40, 0, 60, 10]),
+      t('s1', [0, 120, 10, 130]), t('s2', [20, 120, 30, 130]), t('t1', [0, 150, 10, 160]),
+      t('w2', [200, 300, 210, 310], true), t('w0', [0, 300, 10, 310], true), t('w1', [100, 300, 110, 310], true)],
+    pieces: [piece(1, 'mark', 'r'), piece(2, 'mark', 'l'), piece(3, 'mark', 'b'), piece(4, 'mark', 'top'),
+      piece(5, 'sxm', 's1'), piece(6, 'sxm', 's2'), piece(7, 'tools', 't1'),
+      piece(8, 'motto', 'w2'), piece(9, 'motto', 'w0'), piece(10, 'motto', 'w1')],
+  };
+  assert.deepEqual(igniteSteps(cut), [['top'], ['r'], ['b'], ['l'], ['s1', 's2'], ['t1'], ['w0'], ['w1'], ['w2']]);
+});
 
 test('ignition: an off event is dipped until its time, then the plain twitch, then lit with no flare', () => {
-  assert.equal(IGNITE_DELAY_MS, 250); assert.equal(IGNITE_GAP_MS, 150);
+  assert.equal(IGNITE_DELAY_MS, 150); assert.equal(IGNITE_GAP_MS, 60);
   const ev = { tw: 100, off: true };
   const pre = neonLevel(ev, 50);
   assert.equal(pre.glow, 0); assert.equal(pre.light, DIP_LIGHT); assert.equal(pre.flare, 0);
@@ -634,34 +647,34 @@ test('ignition: neonMoving is true while pending and during the twitch, false af
   assert.equal(neonMoving(ev, 100 + TWITCH_MS), false);
 });
 
-test('ignition: after the first draw every target is dark and lights in the shuffled order, 250 + i * 150 ms', async () => {
-  const s = setup({ rnd: zero, ignite: true }); await ready();
+test('ignition: after the first draw every target is dark and lights in the fixed order, 150 + i * 60 ms', async () => {
+  const s = setup({ ignite: true }); await ready();
   const ids = s.views[0].cut.targets.map((t) => t.id);
   assert.equal(ids.length, 3);
-  const order = [ids[1], ids[2], ids[0]];
+  const order = igniteSteps(s.views[0].cut).flat();
   s.frame(1000);
-  assert.deepEqual(ignTimers(s).map((t) => t.ms).sort((a, b) => a - b), [250, 400, 550]);
+  assert.deepEqual(ignTimers(s).map((t) => t.ms).sort((a, b) => a - b), [150, 210, 270]);
   for (const p of s.views[0].cut.pieces) assert.equal(s.draws[0][p.k].glow, 0, 'dark at the first draw');
   assert.ok(s.crop.has('ready'));
   const lit = (ms, id) => { s.until(ms); const p = s.views[0].cut.pieces.find((x) => x.target === id); return s.draws.at(-1)[p.k]; };
-  s.tick(1249); assert.deepEqual(s.sound.crackles, []);
-  s.tick(1250); assert.deepEqual(s.sound.crackles, ['logo-' + order[0]]);
-  s.tick(1399); assert.equal(s.sound.crackles.length, 1);
-  s.tick(1400); assert.deepEqual(s.sound.crackles, order.slice(0, 2).map((i) => 'logo-' + i));
-  s.tick(1550); assert.deepEqual(s.sound.crackles, order.map((i) => 'logo-' + i), 'one crackle per target');
+  s.tick(1149); assert.deepEqual(s.sound.crackles, []);
+  s.tick(1150); assert.deepEqual(s.sound.crackles, ['logo-' + order[0]]);
+  s.tick(1209); assert.equal(s.sound.crackles.length, 1);
+  s.tick(1210); assert.deepEqual(s.sound.crackles, order.slice(0, 2).map((i) => 'logo-' + i));
+  s.tick(1270); assert.deepEqual(s.sound.crackles, order.map((i) => 'logo-' + i), 'one crackle per target');
   assert.equal(ignTimers(s).length, 0);
-  assert.equal(lit(1240, order[0]).glow, 0, 'the first is still dark before its time');
-  assert.equal(lit(1260, order[0]).glow, 0, 'and dips when it starts');
-  assert.equal(lit(1260, order[2]).glow, 0, 'the last is still dark');
-  assert.equal(lit(1600, order[0]).glow, 1);
-  assert.equal(lit(1900, order[2]).glow, 1);
-  assert.equal(lit(1900, order[2]).flare, 0, 'no flare');
+  assert.equal(lit(1140, order[0]).glow, 0, 'the first is still dark before its time');
+  assert.equal(lit(1160, order[0]).glow, 0, 'and dips when it starts');
+  assert.equal(lit(1160, order[2]).glow, 0, 'the last is still dark');
+  assert.equal(lit(1500, order[0]).glow, 1);
+  assert.equal(lit(1700, order[2]).glow, 1);
+  assert.equal(lit(1700, order[2]).flare, 0, 'no flare');
   s.frame(3000);
   assert.equal(s.rafQ.size, 0, 'frames stop when the last one is lit');
 });
 
 test('ignition: a touch on a waiting target lights it now, once, with no second crackle', async () => {
-  const s = setup({ rnd: zero, ignite: true }); await ready();
+  const s = setup({ ignite: true }); await ready();
   s.frame(1000);
   const kA = kOf(s, A), idA = s.views[0].cut.pieces.find((p) => p.k === kA).target;
   s.at(1010); s.crop.fire('pointermove', A);
@@ -677,29 +690,45 @@ test('ignition: a touch on a waiting target lights it now, once, with no second 
 });
 
 test('ignition: under html.boot nothing is lit or dimmed; after bootend the ignition starts', async () => {
-  const s = setup({ boot: true, rnd: zero, ignite: true }); await ready();
+  const s = setup({ boot: true, ignite: true }); await ready();
   assert.equal(ignTimers(s).length, 0); assert.equal(s.draws.length, 0);
   s.root.classList.remove('boot'); s.doc.fire('bootend'); s.runIdle(); await ready();
   assert.equal(ignTimers(s).length, 0, 'not before the first draw');
   s.frame(2000);
   assert.equal(ignTimers(s).length, 3);
-  s.tick(2250);
+  s.tick(2150);
   assert.equal(s.sound.crackles.length, 1);
 });
 
 test('ignition: unmount clears the timers; a failed layout stops it', async () => {
-  const s = setup({ rnd: zero, ignite: true }); await ready();
+  const s = setup({ ignite: true }); await ready();
   s.frame(1000);
   const ids = ignTimers(s).length; assert.equal(ids, 3);
   s.neon.stop();
   assert.equal(ignTimers(s).length, 0);
   s.tick(5000);
   assert.deepEqual(s.sound.crackles, []);
-  const f = setup({ rnd: zero, ignite: true }); await ready();
+  const f = setup({ ignite: true }); await ready();
   f.frame(1000);
   f.views[0].layout = () => { throw new Error('boom'); };
   f.resize();
   assert.equal(ignTimers(f).length, 0);
   f.tick(5000);
   assert.deepEqual(f.sound.crackles, []);
+});
+
+test('ignition: a step with several targets starts them together and crackles once', async () => {
+  const s = setup({ ignite: true }); await ready();
+  for (const p of s.views[0].cut.pieces) if (p.tube === 'mark') p.tube = 'sxm';   // A and B are one step now
+  const steps = igniteSteps(s.views[0].cut);
+  assert.equal(steps[0].length, 2);
+  s.frame(1000);
+  assert.deepEqual(ignTimers(s).map((t) => t.ms).sort((a, b) => a - b), [150, 210]);
+  const [a, b] = steps[0].map((id) => s.views[0].cut.pieces.find((p) => p.target === id).k);
+  s.until(1160);
+  assert.equal(s.draws.at(-1)[a].glow, 0); assert.equal(s.draws.at(-1)[b].glow, 0);
+  s.tick(1150);
+  assert.deepEqual(s.sound.crackles, ['logo-' + steps[0][0]]);
+  s.tick(1210);
+  assert.equal(s.sound.crackles.length, 2);
 });

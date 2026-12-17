@@ -7,21 +7,22 @@
 // leaves the slop before the hold ends is a scroll, and the touched target keeps its plain cool-down. Nothing at all with reduced motion; nothing
 // answers while html.boot is up.
 // The ignition: at the first draw (so after the boot, every time the tab opens) every target starts unlit, as in a dip,
-// and they light one by one in a shuffled order: the first IGNITE_DELAY_MS after the draw, then one every IGNITE_GAP_MS.
-// Each lights with the plain twitch and its crackle, and stays at its normal level (no flare: it is not a hover). A touch
-// on a target still waiting lights it at once, and its own ignition is dropped.
+// and they light in steps (igniteSteps: the mark clockwise from the top, SXM, Tools, then the motto's words): the first step
+// IGNITE_DELAY_MS after the draw, then one every IGNITE_GAP_MS. A step's targets start together with one crackle. Each lights
+// with the plain twitch, and stays at its normal level (no flare: it is not a hover). A touch on a target still waiting
+// lights it at once, and its own ignition is dropped.
 // There are no timers for the look: a target's look is a function of time (neonLevel), so frames are asked for only while
 // something changes, and a hidden browser tab neither piles anything up nor catches up.
 // Ported from the prototype (`cut`, `layout`, `boxBlur`, `draw`, `touch`, mode `under-fire`).
 
-import { cutLogo, hitAt, neonLevel, neonMoving, AGAIN_MS, ANY_MS } from './neon-cut.js';
+import { cutLogo, hitAt, igniteSteps, neonLevel, neonMoving, AGAIN_MS, ANY_MS } from './neon-cut.js';
 import { holdDrag, HOLD_MS, HOLD_SLOP } from '../hold-drag.js';
 
 export { HOLD_MS, HOLD_SLOP };   // the hold gesture is shared (hold-drag.js)
 
 const NEON_FILES = ['neon-crackle', 'neon-hum'];
-export const IGNITE_DELAY_MS = 250;  // the first target lights this long after the first draw
-export const IGNITE_GAP_MS = 150;    // and each next one this long after the previous
+export const IGNITE_DELAY_MS = 150;  // the first step lights this long after the first draw
+export const IGNITE_GAP_MS = 60;     // and each next step this long after the previous
 export const TOUCH_COOL_MS = 1500;   // a touched target cools by itself this long after the touch
 
 // The cut is dear (a third of a second on a phone-class main thread), so it is made once per picture address and kept
@@ -160,13 +161,13 @@ export function canvasRenderer({ crop, canvas, img, cut, doc }) {
 }
 
 // opts: sound (createNeonSound's, from ctx), audio (the engine: subscribe, sample, wanted), reduced, now (ms),
-// setTimeout/clearTimeout (the touch's cool-down), raf/caf, read (the pixels) and render (the canvas) for the tests, rnd (the ignition's order), ignite (false: the logo starts lit; for the tests), idle (fn → cancel; requestIdleCallback), warn
+// setTimeout/clearTimeout (the touch's cool-down), raf/caf, read (the pixels) and render (the canvas) for the tests, ignite (false: the logo starts lit; for the tests), idle (fn → cancel; requestIdleCallback), warn
 export function mountNeon(crop, opts = {}) {
   const {
     sound = null, audio = null, reduced = false,
     now = () => performance.now(),
     raf = (fn) => requestAnimationFrame(fn), caf = (id) => cancelAnimationFrame(id),
-    read = readPixels, render = canvasRenderer, rnd = Math.random, ignite: lightUp = true,
+    read = readPixels, render = canvasRenderer, ignite: lightUp = true,
     setTimeout: setTimer = (fn, ms) => globalThis.setTimeout(fn, ms), clearTimeout: clearTimer = (id) => globalThis.clearTimeout(id),
     warn = (...a) => console.warn(...a),
   } = opts;
@@ -213,22 +214,23 @@ export function mountNeon(crop, opts = {}) {
     if (!drawn) { drawn = true; crop.classList.add('ready'); }   // the picture stays until the canvas has drawn
     for (const e of ev.values()) if (neonMoving(e, t)) { kick(); break; }
   }
-  // every target unlit, then lit one by one in a shuffled order (a pending ignition is an { off: true } event)
-  const pending = new Map();   // target id → its crackle's timer
-  function clearIgnite() { for (const id of pending.values()) clearTimer(id); pending.clear(); }
+  // every target unlit, then lit step by step (a pending ignition is an { off: true } event)
+  const pending = new Map();   // target id → its step { timer, ids: the targets still waiting }
+  const timers = new Set();
+  function clearIgnite() { for (const tm of timers) clearTimer(tm); timers.clear(); pending.clear(); }
   function ignite(t0) {
     if (!cut || !lightUp) return;
-    const ids = cut.targets.map((x) => x.id);
-    for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
-    ids.forEach((id, i) => {
-      const delay = IGNITE_DELAY_MS + i * IGNITE_GAP_MS;
-      ev.set(id, { tw: t0 + delay, off: true });
-      pending.set(id, setTimer(() => {
-        pending.delete(id);
+    igniteSteps(cut).forEach((ids, i) => {
+      const delay = IGNITE_DELAY_MS + i * IGNITE_GAP_MS, step = { ids: new Set(ids), timer: null };
+      for (const id of ids) { ev.set(id, { tw: t0 + delay, off: true }); pending.set(id, step); }
+      step.timer = setTimer(() => {
+        timers.delete(step.timer);
         if (dead || broken) return;
-        lastTw.set(id, t0 + delay);
-        if (sound) say(() => sound.crackle('logo-' + id));
-      }, delay));
+        const rest = [...step.ids];
+        for (const id of ids) { pending.delete(id); lastTw.set(id, t0 + delay); }
+        if (rest.length && sound) say(() => sound.crackle('logo-' + rest[0]));   // one crackle for the step
+      }, delay);
+      timers.add(step.timer);
     });
   }
   function kick() { if (!dead && view && rafId === null) rafId = raf(frame); }
@@ -253,7 +255,8 @@ export function mountNeon(crop, opts = {}) {
     if (cur != null) { const e = ev.get(cur); if (e && e.down == null) e.down = t; }
     cur = id;
     if (id == null) { hum(false); kick(); return; }
-    if (pending.has(id)) { clearTimer(pending.get(id)); pending.delete(id); }   // lit now: its ignition is dropped
+    const st = pending.get(id);   // lit now: its ignition is dropped (the step's crackle goes if nobody is left in it)
+    if (st) { pending.delete(id); st.ids.delete(id); if (!st.ids.size) { clearTimer(st.timer); timers.delete(st.timer); } }
     const prev = ev.get(id);
     const e = { tw: prev && !(prev.off && prev.tw > t) ? prev.tw : null, up: t, base: prev ? neonLevel(prev, t).h : 0, down: null };
     // it breaks under the attention (not again within 0.9 s, nor within 120 ms of any other), then burns brighter

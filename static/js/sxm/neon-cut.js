@@ -159,3 +159,23 @@ export function neonMoving(ev, now) {
   const h = heat(ev, now);
   return ev.down != null && now >= ev.down ? h > 0 : ev.up != null && h < 1;
 }
+
+// the order the logo lights up in: steps of target ids. The mark's targets one by one, clockwise from the top (by the angle
+// of a box centre round the centre of the whole mark; y points down, so a growing angle is clockwise), then all of SXM,
+// all of Tools, and the motto's words one by one, left to right.
+export function igniteSteps(cut) {
+  const tubeOf = new Map();
+  for (const p of cut.pieces) if (!tubeOf.has(p.target)) tubeOf.set(p.target, p.tube);
+  const of = (tube) => cut.targets.filter((t) => tubeOf.get(t.id) === tube);
+  const mark = of('mark'), steps = [];
+  if (mark.length) {
+    const x0 = Math.min(...mark.map((t) => t.box[0])), x1 = Math.max(...mark.map((t) => t.box[2]));
+    const y0 = Math.min(...mark.map((t) => t.box[1])), y1 = Math.max(...mark.map((t) => t.box[3]));
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const ang = (t) => (Math.atan2((t.box[1] + t.box[3]) / 2 - cy, (t.box[0] + t.box[2]) / 2 - cx) * 180 / Math.PI + 90 + 360) % 360;
+    for (const t of mark.slice().sort((a, b) => ang(a) - ang(b))) steps.push([t.id]);
+  }
+  for (const tube of ['sxm', 'tools']) { const g = of(tube); if (g.length) steps.push(g.map((t) => t.id)); }
+  for (const t of of('motto').sort((a, b) => a.box[0] - b.box[0])) steps.push([t.id]);
+  return steps;
+}
