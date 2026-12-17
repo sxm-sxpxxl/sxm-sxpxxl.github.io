@@ -57,7 +57,13 @@ class El {
   remove() { if (!this.parentNode) return; const p = this.parentNode; p.children = p.children.filter((c) => c !== this); this.parentNode = null; }
   contains(n) { for (let x = n; x; x = x.parentNode) if (x === this) return true; return false; }
   all() { return this.children.flatMap((c) => [c, ...c.all()]); }
-  querySelectorAll(sel) { return this.all().filter((n) => matches(n, sel)); }
+  // a real NodeList has length, indexes, item, forEach and an iterator, and no other Array methods (no find, filter, map)
+  querySelectorAll(sel) {
+    const list = this.all().filter((n) => matches(n, sel));
+    const nl = { length: list.length, item: (i) => list[i] || null, forEach: (f) => list.forEach(f), [Symbol.iterator]: () => list[Symbol.iterator]() };
+    list.forEach((n, i) => { nl[i] = n; });
+    return nl;
+  }
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
   getBoundingClientRect() { return this.rect; }
   setPointerCapture(id) { if (this.captureThrows) throw new Error('NotFoundError'); this.captured.push(id); }
