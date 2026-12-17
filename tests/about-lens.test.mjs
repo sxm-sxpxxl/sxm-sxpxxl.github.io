@@ -489,3 +489,46 @@ test('clickKind: a touch or a click on the portrait picture is not a click', () 
   const img = { matches: () => false, closest: () => null, dataset: {} };
   assert.equal(clickKind(img, 'about'), null);
 });
+
+const ctxMenu = (s, target) => s.doc.fire('contextmenu', { target });
+
+test('contextmenu: after a touch on the photo the phone menu is prevented', () => {
+  const s = aboutPage(), c = clock();
+  const lens = mountT(s, c);
+  touch(s, s.portrait, 'pointerdown', 650, 300);
+  assert.equal(ctxMenu(s, s.img).prevented, true);
+  lens.stop();
+});
+
+test('contextmenu: with the lens shown, a menu on another element is prevented too', () => {
+  const s = aboutPage(), c = clock();
+  const lens = mountT(s, c);
+  touch(s, s.portrait, 'pointerdown', 650, 300);
+  c.tick(HOLD_MS); s.flush();
+  touch(s, s.portrait, 'pointerup', 650, 300);
+  assert.ok(isOn(s));
+  assert.equal(ctxMenu(s, s.details).prevented, true);
+  c.tick(LENS_HIDE_MS);
+  assert.ok(!isOn(s));
+  assert.equal(ctxMenu(s, s.details).prevented, false, 'a touch is over and the lens is gone: the page menu is left alone');
+  lens.stop();
+});
+
+test('contextmenu: after a mouse move the photo keeps the normal menu', () => {
+  const s = aboutPage(), c = clock();
+  const lens = mountT(s, c);
+  touch(s, s.portrait, 'pointerdown', 650, 300);
+  touch(s, s.portrait, 'pointerup', 650, 300);
+  mouse(s, 700, 350);
+  assert.equal(ctxMenu(s, s.img).prevented, false);
+  lens.stop();
+});
+
+test('contextmenu: after stop() nothing is prevented', () => {
+  const s = aboutPage(), c = clock();
+  const lens = mountT(s, c);
+  touch(s, s.portrait, 'pointerdown', 650, 300);
+  lens.stop();
+  assert.equal(ctxMenu(s, s.img).prevented, false);
+  assert.equal((s.doc.L.contextmenu || []).length, 0);
+});

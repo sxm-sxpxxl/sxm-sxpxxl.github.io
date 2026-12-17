@@ -48,6 +48,7 @@ export function mountLens(root, {
   let frameGen = 0, queued = false;   // a pointer move only notes the point and asks for one frame
   let point = null;   // { x, y } on the screen, and whose it is: 'mouse' or 'touch'
   let kind = null, finger = null;   // finger: the pointerId of the touch that drives the lens
+  let down = false;   // a finger is on the photo and has not lifted
   let hideId = null;   // the timer that hides the lens after the finger lifted
   const clearHide = () => { if (hideId !== null) { clearTimer(hideId); hideId = null; } };
 
@@ -122,8 +123,9 @@ export function mountLens(root, {
   // the finger is noted from the moment it goes down; the lens comes only when the hold succeeds
   const onTouchDown = (e) => {
     if (booting() || e.pointerType !== 'touch') return;
-    kind = 'touch'; finger = e.pointerId; point = { x: e.clientX, y: e.clientY };
+    kind = 'touch'; finger = e.pointerId; down = true; point = { x: e.clientX, y: e.clientY };
   };
+  const onTouchEnd = (e) => { if (e.pointerType === 'touch' && e.pointerId === finger) down = false; };
   const onTouchMove = (e) => {
     if (booting() || e.pointerType !== 'touch' || kind !== 'touch' || e.pointerId !== finger) return;
     point = { x: e.clientX, y: e.clientY };
@@ -150,6 +152,12 @@ export function mountLens(root, {
     hd.cancel();
     hide();
   };
+  // the phone's long-press menu (save the picture...) must not come while the lens is up, a finger is held or dragged
+  // (it may be past the photo's edge), or on the photo itself; a mouse keeps its right-click menu
+  const onContextMenu = (e) => {
+    if (kind !== 'touch') return;
+    if (shown || down || hd.active || (e.target && portrait.contains(e.target))) e.preventDefault();
+  };
   // the window resized or the phone turned: the photo moved from under a parked lens
   const onResize = () => { if (kind === 'touch') hide(); };
   // a group of the credits opened or closed: the copy is out of date. A <details> inside the copy is not the page
@@ -166,10 +174,13 @@ export function mountLens(root, {
     [html, 'pointerleave', onLeave],
     [portrait, 'pointerdown', onTouchDown],
     [portrait, 'pointermove', onTouchMove],
+    [portrait, 'pointerup', onTouchEnd],
+    [portrait, 'pointercancel', onTouchEnd],
     [doc, 'pointerdown', onDocDown],
+    [doc, 'contextmenu', onContextMenu],
     [root, 'toggle', onToggle, true],
   ];
-  for (const [t, type, fn, capture] of on) t.addEventListener(type, fn, capture ? true : { passive: true });
+  for (const [t, type, fn, capture] of on) t.addEventListener(type, fn, capture ? true : { passive: type !== 'contextmenu' });
 
   return {
     stop() {
@@ -178,7 +189,7 @@ export function mountLens(root, {
       hd.stop(); clearHide();
       frameGen++; queued = false;
       if (lens) { lens.remove(); handle.remove(); }
-      lens = inner = handle = null; point = null; shown = false;
+      lens = inner = handle = null; point = null; shown = false; down = false;
     },
   };
 }
