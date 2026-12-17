@@ -47,8 +47,9 @@
 // credits
 #p-about .cr { max-width: 780px; padding-bottom: 60px; font-size: 14.5px; line-height: 1.65; color: var(--mute); }
 .cr-lead { max-width: 600px; margin: 0; font-size: 16px; line-height: 1.5; color: var(--ink); }
-.cr-h { margin: 32px 0 0; font: 500 12.5px var(--f-mono); color: var(--ink); }
-.cr-h::before { content: "> "; color: var(--mute); }
+// a heading hangs its prompt in the margin: the word stands over the content, the «>» sits just left of it
+.cr-h { position: relative; margin: 44px 0 0; font: 500 12.5px var(--f-mono); color: var(--ink); }
+.cr-h::before { content: ">"; position: absolute; right: 100%; padding-right: .6ch; color: var(--mute); }
 .cr-note { margin: 6px 0 0; font-size: 14px; line-height: 1.5; }
 .cr-note .nm { color: var(--ink); }
 .cr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 48px; margin-top: 16px; }

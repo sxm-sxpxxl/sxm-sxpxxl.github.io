@@ -109,3 +109,14 @@ test('a long press on the photo, the logo or the ash opens no phone menu (iOS ca
   assert.match(rule, /-webkit-touch-callout:\s*none/);
   assert.match(rule, /user-select:\s*none/);
 });
+
+test('a credits heading hangs its «>» in the margin: the word stands over the content, the sections get more air', () => {
+  const css = readOut('main.css');
+  const h = css.match(/\.cr-h\s*\{([^}]*)\}/)?.[1] ?? '';
+  assert.match(h, /position:\s*relative/);
+  assert.match(h, /margin:\s*44px 0 0/);
+  const b = css.match(/\.cr-h::before\s*\{([^}]*)\}/)?.[1] ?? '';
+  assert.match(b, /content:\s*">"/);
+  assert.match(b, /position:\s*absolute/);
+  assert.match(b, /right:\s*100%/);
+});
