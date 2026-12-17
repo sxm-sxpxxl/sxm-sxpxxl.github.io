@@ -214,6 +214,9 @@ export function mountNeon(crop, opts = {}) {
     return () => clearTimeout(id);
   });
 
+  // the plain picture is the whole lit logo: with the ignition it stays hidden (.wait) until the canvas has drawn, so
+  // the logo is never seen lit and then going dark; any failure takes .wait away and the picture shows
+  if (lightUp) crop.classList.add('wait');
   let dead = false, cut = null, view = null, rafId = null, drawn = false, laid = false, broken = false, fetched = false;
   let cur = null, humWanted = false, lastAny = -Infinity;
   const ev = new Map(), lastTw = new Map(), off = [];
@@ -241,7 +244,7 @@ export function mountNeon(crop, opts = {}) {
     const t = now();
     if (!drawn) ignite(t);   // before the first draw: the targets start unlit
     view.draw(levelOf);
-    if (!drawn) { drawn = true; crop.classList.add('ready'); }   // the picture stays until the canvas has drawn
+    if (!drawn) { drawn = true; crop.classList.add('ready'); crop.classList.remove('wait'); }   // the picture stays until the canvas has drawn
     for (const e of ev.values()) if (neonMoving(e, t)) { kick(); break; }
   }
   // every target unlit, then lit step by step (a pending ignition is an { off: true } event)
@@ -275,7 +278,7 @@ export function mountNeon(crop, opts = {}) {
   function fail(e) {
     broken = true; laid = false;
     clearIgnite();
-    crop.classList.remove('ready');
+    crop.classList.remove('ready', 'wait');
     hum(false);
     warn('neon: the logo could not be laid out; the plain picture stays', e);
   }
@@ -367,7 +370,7 @@ export function mountNeon(crop, opts = {}) {
       ro.observe(crop);
       off.push(() => ro.disconnect());
     }
-  }).catch((e) => { if (!dead) { view = cut = null; warn('neon: the logo could not be cut; the plain picture stays', e); } });
+  }).catch((e) => { if (!dead) { view = cut = null; crop.classList.remove('wait'); warn('neon: the logo could not be cut; the plain picture stays', e); } });
   // the cut holds the main thread for a third of a second: under the boot screen it would stall the typing, so it waits
   // for the boot to end and then for an idle moment
   if (booting()) {
@@ -392,7 +395,7 @@ export function mountNeon(crop, opts = {}) {
       if (view) view.destroy();
       view = cut = null;
       ev.clear();
-      crop.classList.remove('ready');
+      crop.classList.remove('ready', 'wait');
     },
   };
 }

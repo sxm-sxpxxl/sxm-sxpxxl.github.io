@@ -66,3 +66,9 @@ test('the carousel markup: labelled buttons, current dot, the frame opens full s
   assert.match(html, /<button type="button" class="lb-arr r" aria-label="Next frame">/);
   assert.match(html, /<div class="lb-dots"><\/div><span class="sr lb-live" role="status" aria-live="polite"><\/span>/);
 });
+
+test('the neon hides the lit picture while it waits to ignite (.logo-crop.wait)', () => {
+  const css = readFileSync(new URL('../public/main.css', import.meta.url), 'utf8');
+  const rule = css.match(/\.logo-crop\.wait\s*>\s*img\s*\{([^}]*)\}/)?.[1] ?? '';
+  assert.match(rule, /opacity:\s*0/);
+});

@@ -803,3 +803,28 @@ test('canvasRenderer: an empty copy of the picture throws and is not kept with t
   assert.equal(again.layout(), true);
   assert.equal(cut.layouts.size, 1);
 });
+
+// the plain picture is the whole lit logo: while the cut is under way it must not show, or the logo is seen lit and
+// then goes dark for its ignition (seen on a phone, where the cut is slow)
+test('mountNeon: with the ignition the lit picture is hidden until the canvas draws, and comes back if the neon fails', async () => {
+  const s = setup({ ignite: true, boot: true }); await ready();
+  assert.ok(s.crop.has('wait'), 'hidden from the mount, under the boot screen too');
+  s.root.classList.remove('boot'); s.doc.fire('bootend'); s.runIdle(); await ready();
+  assert.ok(s.crop.has('wait'), 'still hidden while the first frame waits');
+  s.frame(1000);
+  assert.ok(s.crop.has('ready') && !s.crop.has('wait'), 'the canvas has drawn');
+  s.neon.stop();
+  assert.ok(!s.crop.has('wait'));
+  const a = setup({ ignite: true, read: () => Promise.reject(new Error('EncodingError')) }); await ready();
+  assert.ok(!a.crop.has('wait'), 'a picture that cannot be read shows');
+  const b = setup({ ignite: true, render: () => { throw new Error('no 2d context'); } }); await ready();
+  assert.ok(!b.crop.has('wait'), 'a canvas without a context: the picture shows');
+  let fail = false;
+  const c = setup({ ignite: true, render: ({ cut }) => ({ cut, layout() { if (fail) throw new Error('tainted'); return true; }, draw() {}, destroy() {} }) });
+  await ready(); c.frame(1000); fail = true; c.resize();
+  assert.ok(!c.crop.has('wait') && !c.crop.has('ready'), 'a failed layout: the picture shows');
+  const d = setup({ ignite: false }); await ready();
+  assert.ok(!d.crop.has('wait'), 'no ignition: the lit picture may stay until the canvas draws');
+  const r = setup({ ignite: true, reduced: true }); await ready();
+  assert.ok(!r.crop.has('wait'), 'reduced motion: the plain picture');
+});
