@@ -12,6 +12,7 @@ import { mountBreath } from './live/breath.js';
 import { trackPointer } from './live/chart.js';
 import { createNeonSound } from './sound/neon-sound.js';
 import { installTabsFx } from './tabs-fx.js';
+import { warmMettaLogo } from './warm.js';
 
 installDragGuard(document);
 // the paper of every tab breathes, under the boot screen too; it stays still only on a hidden tab and under reduced motion
@@ -134,3 +135,6 @@ if (first) {
     landAfterBoot({ doc: document, page, route: first, scroll: scrollToHash, still: () => swaps === 0 });
   });
 }
+
+// once the site is up, the browser fetches the Metta logo while it idles, so that tab shows it at once
+warmMettaLogo({ win: window, doc: document });
