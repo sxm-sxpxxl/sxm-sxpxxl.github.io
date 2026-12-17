@@ -105,8 +105,8 @@ async function withDom(fn) {
 const page = { isConnected: false, getClientRects: () => [], getBoundingClientRect: () => ({ width: 0 }), style: { setProperty() {} }, querySelectorAll: () => [], querySelector: () => null };
 const root = { querySelector: (s) => (s === '#p-metta' ? page : null) };
 const spy = () => {
-  const s = { needs: 0, stops: 0, made: 0 };
-  s.make = (audio) => { s.made++; s.audio = audio; return { need: () => { s.needs++; }, feed: () => {}, stop: () => { s.stops++; } }; };
+  const s = { needs: 0, stops: 0, made: 0, feeds: [] };
+  s.make = (audio) => { s.made++; s.audio = audio; return { need: () => { s.needs++; }, feed: (...a) => { s.feeds.push(a); }, stop: () => { s.stops++; } }; };
   return s;
 };
 
@@ -148,4 +148,21 @@ test('Metta: the real voice asks for ash-brush only while sound is on', () => wi
 
 test('Metta: without ctx.audio it mounts as before', () => withDom(() => {
   assert.doesNotThrow(() => { mount(root, {}); unmount(); });
+}));
+
+test('Metta: the ash\'s onSweep reaches the voice with the same numbers; without a voice it is harmless', () => withDom(async () => {
+  for (const withVoice of [true, false]) {
+    const sp = spy(), a = withVoice ? stubAudio() : null;
+    let opts = null, stopped = 0;
+    const mountCover = (pg, o) => { opts = o; return { frame() {}, stop() { stopped++; } }; };
+    const ctx = { afterBoot: (fn) => { fn(); return () => {}; } };
+    if (a) ctx.audio = a;
+    mount(root, ctx, { sweep: sp.make, mountCover });
+    assert.ok(opts, 'the cover was mounted');
+    opts.onSweep(120, 3, 0.05);
+    opts.onSweep(0, 0, 0);
+    assert.deepEqual(sp.feeds, withVoice ? [[120, 3, 0.05], [0, 0, 0]] : []);
+    unmount();
+    assert.equal(stopped, 1);
+  }
 }));

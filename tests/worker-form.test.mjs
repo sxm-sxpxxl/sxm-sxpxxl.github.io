@@ -28,11 +28,11 @@ test('validateFields accepts a question without a version', () => {
 
 test('validateFields requires a version for a bug and clears it otherwise', () => {
   assert.equal(validateFields(fields({ type: 'bug' })).ok, false);
-  const bug = validateFields(fields({ type: 'bug', version: '0.9.14' }));
+  const bug = validateFields(fields({ type: 'bug', version: '1.0.4' }));
   assert.equal(bug.ok, true);
-  assert.equal(bug.data.version, '0.9.14');
+  assert.equal(bug.data.version, '1.0.4');
   assert.equal(validateFields(fields({ type: 'bug', version: '1.0.0;rm' })).ok, false);
-  assert.equal(validateFields(fields({ type: 'suggestion', version: '0.9.14' })).data.version, '');
+  assert.equal(validateFields(fields({ type: 'suggestion', version: '1.0.4' })).data.version, '');
 });
 
 test('validateFields rejects unknown type and product', () => {
@@ -128,7 +128,7 @@ test('readHead refuses a missing newline, a non-object head and a short stream',
   assert.deepEqual(await run1(new Uint8Array(70000).fill(0x61)), { ok: false });
 });
 
-const data = (over = {}) => ({ type: 'bug', product: 'ui-line-chart', version: '0.9.14', unity: '6000.0.1f1', message: 'Hello', ...over });
+const data = (over = {}) => ({ type: 'bug', product: 'ui-line-chart', version: '1.0.4', unity: '6000.0.1f1', message: 'Hello', ...over });
 const chunks = (props) => props[INBOX.message].rich_text.map((c) => c.text.content);
 
 test('inboxProperties collapses whitespace in the title', () => {
@@ -164,7 +164,7 @@ test('inboxProperties fills select, status and text properties', () => {
   assert.equal(p[INBOX.type].select.name, 'Bug');
   assert.equal(p[INBOX.product].select.name, 'UI Line Chart');
   assert.equal(p[INBOX.status].status.name, 'New');
-  assert.equal(p[INBOX.version].rich_text[0].text.content, '0.9.14');
+  assert.equal(p[INBOX.version].rich_text[0].text.content, '1.0.4');
   assert.equal(p[INBOX.unity].rich_text[0].text.content, '6000.0.1f1');
 });
 
@@ -273,7 +273,7 @@ test('dispatchRequest carries a payload when given', () => {
 
 test('form: full path with a png', async () => {
   const file = bigPng(10000);
-  const { res, calls, body, sent } = await run(formRequest({ data: { type: 'bug', version: '0.9.14' }, file: new File([file], 'shot.png') }));
+  const { res, calls, body, sent } = await run(formRequest({ data: { type: 'bug', version: '1.0.4' }, file: new File([file], 'shot.png') }));
   assert.equal(res.status, 200);
   assert.deepEqual(body, { ok: true });
   assert.equal(res.headers.get('Access-Control-Allow-Origin'), ORIGIN);
@@ -305,14 +305,14 @@ test('form: full path with a png', async () => {
 
 test('form: the same result when the body arrives one byte at a time', async () => {
   const file = bigPng(6000);
-  const { res, sent, calls } = await run(formRequest({ data: { type: 'bug', version: '0.9.14' }, file: new File([file], 'shot.png'), chunk: 1 }));
+  const { res, sent, calls } = await run(formRequest({ data: { type: 'bug', version: '1.0.4' }, file: new File([file], 'shot.png'), chunk: 1 }));
   assert.equal(res.status, 200);
   const b = boundaryOf(calls[2].init.headers['Content-Type']);
   assert.deepEqual(sent, concat([enc(`--${b}\r\nContent-Disposition: form-data; name="file"; filename="shot.png"\r\nContent-Type: image/png\r\n\r\n`), file, enc(`\r\n--${b}--\r\n`)]));
 });
 
 test('form: a chunk that ends right after the newline still gets its signature checked', async () => {
-  const blob = await pageBody({ type: 'bug', product: 'ui-line-chart', version: '0.9.14', unity: '', message: 'Hello', token: 'tok' }, new File([bigPng(5000)], 'a.jpg'));
+  const blob = await pageBody({ type: 'bug', product: 'ui-line-chart', version: '1.0.4', unity: '', message: 'Hello', token: 'tok' }, new File([bigPng(5000)], 'a.jpg'));
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const cut = bytes.indexOf(0x0a) + 1;
   const stream = new ReadableStream({ start(c) { c.enqueue(bytes.slice(0, cut)); c.enqueue(bytes.slice(cut)); c.close(); } });
@@ -324,7 +324,7 @@ test('form: a chunk that ends right after the newline still gets its signature c
 });
 
 test('form: the request body is never collected', async () => {
-  const real = await formRequest({ data: { type: 'bug', version: '0.9.14' }, file: new File([bigPng(9000)], 'shot.png') });
+  const real = await formRequest({ data: { type: 'bug', version: '1.0.4' }, file: new File([bigPng(9000)], 'shot.png') });
   const trap = () => { throw new Error('the body must not be collected'); };
   const guarded = { headers: real.headers, method: real.method, url: real.url, body: real.body, formData: trap, arrayBuffer: trap, blob: trap, text: trap, bytes: trap, json: trap };
   const { res, sent } = await run(guarded);
@@ -442,7 +442,7 @@ test('form: a bad head is 400 fields', async () => {
 });
 
 test('form: a declared size that differs from what came, or bytes without a file, is 400', async () => {
-  const head = (file) => ({ type: 'bug', product: 'ui-line-chart', version: '0.9.14', unity: '', message: 'Hello', token: 'tok', file });
+  const head = (file) => ({ type: 'bug', product: 'ui-line-chart', version: '1.0.4', unity: '', message: 'Hello', token: 'tok', file });
   const raw = (h, rest) => concat([enc(JSON.stringify(h) + '\n'), rest]);
   const png = bigPng(5000);
   for (const size of [4999, 5001]) {
@@ -464,22 +464,22 @@ test('form: other file types are 415 without any fetch', async () => {
 });
 
 test('form: a log goes to Notion as a txt with a text type', async () => {
-  const { res, sent, calls } = await run(formRequest({ data: { type: 'bug', version: '0.9.14' }, file: new File(['NullReferenceException\n'], 'Editor.log') }));
+  const { res, sent, calls } = await run(formRequest({ data: { type: 'bug', version: '1.0.4' }, file: new File(['NullReferenceException\n'], 'Editor.log') }));
   assert.equal(res.status, 200);
   assert.deepEqual(JSON.parse(calls[1].init.body), { filename: 'Editor.log.txt', content_type: 'text/plain' });
   assert.match(dec(sent), /filename="Editor\.log\.txt"\r\nContent-Type: text\/plain\r\n\r\n/);
 });
 
 test('form: quotes and line breaks in the file name cannot break the multipart head', async () => {
-  const { res, sent } = await run(formRequest({ data: { type: 'bug', version: '0.9.14' }, file: new File([new Uint8Array(PNG_BYTES)], 'a"b\r\n.png') }));
+  const { res, sent } = await run(formRequest({ data: { type: 'bug', version: '1.0.4' }, file: new File([new Uint8Array(PNG_BYTES)], 'a"b\r\n.png') }));
   assert.equal(res.status, 200);
   assert.match(dec(sent), /filename="a%22b%0D%0A\.png"\r\n/);
-  const cyr = await run(formRequest({ data: { type: 'bug', version: '0.9.14' }, file: new File([new Uint8Array(PNG_BYTES)], 'скрин.png') }));
+  const cyr = await run(formRequest({ data: { type: 'bug', version: '1.0.4' }, file: new File([new Uint8Array(PNG_BYTES)], 'скрин.png') }));
   assert.match(dec(cyr.sent), /filename="скрин\.png"\r\n/);
 });
 
 test('form: Notion refusing the file is 502, and nothing more is called', async () => {
-  const { res, calls, body, logs } = await run(formRequest({ data: { type: 'bug', version: '0.9.14' }, file: pngFile() }), baseEnv(), { sendStatus: 400 });
+  const { res, calls, body, logs } = await run(formRequest({ data: { type: 'bug', version: '1.0.4' }, file: pngFile() }), baseEnv(), { sendStatus: 400 });
   assert.equal(res.status, 502);
   assert.deepEqual(body, { error: 'server' });
   assert.equal(calls.some((c) => c.url.endsWith('/v1/pages') || c.url.includes('github')), false);
@@ -487,7 +487,7 @@ test('form: Notion refusing the file is 502, and nothing more is called', async 
 });
 
 test('form: a body cut short is 502 and the exception stays inside the Worker', async () => {
-  const blob = await pageBody({ type: 'bug', product: 'ui-line-chart', version: '0.9.14', unity: '', message: 'secret message text', token: 'tok' }, new File([bigPng(9000)], 'private-name.png'));
+  const blob = await pageBody({ type: 'bug', product: 'ui-line-chart', version: '1.0.4', unity: '', message: 'secret message text', token: 'tok' }, new File([bigPng(9000)], 'private-name.png'));
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const { res, body, calls, logs } = await run(rawRequest(bytes.subarray(0, bytes.length - 3000), { length: bytes.length }));
   assert.equal(res.status, 502);
@@ -513,7 +513,7 @@ test('form: line breaks are counted and stored as \\n', async () => {
 test('form: Notion failure is 502, no dispatch, and logs hold no user data', async () => {
   const message = 'secret message text';
   const file = new File([new Uint8Array(PNG_BYTES)], 'private-name.png');
-  const { res, calls, logs, body } = await run(formRequest({ data: { message, type: 'bug', version: '0.9.14' }, file }), baseEnv(), { pagesStatus: 400 });
+  const { res, calls, logs, body } = await run(formRequest({ data: { message, type: 'bug', version: '1.0.4' }, file }), baseEnv(), { pagesStatus: 400 });
   assert.equal(res.status, 502);
   assert.deepEqual(body, { error: 'server' });
   assert.equal(calls.some((c) => c.url.includes('github')), false);

@@ -182,7 +182,8 @@ test('the handle in the header is a span the boot types into, the log is in the 
   assert.match(html, /<\/main>\s*<div id="bootlog" aria-hidden="true"><\/div>\s*<\/div>/);
   const page = html.match(/<main id="page"[^>]*>([\s\S]*?)<\/main>/)[1];
   assert.ok(textOf(page).length > 200, 'the whole text of the tab is in #page without javascript');
-  assert.doesNotMatch(page, /\bhidden\b|display:\s*none/);
+  // (aria-hidden is fine: the studio photo of the portrait is decorative, its text is not hidden)
+  assert.doesNotMatch(page, /(?<!aria-)\bhidden\b|display:\s*none/);
 });
 
 test('app.js starts the boot exactly once', () => {
@@ -239,4 +240,41 @@ test('the line under the header fades into the background at both ends', () => {
   assert.match(css, /\.bar\s*\{[^}]*border-bottom:\s*1px solid (?:transparent|rgba\(0,\s*0,\s*0,\s*0\))/);
   assert.match(css, /\.bar::after\s*\{[^}]*bottom:\s*-1px[^}]*height:\s*1px[^}]*linear-gradient\(90deg,\s*(?:transparent|rgba\(0,\s*0,\s*0,\s*0\)),\s*var\(--line\) 14%,\s*var\(--line\) 86%,\s*(?:transparent|rgba\(0,\s*0,\s*0,\s*0\))\)/);
   assert.match(css, /\.bar::after\s*\{[^}]*pointer-events:\s*none/);
+});
+
+test('the head links the site icons: svg, 32 px ico and the apple touch icon', () => {
+  for (const path of ['/', '/about/', '/etudes/', '/metta-corpse/', '/contact/']) {
+    const head = readPage(path).match(/<head>[\s\S]*?<\/head>/)[0];
+    assert.match(head, /<link rel="icon" href="\/favicon\.svg" type="image\/svg\+xml">/);
+    assert.match(head, /<link rel="icon" href="\/favicon\.ico" sizes="32x32">/);
+    assert.match(head, /<link rel="apple-touch-icon" href="\/apple-touch-icon\.png">/);
+  }
+});
+
+test('the icon files are built with the right sizes', () => {
+  const ico = readFileSync(new URL('../.test-public/favicon.ico', import.meta.url));
+  assert.equal(ico.readUInt16LE(0), 0);
+  assert.equal(ico.readUInt16LE(2), 1);
+  assert.ok(ico.readUInt16LE(4) >= 1);
+  assert.equal(ico[6] || 256, 32);
+  assert.equal(ico[7] || 256, 32);
+  const png = readFileSync(new URL('../.test-public/apple-touch-icon.png', import.meta.url));
+  assert.equal(png.subarray(1, 4).toString(), 'PNG');
+  assert.equal(png.readUInt32BE(16), 180);
+  assert.equal(png.readUInt32BE(20), 180);
+  assert.equal(png[25], 2, 'RGB colour type: no alpha channel');
+});
+
+test('the svg icon has no external references, fonts or text', () => {
+  const svg = readOut('favicon.svg');
+  assert.match(svg, /^<svg [^>]*viewBox="0 0 32 32"/);
+  assert.doesNotMatch(svg, /https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
+  assert.doesNotMatch(svg, /<text|<tspan|font|<image|xlink:href|href=|url\(|<style|<script/i);
+});
+
+test('a tap on a phone does not flash the browser highlight: the site answers touches itself', async () => {
+  const { readOut } = await import('./helpers/site.mjs');
+  const css = readOut('main.css');
+  const html = [...css.matchAll(/(?:^|[}\s])html\s*\{([^}]*)\}/g)].map((m) => m[1]).join(';');
+  assert.match(html, /-webkit-tap-highlight-color:\s*(transparent|rgba\(0,\s*0,\s*0,\s*0\))/);
 });

@@ -133,7 +133,7 @@ who = "TRP"
 site = "freesound.org"
 group = "sounds"
 work = [
-  { t = "Light switch, fluorescent flickering electric bulb", url = "https://freesound.org/s/574100/", use = "the crackle of the neon logo", lic = "cc0" },
+  { t = "Light switch, fluorescent flickering electric bulb", url = "https://freesound.org/s/574100/", use = "the crackle of the neon logo and the photos on About", lic = "cc0" },
 ]
 
 [[person]]

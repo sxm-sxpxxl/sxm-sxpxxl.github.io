@@ -138,3 +138,14 @@ test('gloomScene: the scene works without a pointer function', () => {
   sc.init(500, 500, seeded());
   assert.doesNotThrow(() => { sc.step(0.1, 1); sc.draw(logCtx().g, 500, 500); });
 });
+
+test('gloomScene: resize(W, H) gives the flakes the new height, so they fall to the new bottom before they come back', () => {
+  const sc = gloomScene({ pointer: () => null, canvas: fakeCanvas });
+  sc.init(1000, 500, seeded());
+  sc.resize(1000, 3000);
+  for (let i = 0; i < 600; i++) sc.step(0.1, i * 0.1);
+  const ys = [];
+  const g = new Proxy({}, { get: (t, k) => (k === 'translate' ? (x, y) => ys.push(y) : () => ({ addColorStop() {} })), set: () => true });
+  sc.draw(g, 1000, 3000);
+  assert.ok(Math.max(...ys) > 700, `the lowest flake is at ${Math.max(...ys)}`);
+});

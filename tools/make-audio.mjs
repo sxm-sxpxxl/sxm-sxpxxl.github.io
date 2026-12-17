@@ -38,8 +38,8 @@ export const SAMPLES = {
   'ash-brush.mp3': 'ash-brush-rocks-328937.mp3',
 };
 
-// Freesound preview `pencil-rustle-rylandbrooks-387926.mp3`, 15.06 s; the whole recording
-export const RUSTLE = { src: 'pencil-rustle-rylandbrooks-387926.mp3', from: 0, to: 15.06 };
+// Freesound preview `pencil-rustle-rylandbrooks-387926.mp3`, 15.06 s; the whole recording, so no `to`
+export const RUSTLE = { src: 'pencil-rustle-rylandbrooks-387926.mp3', from: 0 };
 export const RUSTLE_FILE = 'pencil-rustle.mp3';
 
 const n = (x) => +x.toFixed(4);
@@ -68,10 +68,14 @@ export const themeArgs = (src, out, loop) => [
 
 const EDGE_FADE = 0.01, MAX_TRIM = 30;
 
+// `to` is optional: without it the file is cut from `from` to its end, and the end fade is made by reversing
 export function trimArgs(src, out, { from, to }) {
-  if (!(to > from) || to - from > MAX_TRIM) throw new Error(`a trimmed sound is 0..${MAX_TRIM} s, got ${from}..${to}`);
-  const af = `afade=t=in:d=${EDGE_FADE},afade=t=out:st=${n(to - from - EDGE_FADE)}:d=${EDGE_FADE}`;
-  return ['-y', '-hide_banner', '-loglevel', 'error', '-ss', String(from), '-to', String(to), '-i', src,
+  const whole = to === undefined;
+  if (!whole && (!(to > from) || to - from > MAX_TRIM)) throw new Error(`a trimmed sound is 0..${MAX_TRIM} s, got ${from}..${to}`);
+  const af = whole
+    ? `afade=t=in:d=${EDGE_FADE},areverse,afade=t=in:d=${EDGE_FADE},areverse`
+    : `afade=t=in:d=${EDGE_FADE},afade=t=out:st=${n(to - from - EDGE_FADE)}:d=${EDGE_FADE}`;
+  return ['-y', '-hide_banner', '-loglevel', 'error', '-ss', String(from), ...(whole ? [] : ['-to', String(to)]), '-i', src,
     '-af', af, '-ac', '1', '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', '128k', out];
 }
 

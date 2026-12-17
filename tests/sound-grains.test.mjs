@@ -167,9 +167,37 @@ test('createGrains: stop() takes back the grains that have not started yet, and 
   const later = a.c.sources.filter((s) => s.startCalls[0][0] > 0.015);
   assert.ok(later.length > 0);
   g.stop();
-  for (const s of a.c.sources) assert.equal(s.stopped, later.includes(s));
+  for (const s of later) assert.ok(s.stopped, 'a grain not started yet is taken back');
   g.feed(1, 1);
   assert.equal(a.c.sources.length, 34);
+});
+
+test('createGrains: stop() also ends the grains already sounding, over 20 ms, and lets go of their nodes', async () => {
+  const a = stubAudio(), g = createGrains(a, 'x', { rnd: seeded() });
+  await g.need();
+  g.feed(1, 1);
+  a.c.currentTime = 0.05;   // some started long enough ago to be playing
+  const playing = a.c.sources.filter((s) => s.startCalls[0][0] <= 0.05);
+  assert.ok(playing.length > 0);
+  g.stop();
+  for (const s of playing) {
+    assert.ok(s.stopCalls.length > 0, 'told to stop');
+    assert.ok(Math.abs(Math.min(...s.stopCalls) - 0.07) < 1e-9, 'in 20 ms');
+    const gn = gainOf(s);
+    assert.equal(gn.gain.valueAt(0.07), 0, 'its gain is down by then');
+    s.onended();
+    assert.ok(gn.disconnected, 'its nodes are let go');
+  }
+  assert.ok(a.c.sources.every((s) => s.stopped));
+});
+
+test('createGrains: the grains it keeps track of stay few however long it feeds', async () => {
+  const a = stubAudio(), g = createGrains(a, 'x', { rnd: seeded() });
+  await g.need();
+  for (let i = 0; i < 40; i++) { g.feed(1, 1); a.c.currentTime += 1.5; }
+  g.stop();
+  const stopped = a.c.sources.filter((s) => s.stopped && s.stopCalls.some((t) => Math.abs(t - (a.c.currentTime + 0.02)) < 1e-9));
+  assert.ok(stopped.length > 0 && stopped.length < 60, `${stopped.length} grains were still tracked`);
 });
 
 test('createGrains: one(level) plays exactly one grain, leaves the accumulator alone, and keeps the gates', async () => {

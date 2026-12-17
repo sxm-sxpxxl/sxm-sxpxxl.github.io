@@ -38,14 +38,15 @@ export function typingTick(state, ev, now, rnd = Math.random) {
 export const CRACKLE_TICKS = [1.86, 2.09, 2.245, 2.61, 3.085, 3.135, 3.92, 4.355, 7.865, 8.23, 8.505, 8.8];
 const CRACKLE_LEN = 0.085, CRACKLE_GAP = 0.141;
 
-// two short sparks, each a random one of the recording
-export function crackle(audio, rnd = Math.random, { direct = false } = {}) {
+// two short sparks, each a random one of the recording; `scale` multiplies the volume of each (the photos on About
+// crackle at half the neon's)
+export function crackle(audio, rnd = Math.random, { direct = false, scale = 1 } = {}) {
   if (!audio.live()) return;
   [0, CRACKLE_GAP].forEach((at) => {
     audio.play('neon-crackle', {
       at, dur: CRACKLE_LEN, direct,
       offset: CRACKLE_TICKS[Math.min(CRACKLE_TICKS.length - 1, Math.floor(rnd() * CRACKLE_TICKS.length))],
-      gain: 0.22 + rnd() * 0.12,
+      gain: (0.22 + rnd() * 0.12) * scale,
       rate: 0.94 + rnd() * 0.14,
     });
   });

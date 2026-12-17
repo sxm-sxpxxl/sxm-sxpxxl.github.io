@@ -45,7 +45,7 @@ function letter({ reduced = false, boot = false, throws = false } = {}) {
   };
   const prod = el({ getBoundingClientRect: box(100, 240, 640, 40) });
   const form = el({ getBoundingClientRect: box(100, 300, 600, 600) });
-  const formSel = el({ value: '0.9.13' });
+  const formSel = el({ value: '1.0.3' });
   form.querySelectorAll = (q) => (q === 'select' ? [formSel] : []);
   const clones = { prod: cloneOf('cfPick'), form: cloneOf('cf') };
   prod.cloneNode = () => clones.prod;
@@ -73,7 +73,7 @@ test('envelope: the product row and the form go onto one sheet over their union;
     assert.ok(c.frame.removed, 'no second Turnstile frame');
   }
   assert.ok(s.clones.form.style.cssText.includes('top:60px') && s.clones.form.style.cssText.includes('width:600px'));
-  assert.equal(s.clones.form.sel.value, '0.9.13', 'the picked version shows in the clone');
+  assert.equal(s.clones.form.sel.value, '1.0.3', 'the picked version shows in the clone');
   assert.deepEqual(s.dressed, [s.clones.prod, s.clones.form]);
   assert.equal(s.prod.style.visibility, 'hidden');
   assert.equal(s.form.style.visibility, 'hidden');

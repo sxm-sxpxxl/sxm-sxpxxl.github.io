@@ -12,6 +12,7 @@ export const REF_W = 1100;
 export const TRIP = (REF_W + 20) / RUN;
 export const runSpeed = (W) => (W + 20) / TRIP;
 export const FADE = 110;     // px over which the lines fade before the products
+export const TOP_FADE = 40;  // px over which the lines fade in below the header
 export const GRID = 80;
 export const COLS = ['or', 'cy', 'pu', 'pk'];
 export const PALETTE = {
@@ -21,15 +22,16 @@ export const PALETTE = {
 
 export const sy = (s, v) => s.base + v * 2.4;
 
-// where each line sits vertically: spread over the chart area
+// where each line sits vertically: spread over the chart area, from 70 px under the header (m.ceiling) to 140 px above the limit
 export function layout(m) {
-  const gap = Math.max(60, m.lim - 260) / 3;
-  m.series.forEach((s, k) => { s.base = 120 + k * gap; });
+  const first = Math.max(120, (m.ceiling || 0) + 70);
+  const gap = Math.max(60, m.lim - 140 - first) / 3;
+  m.series.forEach((s, k) => { s.base = first + k * gap; });
 }
 
-export function chartModel(W, lim, rnd, H = lim) {
+export function chartModel(W, lim, rnd, H = lim, ceiling = 0) {
   const n = Math.max(2, Math.ceil((W - 2 * STEP) / STEP) + 1);
-  const m = { W, H, lim, step: STEP, m: 2 * STEP, off: 0, runners: [], follow: { x: W * 0.6, y: 300 }, best: null, aimed: false };
+  const m = { W, H, lim, ceiling, step: STEP, m: 2 * STEP, off: 0, runners: [], follow: { x: W * 0.6, y: 300 }, best: null, aimed: false };
   m.series = COLS.map((c) => {
     let v = 0;
     const ys = [];
@@ -131,9 +133,11 @@ export function trackPointer(target, now, origin = () => ({ left: 0, top: 0 })) 
   };
 }
 
-export function chartScene({ limit, pointer, palette = PALETTE.dark }) {
+export function chartScene({ limit, ceiling, pointer, palette = PALETTE.dark }) {
   let m = null, rnd = null;
   const limitFor = (H) => { const v = limit ? limit() : null; return Number.isFinite(v) ? Math.max(0, Math.min(H, v)) : H; };
+
+  const ceilingFor = (lim) => { const v = ceiling ? ceiling() : null; return Number.isFinite(v) ? Math.max(0, Math.min(lim, v)) : 0; };
 
   function aim(t, dt) {
     const p = pointer ? pointer() : null;
@@ -198,28 +202,35 @@ export function chartScene({ limit, pointer, palette = PALETTE.dark }) {
   return {
     init(W, H, r) {
       rnd = r;
-      m = chartModel(W, limitFor(H), r, H);
+      const lim = limitFor(H);
+      m = chartModel(W, lim, r, H, ceilingFor(lim));
     },
     step(dt, t) {
-      m.lim = limitFor(m.H);
+      m.lim = limitFor(m.H); m.ceiling = ceilingFor(m.lim);
       advance(m, dt, rnd);
       aim(t, dt);
       m.aimed = true;
     },
     draw(g, W, H) {
       const p = palette;
-      m.W = W; m.H = H; m.lim = limitFor(H);
+      m.W = W; m.H = H; m.lim = limitFor(H); m.ceiling = ceilingFor(m.lim);
       layout(m);
       if (!m.aimed) aim(0, null);   // reduced motion: one still frame, the crosshair already on its point
-      const lim = m.lim;
+      const lim = m.lim, top = m.ceiling;
       // 1. lines and the crosshair live above the products and fade out towards them
-      g.save(); g.beginPath(); g.rect(0, 0, W, lim); g.clip();
+      g.save(); g.beginPath(); g.rect(0, top, W, lim - top); g.clip();
       lines(g);
       g.restore();
       g.save(); g.globalCompositeOperation = 'destination-out';
       const fade = g.createLinearGradient(0, lim - FADE, 0, lim);
       fade.addColorStop(0, 'rgba(0,0,0,0)'); fade.addColorStop(1, 'rgba(0,0,0,1)');
       g.fillStyle = fade; g.fillRect(0, lim - FADE, W, FADE); g.restore();
+      if (top > 0) {   // under the header the lines come in softly: nothing above it (the clip), a fade below it
+        g.save(); g.globalCompositeOperation = 'destination-out';
+        const rise = g.createLinearGradient(0, top, 0, top + TOP_FADE);
+        rise.addColorStop(0, 'rgba(0,0,0,1)'); rise.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = rise; g.fillRect(0, top, W, TOP_FADE); g.restore();
+      }
       // 2. one grid across the whole page
       g.save(); g.setLineDash([3, 6]); g.lineWidth = 1; g.strokeStyle = `rgba(${p.ink},${p.grid})`;
       for (let x = GRID; x < W; x += GRID) { g.beginPath(); g.moveTo(x + .5, 0); g.lineTo(x + .5, H); g.stroke(); }

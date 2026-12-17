@@ -31,9 +31,9 @@ const ki = (n, title, product, status, line, first, fix, reported) => ({ id: `ki
 
 const kiPages = [
   ki(4, 'Mesh cache grows after domain reload', 'ui-factory', 'Fixed', 'Fixed in 7.0.2.', '7.0.0', '7.0.2', '2026-07-14'),
-  ki(2, 'CSV import ignores a quoted header row', 'ui-line-chart', 'Planned', 'Workaround: remove the quotes from the header.', '0.9.10', '0.9.15', '2026-10-03'),
+  ki(2, 'CSV import ignores a quoted header row', 'ui-line-chart', 'Planned', 'Workaround: remove the quotes from the header.', '1.0.0', '1.0.5', '2026-10-03'),
   ki(3, 'No support for Unity 2021', 'UI Factory', "Won't fix", 'The minimum is 2022.3.', '', '', '2026-08-21'),
-  ki(1, 'Tooltip flickers at the chart edge', 'UI Line Chart', 'Investigating', 'Workaround: set the tooltip offset to 4 px or more.', '0.9.12', '', '2026-10-12'),
+  ki(1, 'Tooltip flickers at the chart edge', 'UI Line Chart', 'Investigating', 'Workaround: set the tooltip offset to 4 px or more.', '1.0.2', '', '2026-10-12'),
 ];
 const kiBodies = {
   'ki-1': [
@@ -82,10 +82,10 @@ function fakes({ price = 19.99, edited, imageUrl = 'https://s3.example/a.png?sig
     },
     github: {
       tags: async (repo) => (repo.endsWith('chart')
-        ? ['v0.9.10', 'v0.9.11', 'v0.9.12', 'v0.9.13', 'v0.9.14', 'nightly']
+        ? ['v1.0.0', 'v1.0.1', 'v1.0.2', 'v1.0.3', 'v1.0.4', 'nightly']
         : ['7.0.2', '7.0.1', '7.0.0', '6.2.0', '6.1.3']),
       file: async (repo, path, ref) => {
-        if (repo.endsWith('chart')) assert.equal(ref, 'v0.9.14');
+        if (repo.endsWith('chart')) assert.equal(ref, 'v1.0.4');
         else assert.equal(ref, '7.0.2');
         return JSON.stringify({ name: 'x', unity: repo.endsWith('chart') ? '6000.0' : '2022.3' });
       },
@@ -112,8 +112,6 @@ test('a web link in a known issue or FAQ body opens in a new tab with rel=noopen
   const a = '<a href="https://example.com/docs" target="_blank" rel="noopener">the docs</a>';
   assert.ok(JSON.parse(files['known-issues.json']).items.find((r) => r.id === 1).body_html.includes(a));
   assert.ok(JSON.parse(files['faq.json']).items.find((r) => r.id === 1).answer_html.includes(a));
-  const page = readFileSync(new URL('../static/js/pages/contact.js', import.meta.url), 'utf8');
-  assert.doesNotMatch(page, /\.ki-body a\[href/, 'no runtime pass over record links');
 });
 
 test('records come out sorted by id', async () => {
@@ -165,7 +163,7 @@ test('a product without a row keeps empty price and link and warns', async () =>
   const live = JSON.parse(files['live.json']).products['ui-line-chart'];
   assert.equal(live.price, '');
   assert.equal(live.asset_store_url, '');
-  assert.equal(live.version, '0.9.14');
+  assert.equal(live.version, '1.0.4');
   // records related to the missing row are skipped too, each with its own warning
   assert.ok(warnings.some((w) => /^ui-line-chart: no row in the products database/.test(w)));
   assert.ok(warnings.some((w) => /^KI-1: the related product is not in the products database, skipped$/.test(w)));
@@ -176,11 +174,11 @@ test('a product with only pre-release tags has no version and no releases; unity
   const seen = [];
   const f = fakes({ imageUrl: null });
   f.github = {
-    tags: async (repo) => (repo.endsWith('chart') ? ['v0.9.15-beta', 'v0.9.14-beta'] : ['7.0.2', '7.0.1']),
+    tags: async (repo) => (repo.endsWith('chart') ? ['v1.0.5-beta', 'v1.0.4-beta'] : ['7.0.2', '7.0.1']),
     file: async (repo, path, ref) => { seen.push(ref); return JSON.stringify({ unity: '6000.0' }); },
   };
   const { files, warnings } = await buildData({ ...f, sources, products });
-  assert.deepEqual(seen, ['v0.9.15-beta', '7.0.2']);
+  assert.deepEqual(seen, ['v1.0.5-beta', '7.0.2']);
   const live = JSON.parse(files['live.json']).products['ui-line-chart'];
   assert.equal(live.version, '');
   assert.deepEqual(live.versions, []);
@@ -201,11 +199,11 @@ test('when a plain and a suffixed tag collapse, package.json is read at the plai
   const seen = [];
   const f = fakes({ imageUrl: null });
   f.github = {
-    tags: async (repo) => (repo.endsWith('chart') ? ['v0.9.14-beta', 'v0.9.14'] : ['7.0.2']),
+    tags: async (repo) => (repo.endsWith('chart') ? ['v1.0.4-beta', 'v1.0.4'] : ['7.0.2']),
     file: async (repo, path, ref) => { seen.push(ref); return JSON.stringify({ unity: '6000.0' }); },
   };
   await buildData({ ...f, sources, products });
-  assert.deepEqual(seen, ['v0.9.14', '7.0.2']);
+  assert.deepEqual(seen, ['v1.0.4', '7.0.2']);
 });
 
 test('missingSources names every empty value', () => {

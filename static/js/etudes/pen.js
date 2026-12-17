@@ -177,6 +177,11 @@ export function mountPen(h1, { doc, win, now, raf, caf, reduced = false, onPen }
     }
     put(sw, partPath(SWEEP, Math.min(1, h) * SWEEP.len));
   }
+  // waiting: before the first run (and it will write) the empty start frame, so there is no whole word to vanish; after a run, or
+  // under reduced motion, the word stands whole
+  function rest() {
+    if (base === null && !reduced) { const r = titleAt(0); draw(r.wt, r.h); } else draw(Infinity, 1);
+  }
   const tell = (kind, v, dt) => { loud = v > 0; if (onPen) onPen(kind, v, dt); };
   function frameAt(t) {
     const r = titleAt((t - base) / 1000);
@@ -210,7 +215,7 @@ export function mountPen(h1, { doc, win, now, raf, caf, reduced = false, onPen }
       frame = raf(tick);
     } else {
       if (frame) { caf(frame); frame = 0; }
-      draw(Infinity, 1);
+      rest();
       if (loud) tell('lead', 0, 0);
     }
   }
@@ -223,7 +228,7 @@ export function mountPen(h1, { doc, win, now, raf, caf, reduced = false, onPen }
     io.observe(h1);
     off.push(() => io.disconnect());
   }
-  draw(Infinity, 1);
+  rest();
   const fonts = doc.fonts;
   if (fonts && fonts.load) {
     fonts.load(FONT).then((faces) => {

@@ -8,7 +8,7 @@
 import { createGrains } from './grains.js';
 import { RUSTLE, LEVEL } from './rustle.js';
 
-export const ENV_PAPER = 0.5;    // the fold's grains: the level of the title pen on Études at half speed
+export const ENV_PAPER = 0.5;    // the level of the fold's grains, before the master (the grains' own normalising sets how loud it is in the end)
 export const ENV_FLAP = 0.35;    // the flap's grains (the stand's 0.35 / 0.5 of the fold)
 export const ENV_WHOOSH = 0.11;  // the whoosh's peak, before the master
 

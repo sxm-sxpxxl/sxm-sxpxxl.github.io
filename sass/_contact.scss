@@ -27,7 +27,7 @@
 .cf-bug { display: flex; flex-direction: column; gap: 20px; }
 .cf-bug.off { display: none; }
 .cf-hint { font-size: 13.5px; color: var(--mute); margin-top: 2px; }   // part of the type field: where to look first for this type
-.cf-hint a { color: var(--ink); border-bottom: 1px solid var(--line); text-decoration: none; cursor: pointer; }
+.cf-hint a { color: var(--ink); border-bottom: 1px solid var(--uline); text-decoration: none; cursor: pointer; }
 .cf-hint a:hover, .cf-hint a:focus-visible { border-bottom-color: var(--ink); outline: none; }
 .cf-hint.off { display: none; }
 .cf-err { display: none; font: 500 12.5px var(--f-mono); color: #F26B6B; }
@@ -205,7 +205,7 @@ table.ki { width: 100%; border-collapse: collapse; font-size: 14.5px; margin-bot
 }
 
 .ki-body { max-width: 640px; color: #CDD1D9; font-size: 14.5px; }
-.ki-body a { color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--line); }
+.ki-body a { color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--uline); }
 .ki-body a:hover, .ki-body a:focus-visible { border-bottom-color: var(--ink); outline: none; }
 .ki-body p { margin: 0 0 10px; }
 .ki-body h4 { margin: 14px 0 6px; font: 500 11.5px var(--f-mono); text-transform: uppercase; letter-spacing: .06em; color: var(--mute); }

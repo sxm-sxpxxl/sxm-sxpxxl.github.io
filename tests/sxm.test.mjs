@@ -66,3 +66,26 @@ test('the carousel markup: labelled buttons, current dot, the frame opens full s
   assert.match(html, /<button type="button" class="lb-arr r" aria-label="Next frame">/);
   assert.match(html, /<div class="lb-dots"><\/div><span class="sr lb-live" role="status" aria-live="polite"><\/span>/);
 });
+
+test('the neon hides the lit picture while it waits to ignite (.logo-crop.wait)', () => {
+  const css = readFileSync(new URL('../public/main.css', import.meta.url), 'utf8');
+  const rule = css.match(/\.logo-crop\.wait\s*>\s*img:not\(\.off\)\s*\{([^}]*)\}/)?.[1] ?? '';
+  assert.match(rule, /opacity:\s*0/);
+});
+
+// the unlit logo stands in while the neon gets ready to ignite: same size as the lit one, decorative, unseen without .wait
+test('the unlit logo waits in the logo frame: a second picture, hidden unless the neon is about to ignite', () => {
+  const html = readPage('/');
+  const crop = html.match(/<div class="logo-crop">([\s\S]*?)<\/div>/)?.[1] ?? '';
+  const imgs = crop.match(/<img[^>]*>/g) || [];
+  assert.equal(imgs.length, 2);
+  assert.match(imgs[0], /src="\/img\/sxm\/sxm-logo\.png"/, 'the lit one first: the neon reads the first picture');
+  assert.match(imgs[1], /class="off"/); assert.match(imgs[1], /src="\/img\/sxm\/sxm-logo-off\.png"/);
+  assert.match(imgs[1], /alt=""/); assert.match(imgs[1], /aria-hidden="true"/);
+  const size = (f) => { const b = readFileSync(new URL(`../static/img/sxm/${f}`, import.meta.url)); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+  assert.deepEqual(size('sxm-logo-off.png'), size('sxm-logo.png'));
+  const css = readFileSync(new URL('../public/main.css', import.meta.url), 'utf8');
+  assert.match(css.match(/\.logo-crop \.off\s*\{([^}]*)\}/)?.[1] ?? '', /position:\s*absolute[\s\S]*opacity:\s*0/);
+  assert.match(css.match(/\.logo-crop\.wait\s*>\s*\.off\s*\{([^}]*)\}/)?.[1] ?? '', /opacity:\s*1/);
+  assert.match(css.match(/\.logo-crop\.wait\s*>\s*img:not\(\.off\)\s*\{([^}]*)\}/)?.[1] ?? '', /opacity:\s*0/);
+});

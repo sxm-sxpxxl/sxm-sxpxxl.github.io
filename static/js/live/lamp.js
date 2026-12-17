@@ -33,14 +33,15 @@ export function lampScene({ pointer, canvas, rnd }) {
       stepped = true;
       followStep(f, lampTarget(time, W, pointer ? pointer() : null), dt);
     },
-    draw(g, w, h) {
+    draw(g, w, h, view) {
+      const top = view ? view.top : 0, bottom = view ? view.bottom : h;
       const grad = g.createRadialGradient(f.x, f.y, 0, f.x, f.y, RADIUS);
       grad.addColorStop(0, 'rgba(238,240,245,.07)');
       grad.addColorStop(1, 'rgba(238,240,245,0)');
       g.fillStyle = grad;
-      g.fillRect(0, 0, w, h);
+      g.fillRect(0, top, w, bottom - top);
       if (!tile) tile = grainTile(canvas(GRAIN, GRAIN), r);
-      drawGrain(g, tile, w, h, GRAIN_ALPHA);
+      drawGrain(g, tile, w, h, GRAIN_ALPHA, { top, bottom });
     },
   };
 }

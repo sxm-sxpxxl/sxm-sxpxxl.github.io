@@ -21,6 +21,12 @@ const fakeCtx = () => {
   });
 };
 const fakeCanvas = (w, h) => { const g = fakeCtx(); return { width: w, height: h, g, getContext: () => g }; };
+// the drawImage a band of the sheet should make: the source in store px (whole rows), the target in CSS px
+const bandArgs = (sheet, cssW, cssH, top, bottom) => {
+  const ky = sheet.height / cssH, y0 = Math.floor(top * ky), y1 = Math.min(sheet.height, Math.ceil(bottom * ky));
+  return [sheet, 0, y0, sheet.width, y1 - y0, 0, y0 / ky, cssW, (y1 - y0) / ky];
+};
+const sameArgs = (got, want) => { assert.equal(got.length, want.length); got.forEach((v, i) => (i === 0 ? assert.equal(v, want[0]) : near(v, want[i], 1e-6))); };
 const factory = () => { const made = []; const f = (w, h) => { const c = fakeCanvas(w, h); made.push(c); return c; }; f.made = made; return f; };
 
 test('pickKind: the thresholds 0.22 / 0.38 / 0.56 / 0.82', () => {
@@ -314,15 +320,40 @@ test('pencilScene: before any step it draws only the dotted paper, as a pattern,
 });
 
 // the figures a model starts, with the segments each one puts out
-const figuresOf = (m, rnd, steps, band, avoid) => {
+const figuresOf = (m, rnd, steps, band, avoid, ceiling) => {
   const figs = [];
   for (let i = 0; i < steps; i++) {
     const before = new Set(m.strokes);
-    advancePencil(m, 1 / 30, rnd, band, avoid);
+    advancePencil(m, 1 / 30, rnd, band, avoid, ceiling);
     for (const s of m.strokes) if (!before.has(s)) figs.push(s);
   }
   return figs;
 };
+
+test('advancePencil: with a ceiling every new figure lies below it and 16 px more, with a band from 0 as well', () => {
+  for (const band of [undefined, { top: 0, bottom: 900 }, { top: 300, bottom: 1200 }]) {
+    for (const avoid of [undefined, { left: 410, right: 1510 }]) {
+      const m = pencilModel(1920, 3000, seeded(41)), rnd = seeded(43);
+      let n = 0;
+      for (let i = 0; i < 30 * 200; i++) {
+        const before = new Set(m.strokes);
+        advancePencil(m, 1 / 30, rnd, band, avoid, 130);
+        for (const s of m.strokes) if (!before.has(s)) { n++; assert.ok(s.top >= 146 - 1e-6, `top ${s.top}`); }
+      }
+      assert.ok(n > 20, 'many figures');
+    }
+  }
+});
+
+test('advancePencil: with no ceiling the figures are what they were', () => {
+  const run = (ceiling) => {
+    const m = pencilModel(1920, 3000, seeded(41)), rnd = seeded(43);
+    return figuresOf(m, rnd, 30 * 100, { top: 0, bottom: 900 }, undefined, ceiling).map((s) => [s.top, s.bottom, s.segs.length, s.segs[0].x1, s.segs[0].y1]);
+  };
+  assert.deepEqual(run(null), run(undefined));
+  // a ceiling far above the page changes nothing either
+  assert.deepEqual(run(-1000), run(undefined));
+});
 
 test('advancePencil: with a column to avoid, every figure lies whole in a side gutter, 24 px clear of it', () => {
   const W = 1920, avoid = { left: 410, right: 1510 };
@@ -399,12 +430,12 @@ test('pencilScene: the sheet is made on the first step, spans the page in 512 px
   for (let i = 0; i < 60; i++) scene.step(1 / 30, 0.31 + i / 30);
   assert.ok(sheet.g.calls.filter((c) => c.op === 'stroke').length > 0, 'strokes on the sheet');
   const g = fakeCtx();
-  scene.draw(g, 1600, 3000);
+  scene.draw(g, 1600, 3000, { top: 500, bottom: 1500 });
   assert.equal(g.calls.filter((c) => c.op === 'stroke').length, 0, 'no stroke on the screen');
   const img = g.calls.filter((c) => c.op === 'drawImage');
   assert.equal(img.length, 1);
-  assert.equal(img[0].a[0], sheet);
-  assert.deepEqual(img[0].a.slice(1), [0, 0, 1600, 3072]);
+  sameArgs(img[0].a, bandArgs(sheet, 1600, 3072, 500, 1500));
+  assert.ok(img[0].a[4] < sheet.height / 2, 'a band of the sheet, not all of it');
   // a short page gets a short sheet at the full ratio
   const c2 = factory(), s2 = pencilScene({ canvas: c2, dpr: 2 });
   s2.init(800, 600, seeded());
@@ -424,7 +455,7 @@ test('pencilScene: a very tall page gets a sheet down to its bottom, no more tha
   near(sheet.width / sheet.height, 1200 / 20480, 0.002);
   const g = fakeCtx();
   scene.draw(g, 1200, 20000);
-  assert.deepEqual(g.calls.find((c) => c.op === 'drawImage').a.slice(1), [0, 0, 1200, 20480]);
+  sameArgs(g.calls.find((c) => c.op === 'drawImage').a, bandArgs(sheet, 1200, 20480, 0, 20000));
   // the wipe, the fade and the eraser's rub reach the bottom of the sheet
   for (let i = 0; i < 40; i++) scene.step(1 / 30, 0.31 + i / 30);
   const fade = sheet.g.calls.find((c) => c.op === 'fillRect' && c.comp === 'destination-out' && c.fill === 'rgba(0,0,0,.012)');
@@ -451,11 +482,13 @@ test('pencilScene: the page grows or shrinks without an init: the sheet follows 
   assert.equal(next.height, 3072);
   const copy = next.g.calls.find((c) => c.op === 'drawImage');
   assert.equal(copy.a[0], first);
-  assert.deepEqual(copy.a.slice(1), [0, 0, 1000, 2048]);
+  assert.deepEqual(copy.a.slice(1), [0, 0], 'the store scale is the same: a copy pixel for pixel, no resampling');
+  const lastTransform = next.g.calls.filter((c) => c.op === 'setTransform' && next.g.calls.indexOf(c) < next.g.calls.indexOf(copy)).at(-1);
+  assert.deepEqual(lastTransform.a, [1, 0, 0, 1, 0, 0], 'under the identity transform');
   assert.deepEqual([first.width, first.height], [0, 0]);
   const g = fakeCtx();
   scene.draw(g, 1000, 2600);
-  assert.deepEqual(g.calls.find((c) => c.op === 'drawImage').a, [next, 0, 0, 1000, 3072]);
+  sameArgs(g.calls.find((c) => c.op === 'drawImage').a, [next, 0, 0, 1000, 2600, 0, 0, 1000, 2600]);
   // and the model knows the new height: scrolled below the old bottom, figures come there
   band = { top: 2200, bottom: 2500 };
   const before = next.g.calls.length;
@@ -675,6 +708,22 @@ test('Études hands the pencil the part of the page in the window, read from the
   unmount();
 });
 
+test('Études keeps the pencil under the header: ceiling() is the .bar bottom in the canvas\'s px', () => {
+  const used = [], made = [];
+  const live = { use: (s) => used.push(s), pointer: () => null, canvas: (w, h) => { const c = fakeCanvas(w, h); made.push(c); return c; }, dpr: 1 };
+  const bg = { getBoundingClientRect: () => ({ top: 0, left: 0, width: 390, height: 3000 }) };
+  const bar = { isConnected: true, getBoundingClientRect: () => ({ bottom: 110 }) };
+  const doc = { getElementById: (id) => (id === 'bg' ? bg : null), querySelector: (q) => (q === '.bar' ? bar : null), defaultView: { innerHeight: 800 } };
+  const root = { ownerDocument: doc, querySelectorAll: () => [], querySelector: () => null };
+  mount(root, { live });
+  used[0].init(390, 3000, seeded(33));
+  for (let i = 0; i < 30 * 30; i++) used[0].step(1 / 30, i / 30);
+  const ys = made[1].g.calls.filter((c) => c.op === 'moveTo').map((c) => c.a[1]);
+  assert.ok(ys.length > 0);
+  for (const y of ys) assert.ok(y >= 126 - 3, `y ${y}`);
+  unmount();
+});
+
 test('Études keeps the pencil out of the page\'s column: avoid() is the #page box in the canvas\'s px', () => {
   const used = [], made = [];
   const live = { use: (s) => used.push(s), pointer: () => null, canvas: (w, h) => { const c = fakeCanvas(w, h); made.push(c); return c; }, dpr: 1 };
@@ -736,4 +785,87 @@ test('pencilScene: a new init lets go of the old sheet, and the dot pattern is m
   const g2 = fakeCtx();
   scene.draw(g2, 900, 3000);
   assert.equal(g2.pats.length, 1);
+});
+
+test('pencilScene: the dots and the sheet are drawn only in the view band; the eraser is drawn as before', () => {
+  const canvas = factory();
+  const scene = pencilScene({ canvas, dpr: 1 });
+  scene.init(1200, 3000, seeded(4));
+  let g, t = 0;
+  for (; t < 12; t += 1 / 30) {
+    scene.step(1 / 30, t);
+    g = fakeCtx();
+    scene.draw(g, 1200, 3000, { top: 1000, bottom: 1800 });
+    if (g.calls.some((c) => c.op === 'roundRect')) break;
+  }
+  assert.ok(t < 12, 'the eraser shows up');
+  const dots = g.calls.filter((c) => c.op === 'fillRect');
+  assert.equal(dots.length, 1);
+  assert.deepEqual(dots[0].a, [24, 1000, 1176, 800]);
+  const img = g.calls.find((c) => c.op === 'drawImage');
+  assert.deepEqual(img.a, [canvas.made[1], 0, 1000, 1200, 800, 0, 1000, 1200, 800]);
+  assert.deepEqual(g.calls.find((c) => c.op === 'roundRect').a, [-30, -12, 60, 24, 5]);
+});
+
+test('pencilScene: a band at the page edge keeps the dots inside the paper margin', () => {
+  const scene = pencilScene({ canvas: factory(), dpr: 1 });
+  scene.init(1200, 3000, seeded());
+  const top = fakeCtx();
+  scene.draw(top, 1200, 3000, { top: 0, bottom: 800 });
+  assert.deepEqual(top.calls.find((c) => c.op === 'fillRect').a, [24, 24, 1176, 776]);
+  const bottom = fakeCtx();
+  scene.draw(bottom, 1200, 3000, { top: 2500, bottom: 3000 });
+  assert.deepEqual(bottom.calls.find((c) => c.op === 'fillRect').a, [24, 2500, 1176, 500]);
+});
+
+test('pencilScene: the store scale is kept in the band: a source in store px, a target in CSS px', () => {
+  const canvas = factory();
+  const scene = pencilScene({ canvas, dpr: 2 });
+  scene.init(800, 600, seeded());
+  scene.step(0.1, 0.1);   // a 1600 x 2048 sheet for a 800 x 1024 CSS one
+  const g = fakeCtx();
+  scene.draw(g, 800, 600, { top: 100, bottom: 400 });
+  assert.deepEqual(g.calls.find((c) => c.op === 'drawImage').a, [canvas.made[1], 0, 200, 1600, 600, 0, 100, 800, 300]);
+});
+
+test('pencilScene: a sheet remade at a store scale that has changed is resampled, one made at the same scale is copied 1:1', () => {
+  // dpr 2 on a wide page: the pixel budget pulls the scale down, and it falls further with every taller sheet
+  const canvas = factory();
+  const scene = pencilScene({ canvas, dpr: 2 });
+  scene.init(1200, 2000, seeded());
+  scene.step(0.31, 0.31);
+  const first = canvas.made[1];
+  scene.draw(fakeCtx(), 1200, 2600);
+  scene.step(1 / 30, 0.34);
+  const next = canvas.made[2];
+  assert.notEqual(next.width / 1200, first.width / 1200, 'the scale changed');
+  const copy = next.g.calls.find((c) => c.op === 'drawImage');
+  assert.equal(copy.a[0], first);
+  assert.deepEqual(copy.a.slice(1), [0, 0, 1200, 2048], 'the old sheet laid at the CSS size it stands for');
+  const k = next.width / 1200;
+  const t = next.g.calls.find((c) => c.op === 'setTransform');
+  near(t.a[0], k, 1e-3); near(t.a[3], k, 1e-3);
+});
+
+test('pencilScene: the eraser outline stays whole on the canvas, its centre kept 30 / 12 px from the edges', () => {
+  const canvas = factory();
+  const scene = pencilScene({ canvas, dpr: 1 });
+  scene.init(1200, 3000, seeded(4));
+  let t = 0, g, centre;
+  for (; t < 12; t += 1 / 30) {
+    scene.step(1 / 30, t);
+    g = fakeCtx();
+    scene.draw(g, 1200, 3000);
+    if (g.calls.some((c) => c.op === 'roundRect')) { centre = g.calls.find((c) => c.op === 'translate').a; break; }
+  }
+  assert.ok(t < 12, 'the eraser shows up');
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  for (const [W, H] of [[100, 50], [1200, 3000], [60, 24], [40, 10]]) {
+    const small = fakeCtx();
+    scene.draw(small, W, H);
+    const tr = small.calls.find((c) => c.op === 'translate');
+    assert.ok(tr, `${W}x${H}`);
+    near(tr.a[0], clamp(centre[0], 30, Math.max(30, W - 30)), 1e-9);
+    near(tr.a[1], clamp(centre[1], 12, Math.max(12, H - 12)), 1e-9);
+  }
 });

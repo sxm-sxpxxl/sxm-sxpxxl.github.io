@@ -5,9 +5,10 @@
 // Time, frames, the layout and the rasters come from outside, so all of it runs in node tests; domLayout and
 // canvasRaster are the browser's own measure and raster.
 
-import { buildCover, stepCover, maskAlpha, shiftCover, nearly, onlyMoved } from './cover.js';
+import { buildCover, stepCover, blowCover, maskAlpha, shiftCover, nearly, onlyMoved } from './cover.js';
 import { filmShift } from './film.js';
 import { afterBoot } from '../pages.js';
+import { holdDrag } from '../hold-drag.js';
 import { FRAME_MS, MAX_DT, MAX_AREA } from '../live/host.js';
 
 const ASHC = 'rgb(206,199,189)', MAX_V = 1500, CHECK_S = 0.5;
@@ -116,10 +117,14 @@ export function canvasRaster({ doc, scale }) {
   };
 }
 
+// A closed game is also opened from the keyboard: it takes focus (tabindex 0, only while the ash is on), and Enter or
+// space blow its ash away through the model (blowCover), with no sweep sound: it is not a hand.
 // mountCover(page, opts) → { stop(), frame(dt) }. onSweep(speed, touched, dt) is called on every frame with a hand,
 // and onSweep(0, 0, 0) when the hand is let go, a game opens, or on stop(). Nothing is measured before the boot ends.
 export function mountCover(page, { doc, win, raf, now, coarse = false, onSweep = () => {}, layout = domLayout,
-  raster = canvasRaster, rnd = defaultRnd }) {
+  raster = canvasRaster, rnd = defaultRnd,
+  setTimeout: setTimer = (fn, ms) => globalThis.setTimeout(fn, ms), clearTimeout: clearTimer = (id) => globalThis.clearTimeout(id),
+  step = stepCover /* test-only: stands in for the model's step */ }) {
   const keep = coarse ? 0.88 : 0.95;
   const list = page.querySelector('.mc-list'), pic = page.querySelector('.mc-pic');
   const entries = () => [...page.querySelectorAll('.mc-entry')];
@@ -130,6 +135,8 @@ export function mountCover(page, { doc, win, raf, now, coarse = false, onSweep =
   let cv = null, g = null, cache = null, cc = null, W = 0, H = 0, dpr = 0, sx = 1, sy = 1;
   let m = null, lay = null, els = [], art = [], hand = null;
   let redraw = true, wasMoving = false, lastShift = [NaN, NaN];
+  let rest = false;   // every grain home and no hand at the last step: the model is not stepped until something wakes it
+  const askCheck = () => { next = 0; };   // the next frame checks the layout
 
   // ---- the canvas and the cache ----
   const fit = () => {
@@ -201,18 +208,23 @@ export function mountCover(page, { doc, win, raf, now, coarse = false, onSweep =
       const all = entries();
       els = L.map((l, i) => all[l.ei ?? i]);
       page.classList.add('ash-cover');
-      cacheAll(); redraw = true;
+      for (const e of all) e.setAttribute('tabindex', '0');
+      cacheAll(); redraw = true; rest = false;
     } else if (resized && m) { retext(); cacheAll(); redraw = true; }
   };
 
   // ---- the hand ----
   const at = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-  const press = (e) => {
+  const closedEntry = (e) => {
     const en = e.target && typeof e.target.closest === 'function' ? e.target.closest('.mc-entry') : null;
-    if (!m || !page.classList.contains('ash-cover') || !en || en.classList.contains('open')) return;
+    return m && page.classList.contains('ash-cover') && en && !en.classList.contains('open') ? en : null;
+  };
+  const press = (e) => {
+    if (!closedEntry(e)) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;   // only the main button wipes
     const [x, y] = at(e);
     hand = { x, y, px: x, py: y, touch: e.pointerType === 'touch', fresh: true };
+    rest = false;
   };
   // a mouse whose main button is up (its pointerup swallowed by a context menu or a lost focus) lets the hand go:
   // hovering wipes nothing
@@ -222,6 +234,24 @@ export function mountCover(page, { doc, win, raf, now, coarse = false, onSweep =
     [hand.x, hand.y] = at(e);
   };
   const letGo = () => { if (!hand) return; hand = null; onSweep(0, 0, 0); };
+  // ---- the keyboard ----
+  // the ash is blown off the focused closed game; the model must step again, and a hand still down is let go first
+  const wake = () => { rest = false; };
+  const blow = (en) => {
+    const bi = els.indexOf(en);
+    if (bi < 0 || en.classList.contains('open')) return false;
+    letGo();
+    blowCover(m, bi, rnd);
+    wake();
+    return true;
+  };
+  const onKey = (e) => {
+    if ((e.key !== 'Enter' && e.key !== ' ') || e.ctrlKey || e.altKey || e.metaKey) return;
+    const en = closedEntry(e);
+    if (!en) return;
+    if (e.key === ' ') e.preventDefault();   // the page does not scroll
+    if (!e.repeat) blow(en);
+  };
   // a selection in the entry, or one reaching into it from outside, is let go
   const dropSelection = (e) => {
     const sel = typeof win.getSelection === 'function' ? win.getSelection() : null;
@@ -271,7 +301,7 @@ export function mountCover(page, { doc, win, raf, now, coarse = false, onSweep =
       hand.fresh = false; hand.px = hand.x; hand.py = hand.y;
       brush = { x: hand.x, y: hand.y, vx, vy, touch: hand.touch };
     }
-    const st = stepCover(m, dt, T, brush);
+    const st = rest ? { touched: 0, moving: [], opened: [], closed: [] } : step(m, dt, T, brush);
     if (brush) onSweep(Math.sqrt(brush.vx * brush.vx + brush.vy * brush.vy), st.touched, dt);
     for (const bi of st.opened) {
       if (els[bi]) els[bi].classList.add('open');
@@ -286,6 +316,7 @@ export function mountCover(page, { doc, win, raf, now, coarse = false, onSweep =
     if (m.dirty) cacheFix(m.dirty);
     m.dirty = null; m.out.length = 0;
     if (!st.moving.length && m.stale) cacheAll();
+    if (!hand && !st.moving.length) rest = true;
     // an empty frame (no hand, nothing flying or just landed, the same film shift) is not drawn again
     const sh = filmShift(pic);
     const need = redraw || brush || st.moving.length > 0 || wasMoving || sh[0] !== lastShift[0] || sh[1] !== lastShift[1];
@@ -301,7 +332,7 @@ export function mountCover(page, { doc, win, raf, now, coarse = false, onSweep =
       if (!warned) { warned = true; console.warn('metta ash stopped:', e); }
       gen++; m = null;
       page.classList.remove('ash-cover');
-      for (const x of entries()) x.classList.remove('open');
+      for (const x of entries()) { x.classList.remove('open'); x.removeAttribute('tabindex'); }
       if (g) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); }
       return false;
     }
@@ -330,12 +361,19 @@ export function mountCover(page, { doc, win, raf, now, coarse = false, onSweep =
     page.appendChild(cv);
     const area = list || page;
     // the hand is followed over the whole window: a wipe may run past the list and back
+    // a finger held 300 ms on a closed game (within 10 px) drags: the page stops scrolling and the hand wipes in any
+    // direction (a quick vertical swipe still scrolls, by touch-action: pan-y). The hold ends with the finger, letting go.
+    const hd = holdDrag(area, { setTimeout: setTimer, clearTimeout: clearTimer, accept: closedEntry, onDrag: (on) => { if (!on) letGo(); } });
+    offs.push(hd.stop);
     on(area, 'pointerdown', press); on(win, 'pointermove', moveTo);
+    on(area, 'keydown', onKey);
+    on(win, 'resize', askCheck);
     on(win, 'pointerup', letGo); on(win, 'pointercancel', letGo); on(win, 'blur', letGo);
     if (list && typeof win.IntersectionObserver === 'function') {
       io = new win.IntersectionObserver((es) => {
         if (!es.length) return;
         visible = es[es.length - 1].isIntersecting;
+        if (visible) askCheck();
         if (visible && resting && !dead) { resting = false; loop(gen); }
       });
       io.observe(list);
@@ -355,7 +393,7 @@ export function mountCover(page, { doc, win, raf, now, coarse = false, onSweep =
       if (io) io.disconnect();
       if (cv) cv.remove();
       page.classList.remove('ash-cover');
-      for (const e of entries()) e.classList.remove('open');
+      for (const e of entries()) { e.classList.remove('open'); e.removeAttribute('tabindex'); }
       hand = null;
       onSweep(0, 0, 0);
     },

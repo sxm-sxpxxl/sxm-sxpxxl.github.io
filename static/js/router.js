@@ -4,6 +4,12 @@
 export const TABS = ['about', 'sxm', 'etudes', 'metta', 'contact'];
 export const TAB_PATH = { about: '/about/', sxm: '/', etudes: '/etudes/', metta: '/metta-corpse/', contact: '/contact/' };
 
+// the id a hash names, decoded; null for no id, or for a bad percent sequence (which would throw)
+export function safeHash(hash) {
+  if (!hash || hash.length < 2) return null;
+  try { return decodeURIComponent(hash.slice(1)); } catch { return null; }
+}
+
 // null for anything that is not a page of this site (other origins, files, unknown paths)
 export function routeOf(href, origin) {
   let url;

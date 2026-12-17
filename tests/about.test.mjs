@@ -17,6 +17,34 @@ test('About text, portrait and buttons', () => {
   assert.match(html, /<a class="neon"[^>]*href="\/contact\/#cfMsg"[^>]*>Write to me →/);
   assert.ok(t.includes('01 / about') && t.includes('01 / credits'));
 });
+test('About: two photos in the portrait, the studio one on top for the crackle, a credit for the sound', () => {
+  const html = readPage('/about/');
+  const imgs = [...html.match(/<div class="portrait photo">([\s\S]*?)<\/div>/)[1].matchAll(/<img[^>]*>/g)].map((m) => m[0]);
+  assert.equal(imgs.length, 2);
+  assert.match(imgs[0], /src="\/img\/about\/portrait\.jpg"[^>]*alt="Alexey Pestov"/);
+  assert.match(imgs[1], /src="\/img\/about\/portrait-2\.jpg"/);
+  assert.match(imgs[1], /class="ph-alt"/); assert.match(imgs[1], /alt=""/); assert.match(imgs[1], /aria-hidden="true"/);
+  assert.match(imgs[1], /width="750"/); assert.match(imgs[1], /height="1000"/);
+  const jpg = readFileSync('static/img/about/portrait-2.jpg');
+  assert.ok(jpg.length <= 300 * 1024, `${jpg.length} bytes`);
+  let i = 2, w = 0, h = 0;   // the SOF marker holds the size
+  while (i < jpg.length) {
+    const m = jpg[i + 1], len = jpg.readUInt16BE(i + 2);
+    if (m >= 0xC0 && m <= 0xCF && ![0xC4, 0xC8, 0xCC].includes(m)) { h = jpg.readUInt16BE(i + 5); w = jpg.readUInt16BE(i + 7); break; }
+    i += 2 + len;
+  }
+  assert.deepEqual([w, h], [750, 1000]);
+  const trp = readFileSync('data/credits.toml', 'utf8').split('\n').find((l) => l.includes('Light switch, fluorescent flickering electric bulb'));
+  assert.match(trp, /use = "the crackle of the neon logo and the photos on About"/);
+});
+test('About: the studio photo lies over the forest one and shows by the class of the portrait, with no fade', () => {
+  const css = readOut('main.css');
+  const alt = css.match(/\.portrait \.ph-alt\s*\{([^}]*)\}/)?.[1] ?? '';
+  assert.match(alt, /position:\s*absolute/); assert.match(alt, /inset:\s*0/); assert.match(alt, /opacity:\s*0/);
+  const on = css.match(/\.portrait\.ph-b \.ph-alt\s*\{([^}]*)\}/)?.[1] ?? '';
+  assert.match(on, /opacity:\s*1/);
+  assert.doesNotMatch(alt + on, /transition/);
+});
 test('About: LinkedIn and GitHub link to the real addresses', () => {
   const html = readPage('/about/');
   assert.match(html, /<a class="lnk" href="https:\/\/www\.linkedin\.com\/in\/alexey-pestov\/" target="_blank" rel="noopener">LinkedIn ↗<\/a>/);
@@ -66,9 +94,9 @@ test('the portrait is styled by classes only, so the lens copy (without ids) loo
   const sels = [...src.matchAll(/([^{};]+)\{/g)].map((m) => m[1].trim()).filter((s) => s.includes('#'));
   for (const s of sels) assert.doesNotMatch(s, /\.two|\.portrait|\.ab-text|\.acts/, s);
 });
-test('the lens styles: a 190 px circle that lets the pointer through, a handle, the photo keeps the finger', () => {
+test('the lens styles: a 190 px circle that lets the pointer through, a handle, touch may scroll over the photo', () => {
   const css = readOut('main.css');
-  assert.match(css, /\.js \.portrait\s*\{[^}]*touch-action:\s*none/);
+  assert.doesNotMatch(css, /\.portrait\s*\{[^}]*touch-action/, 'a finger on the photo may scroll the page until the hold');
   const lens = css.match(/\.lens\s*\{([^}]*)\}/)?.[1] ?? '';
   for (const p of [/width:\s*190px/, /height:\s*190px/, /border-radius:\s*50%/, /pointer-events:\s*none/, /overflow:\s*hidden/, /background:\s*var\(--ground\)/,
     /border:\s*2px solid color-mix\(in srgb, var\(--ink\) 55%, (transparent|rgba\(0,\s*0,\s*0,\s*0\))\)/, /0 10px 40px rgba\(0,\s*0,\s*0,\s*\.45\)/]) assert.match(lens, p);
@@ -82,4 +110,41 @@ test('#page clips sideways (clip, not hidden: hidden would break sticky and the 
   assert.match(page, /overflow-x:\s*clip/);
   assert.match(page, /position:\s*relative/);
   assert.doesNotMatch(page, /overflow(-x)?:\s*hidden/);
+});
+
+test('link underlines are visible on the dark ground, not the divider colour', () => {
+  const css = readOut('main.css');
+  assert.match(css, /--uline:\s*color-mix\(in srgb,\s*var\(--ink\) 40%,\s*transparent\)/);
+  for (const sel of [/\.two p a\s*\{([^}]*)\}/, /\.cr a\s*\{([^}]*)\}/, /\.cf-hint a\s*\{([^}]*)\}/, /\.ki-body a\s*\{([^}]*)\}/, /\.lnk\s*\{([^}]*)\}/]) {
+    const rule = css.match(sel)?.[1] ?? '';
+    assert.match(rule, /border-bottom:\s*1px solid var\(--uline\)/, String(sel));
+  }
+});
+
+test('the recordings fold is not a link: no underline, a soft plate under the pointer like the Known Issues sections', () => {
+  const css = readOut('main.css');
+  const rule = css.match(/\.cr-more\s*>\s*summary\s*\{([^}]*)\}/)?.[1] ?? '';
+  assert.doesNotMatch(rule, /border-bottom/);
+  assert.match(rule, /border-radius:\s*6px/);
+  const hover = css.match(/\.cr-more\s*>\s*summary:hover[^{]*\{([^}]*)\}/)?.[1] ?? '';
+  assert.match(hover, /color:\s*var\(--ink\)/);
+  assert.match(hover, /background:\s*color-mix\(in srgb,\s*var\(--ink\) 4%,\s*(transparent|rgba\(0,\s*0,\s*0,\s*0\))\)/);   // Sass writes transparent as rgba(0,0,0,0)
+});
+
+test('a long press on the photo, the logo or the ash opens no phone menu (iOS callout, text selection)', () => {
+  const css = readOut('main.css');
+  const rule = css.match(/\.portrait\s*,\s*\.logo-crop\s*,\s*#p-metta\.ash-cover \.mc-entry:not\(\.open\)\s*\{([^}]*)\}/)?.[1] ?? '';
+  assert.match(rule, /-webkit-touch-callout:\s*none/);
+  assert.match(rule, /user-select:\s*none/);
+});
+
+test('a credits heading hangs its «>» in the margin: the word stands over the content, the sections get more air', () => {
+  const css = readOut('main.css');
+  const h = css.match(/\.cr-h\s*\{([^}]*)\}/)?.[1] ?? '';
+  assert.match(h, /position:\s*relative/);
+  assert.match(h, /margin:\s*44px 0 0/);
+  const b = css.match(/\.cr-h::before\s*\{([^}]*)\}/)?.[1] ?? '';
+  assert.match(b, /content:\s*">"/);
+  assert.match(b, /position:\s*absolute/);
+  assert.match(b, /right:\s*100%/);
 });

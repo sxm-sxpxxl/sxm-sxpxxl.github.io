@@ -36,7 +36,12 @@ export function mount(root, ctx, { rustle: makeRustle = createRustle } = {}) {
       const b = bg.getBoundingClientRect(), r = root.getBoundingClientRect();
       return { left: r.left - b.left, right: r.right - b.left };
     } : undefined;
-    ctx.live.use(pencilScene({ canvas: ctx.live.canvas, dpr: ctx.live.dpr, onPen: voice('bg'), view, avoid }));
+    // new figures stay under the header: its bottom edge in the canvas's coordinates
+    const ceiling = bg ? () => {
+      const bar = doc.querySelector && doc.querySelector('.bar');
+      return bar && bar.isConnected !== false ? bar.getBoundingClientRect().bottom - bg.getBoundingClientRect().top : null;
+    } : undefined;
+    ctx.live.use(pencilScene({ canvas: ctx.live.canvas, dpr: ctx.live.dpr, onPen: voice('bg'), view, avoid, ceiling }));
     off.push(() => ctx.live.use(null));
   }
   if (h1 && doc && doc.defaultView) {

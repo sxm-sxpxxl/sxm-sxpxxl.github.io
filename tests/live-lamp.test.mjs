@@ -108,3 +108,25 @@ test('a resize before the first step re-centres the lamp, one after steps keeps 
   moved.init(600, 3000);
   assert.equal(lampX(moved, 600), before);
 });
+
+test('the lamp draws its light and grain only in the view band, the grain tile still anchored to the page', () => {
+  const scene = lampScene({ pointer: () => null, canvas: (w, h) => Object.assign(fakeCanvas(), { width: w, height: h }), rnd: seeded() });
+  scene.init(1000, 3000);
+  const g = fakeCtx();
+  scene.draw(g, 1000, 3000, { top: 1200, bottom: 2000 });
+  const fills = g.calls.filter((c) => c[0] === 'fillRect');
+  assert.equal(fills.length, 2);
+  assert.deepEqual(fills[0].slice(1, 5), [0, 1200, 1000, 800], 'the light');
+  assert.deepEqual(fills[1].slice(1, 5), [0, 1200, 1000, 800], 'the grain');
+  assert.equal(fills[1][5], 0.03);
+  assert.equal(g.calls.some((c) => c[0] === 'translate' || c[0] === 'setTransform'), false, 'the pattern is not moved: it stays on page coordinates');
+});
+
+test('the lamp without a view draws the whole page', () => {
+  const scene = lampScene({ pointer: () => null, canvas: () => fakeCanvas(), rnd: seeded() });
+  scene.init(1000, 3000);
+  const g = fakeCtx();
+  scene.draw(g, 1000, 3000);
+  const fills = g.calls.filter((c) => c[0] === 'fillRect');
+  assert.deepEqual(fills.map((c) => c.slice(1, 5)), [[0, 0, 1000, 3000], [0, 0, 1000, 3000]]);
+});

@@ -1,24 +1,66 @@
 // The neon of the SXM Tools logo under the pointer: the picture is cut into pieces in the browser (neon-cut.js) and
 // drawn on one canvas in screen pixels. The target under the mouse (a piece, or a word of the motto) twitches with
 // a crackle, then flares and burns, with the hum, while the pointer stays; it cools when the pointer leaves. A touch
-// lights a target until the next touch. Nothing at all with reduced motion; nothing answers while html.boot is up.
-// There are no timers: a target's look is a function of time (neonLevel), so frames are asked for only while
+// lights a target until the next touch, or until TOUCH_COOL_MS after it. A finger that stays put for HOLD_MS (within
+// HOLD_SLOP px) starts a drag-light: the target under the finger is lit as it moves, the page does not scroll (touchmove
+// is prevented only while the drag lasts), and the last target cools TOUCH_COOL_MS after the finger lifts. A finger that
+// leaves the slop before the hold ends is a scroll, and the touched target keeps its plain cool-down. Nothing at all with reduced motion; nothing
+// answers while html.boot is up.
+// The ignition: at the first draw (so after the boot, every time the tab opens) every target starts unlit, as in a dip,
+// and they light in steps (igniteSteps: the mark clockwise from the top, SXM, Tools, then the motto's words): the first step
+// IGNITE_DELAY_MS after the draw, then one every IGNITE_GAP_MS (the motto's words IGNITE_WORD_GAP_MS apart). A step's targets start together with one crackle. Each lights
+// with the plain twitch, and stays at its normal level (no flare: it is not a hover). A touch on a target still waiting
+// lights it at once, and its own ignition is dropped.
+// There are no timers for the look: a target's look is a function of time (neonLevel), so frames are asked for only while
 // something changes, and a hidden browser tab neither piles anything up nor catches up.
 // Ported from the prototype (`cut`, `layout`, `boxBlur`, `draw`, `touch`, mode `under-fire`).
 
-import { cutLogo, hitAt, neonLevel, neonMoving, AGAIN_MS, ANY_MS } from './neon-cut.js';
+import { cutLogo, hitAt, igniteSteps, neonLevel, neonMoving, AGAIN_MS, ANY_MS } from './neon-cut.js';
+import { holdDrag, HOLD_MS, HOLD_SLOP } from '../hold-drag.js';
+
+export { HOLD_MS, HOLD_SLOP };   // the hold gesture is shared (hold-drag.js)
 
 const NEON_FILES = ['neon-crackle', 'neon-hum'];
+export const IGNITE_DELAY_MS = 150;  // the first step lights this long after the first draw
+export const IGNITE_GAP_MS = 60;     // and each next step this long after the previous
+export const IGNITE_WORD_GAP_MS = 300;   // but the motto's words come slower: Intuitive. … Attentive. … Fast.
+// the start of every step, in ms after the first draw: the first motto word follows the rest at the usual pace, each
+// next one IGNITE_WORD_GAP_MS later. isWord(id) says whether a target is a motto word.
+export function igniteDelays(steps, isWord) {
+  let at = IGNITE_DELAY_MS, prevWord = false;
+  return steps.map((ids, i) => {
+    const w = ids.length > 0 && isWord(ids[0]);
+    if (i) at += w && prevWord ? IGNITE_WORD_GAP_MS : IGNITE_GAP_MS;
+    prevWord = w;
+    return at;
+  });
+}
+export const TOUCH_COOL_MS = 1500;   // a touched target cools by itself this long after the touch
 
 // The cut is dear (a third of a second on a phone-class main thread), so it is made once per picture address and kept
 // for the next visit to SXM Tools: address → Promise of the cut. A failure is not kept; the next mount tries again.
+// An empty read (Safari sometimes hands back all-transparent pixels right after decode) is read again, and a cut with
+// no pieces is a failure too: neither is kept, and the plain picture stays.
 const cuts = new Map();
-function cutOf(img, doc, read) {
+export const READ_TRIES = 3;
+export const READ_RETRY_MS = 250;
+const hasAlpha = (d) => { for (let i = 3; i < d.length; i += 4) if (d[i]) return true; return false; };
+async function readFilled(img, doc, read, wait) {
+  for (let n = 1; ; n++) {
+    const px = await read(img, doc);
+    if (px && px.data && hasAlpha(px.data)) return px;
+    if (n >= READ_TRIES) throw new Error('the logo read back empty');
+    await wait(READ_RETRY_MS);
+  }
+}
+function cutOf(img, doc, read, wait) {
   const key = img.currentSrc || img.src || '';
   if (key && cuts.has(key)) return cuts.get(key);
-  let p;
-  try { p = Promise.resolve(read(img, doc)); } catch (e) { p = Promise.reject(e); }
-  p = p.then((px) => cutLogo(px.data, px.width, px.height));
+  const p = readFilled(img, doc, read, wait).then((px) => {
+    const c = cutLogo(px.data, px.width, px.height);
+    if (!c || !c.pieces || !c.pieces.length) throw new Error('the logo has no pieces');
+    return c;
+  });
   if (key) { cuts.set(key, p); p.catch(() => { if (cuts.get(key) === p) cuts.delete(key); }); }
   return p;
 }
@@ -79,7 +121,9 @@ export function canvasRenderer({ crop, canvas, img, cut, doc }) {
       if (!og) throw new Error('no 2D context');
       og.imageSmoothingQuality = 'high';
       og.drawImage(img, 0, 0, dw, dh);
-      const d = og.getImageData(0, 0, dw, dh).data, dl = new Int32Array(dw * dh), sx = new Int32Array(dw);
+      const d = og.getImageData(0, 0, dw, dh).data;
+      if (!hasAlpha(d)) throw new Error('the logo copy came back empty');   // not kept: the next layout copies afresh
+      const dl = new Int32Array(dw * dh), sx = new Int32Array(dw);
       for (let x = 0; x < dw; x++) sx[x] = Math.min(W - 1, Math.floor((x + 0.5) * W / dw));
       for (let y = 0; y < dh; y++) {
         const row = Math.min(H - 1, Math.floor((y + 0.5) * H / dh)) * W;
@@ -120,6 +164,7 @@ export function canvasRenderer({ crop, canvas, img, cut, doc }) {
         gl.putImageData(il, 0, 0); gd.putImageData(id, 0, 0);
         dev.set(p.k, { x: sf.x, y: sf.y, lit: cl, dip: cd, color: p.color });
       }
+      if (!dev.size) throw new Error('no piece got any pixels');
       if (kept.size >= LAYOUTS_KEPT) kept.delete(kept.keys().next().value);
       kept.set(key, dev);
       return true;
@@ -146,13 +191,14 @@ export function canvasRenderer({ crop, canvas, img, cut, doc }) {
 }
 
 // opts: sound (createNeonSound's, from ctx), audio (the engine: subscribe, sample, wanted), reduced, now (ms),
-// raf/caf, read (the pixels) and render (the canvas) for the tests, idle (fn → cancel; requestIdleCallback), warn
+// setTimeout/clearTimeout (the touch's cool-down), raf/caf, read (the pixels), wait (ms → Promise, between empty reads) and render (the canvas) for the tests, ignite (false: the logo starts lit; for the tests), idle (fn → cancel; requestIdleCallback), warn
 export function mountNeon(crop, opts = {}) {
   const {
     sound = null, audio = null, reduced = false,
     now = () => performance.now(),
     raf = (fn) => requestAnimationFrame(fn), caf = (id) => cancelAnimationFrame(id),
-    read = readPixels, render = canvasRenderer,
+    read = readPixels, wait = (ms) => new Promise((r) => setTimer(r, ms)), render = canvasRenderer, ignite: lightUp = true,
+    setTimeout: setTimer = (fn, ms) => globalThis.setTimeout(fn, ms), clearTimeout: clearTimer = (id) => globalThis.clearTimeout(id),
     warn = (...a) => console.warn(...a),
   } = opts;
   const noop = { stop() {} };
@@ -168,10 +214,13 @@ export function mountNeon(crop, opts = {}) {
     return () => clearTimeout(id);
   });
 
+  // the plain picture is the whole lit logo: with the ignition it stays hidden (.wait) until the canvas has drawn, so
+  // the logo is never seen lit and then going dark; any failure takes .wait away and the picture shows
+  if (lightUp) crop.classList.add('wait');
   let dead = false, cut = null, view = null, rafId = null, drawn = false, laid = false, broken = false, fetched = false;
   let cur = null, humWanted = false, lastAny = -Infinity;
   const ev = new Map(), lastTw = new Map(), off = [];
-  const on = (el, type, fn) => { el.addEventListener(type, fn); off.push(() => el.removeEventListener(type, fn)); };
+  const on = (el, type, fn, o) => { el.addEventListener(type, fn, o); off.push(() => el.removeEventListener(type, fn, o)); };
   const booting = () => !!(doc.documentElement && doc.documentElement.classList.contains('boot'));
   const say = (fn) => { try { fn(); } catch { /* sound is a nicety */ } };
 
@@ -193,9 +242,31 @@ export function mountNeon(crop, opts = {}) {
     rafId = null;
     if (dead || !view || !laid || broken) return;
     const t = now();
+    if (!drawn) ignite(t);   // before the first draw: the targets start unlit
     view.draw(levelOf);
-    if (!drawn) { drawn = true; crop.classList.add('ready'); }   // the picture stays until the canvas has drawn
+    if (!drawn) { drawn = true; crop.classList.add('ready'); crop.classList.remove('wait'); }   // the picture stays until the canvas has drawn
     for (const e of ev.values()) if (neonMoving(e, t)) { kick(); break; }
+  }
+  // every target unlit, then lit step by step (a pending ignition is an { off: true } event)
+  const pending = new Map();   // target id → its step { timer, ids: the targets still waiting }
+  const timers = new Set();
+  function clearIgnite() { for (const tm of timers) clearTimer(tm); timers.clear(); pending.clear(); }
+  function ignite(t0) {
+    if (!cut || !lightUp) return;
+    const steps = igniteSteps(cut), words = new Set(cut.targets.filter((t) => t.word).map((t) => t.id));
+    const delays = igniteDelays(steps, (id) => words.has(id));
+    steps.forEach((ids, i) => {
+      const delay = delays[i], step = { ids: new Set(ids), timer: null };
+      for (const id of ids) { ev.set(id, { tw: t0 + delay, off: true }); pending.set(id, step); }
+      step.timer = setTimer(() => {
+        timers.delete(step.timer);
+        if (dead || broken) return;
+        const rest = [...step.ids];
+        for (const id of ids) { pending.delete(id); lastTw.set(id, t0 + delay); }
+        if (rest.length && sound) say(() => sound.crackle('logo-' + rest[0]));   // one crackle for the step
+      }, delay);
+      timers.add(step.timer);
+    });
   }
   function kick() { if (!dead && view && rafId === null) rafId = raf(frame); }
   function relayout() {
@@ -206,7 +277,8 @@ export function mountNeon(crop, opts = {}) {
   // the canvas cannot be drawn any more: the picture comes back, one warning, and the neon keeps quiet from then on
   function fail(e) {
     broken = true; laid = false;
-    crop.classList.remove('ready');
+    clearIgnite();
+    crop.classList.remove('ready', 'wait');
     hum(false);
     warn('neon: the logo could not be laid out; the plain picture stays', e);
   }
@@ -218,8 +290,10 @@ export function mountNeon(crop, opts = {}) {
     if (cur != null) { const e = ev.get(cur); if (e && e.down == null) e.down = t; }
     cur = id;
     if (id == null) { hum(false); kick(); return; }
+    const st = pending.get(id);   // lit now: its ignition is dropped (the step's crackle goes if nobody is left in it)
+    if (st) { pending.delete(id); st.ids.delete(id); if (!st.ids.size) { clearTimer(st.timer); timers.delete(st.timer); } }
     const prev = ev.get(id);
-    const e = { tw: prev ? prev.tw : null, up: t, base: prev ? neonLevel(prev, t).h : 0, down: null };
+    const e = { tw: prev && !(prev.off && prev.tw > t) ? prev.tw : null, up: t, base: prev ? neonLevel(prev, t).h : 0, down: null };
     // it breaks under the attention (not again within 0.9 s, nor within 120 ms of any other), then burns brighter
     if (t - (lastTw.has(id) ? lastTw.get(id) : -Infinity) > AGAIN_MS && t - lastAny > ANY_MS) {
       e.tw = t; lastTw.set(id, t); lastAny = t;
@@ -236,15 +310,40 @@ export function mountNeon(crop, opts = {}) {
     const t = hitAt(cut, (e.clientX - r.left) / r.width * cut.W, (e.clientY - r.top) / r.height * cut.H);
     return t ? t.id : null;
   }
+  // a finger's target cools by itself TOUCH_COOL_MS after the touch; the next touch starts the count afresh
+  let coolId = null;
+  const clearCool = () => { if (coolId !== null) { clearTimer(coolId); coolId = null; } };
+  // the hold (hold-drag.js): a finger down and still for HOLD_MS starts a drag-light
+  let fingerId;
+  const hd = holdDrag(crop, {
+    setTimeout: setTimer, clearTimeout: clearTimer,
+    onDrag(active) {
+      if (dead) return;
+      if (active) clearCool();
+      else if (cur != null) { clearCool(); startCool(); }   // the last target cools after the lift
+    },
+  });
+  off.push(hd.stop);
+  const startCool = () => { coolId = setTimer(() => { coolId = null; touch(null); }, TOUCH_COOL_MS); };
   const onPoint = (e) => {
     if (dead || booting()) return;
-    if (e.pointerType !== 'mouse' && e.type !== 'pointerdown') return;   // hover is the mouse's; a finger lights on touch
-    touch(targetAt(e));
+    if (e.pointerType !== 'mouse' && e.type !== 'pointerdown') {   // hover is the mouse's; a finger lights on touch
+      if (e.pointerId === fingerId && hd.active) touch(targetAt(e));
+      return;
+    }
+    const finger = e.pointerType !== 'mouse';
+    if (finger) clearCool();
+    const id = targetAt(e);
+    touch(id);
+    if (finger) {
+      fingerId = e.pointerId;
+      if (id != null && cur === id) startCool();
+    }
   };
   on(crop, 'pointermove', onPoint);
   on(crop, 'pointerdown', onPoint);
-  on(crop, 'pointerleave', (e) => { if (e.pointerType === 'mouse') touch(null); });   // a touched target burns on
-  on(doc, 'visibilitychange', () => { if (doc.hidden) touch(null); });
+  on(crop, 'pointerleave', (e) => { if (e.pointerType === 'mouse') touch(null); });   // a touched target cools by its own timer
+  on(doc, 'visibilitychange', () => { if (doc.hidden) { clearCool(); hd.cancel(); touch(null); } });
 
   // a hum asked for before sound was live is forgotten by the engine: ask again once it is live (and fetch the files
   // when sound is turned on here)
@@ -258,7 +357,7 @@ export function mountNeon(crop, opts = {}) {
   }
   fetchSound();
 
-  const startCut = () => cutOf(img, doc, read).then((c) => {
+  const startCut = () => cutOf(img, doc, read, wait).then((c) => {
     if (dead) return;
     const v = render({ crop, canvas, img, cut: c, doc });
     laid = v.layout();   // a throw here (a tainted canvas) leaves the plain picture
@@ -271,7 +370,7 @@ export function mountNeon(crop, opts = {}) {
       ro.observe(crop);
       off.push(() => ro.disconnect());
     }
-  }).catch((e) => { if (!dead) { view = cut = null; warn('neon: the logo could not be cut; the plain picture stays', e); } });
+  }).catch((e) => { if (!dead) { view = cut = null; crop.classList.remove('wait'); warn('neon: the logo could not be cut; the plain picture stays', e); } });
   // the cut holds the main thread for a third of a second: under the boot screen it would stall the typing, so it waits
   // for the boot to end and then for an idle moment
   if (booting()) {
@@ -290,12 +389,13 @@ export function mountNeon(crop, opts = {}) {
       if (dead) return;
       hum(false);   // the hum fades out in 0.6 s
       dead = true;
+      clearCool(); hd.cancel(); clearIgnite();
       off.splice(0).forEach((fn) => fn());
       if (rafId !== null) { caf(rafId); rafId = null; }
       if (view) view.destroy();
       view = cut = null;
       ev.clear();
-      crop.classList.remove('ready');
+      crop.classList.remove('ready', 'wait');
     },
   };
 }

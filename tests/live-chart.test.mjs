@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runSpeed, TRIP, RUN, chartModel, advance, snap, crossLabel, autoTarget, isAuto, ptX, sy, chartScene, trackPointer, FLY, PALETTE } from '../static/js/live/chart.js';
+import { runSpeed, TRIP, RUN, chartModel, advance, snap, crossLabel, autoTarget, isAuto, ptX, sy, chartScene, trackPointer, FLY, PALETTE, TOP_FADE, layout } from '../static/js/live/chart.js';
 
 const mid = (a, b) => (a + b) / 2;
 const W = 1000, LIM = 600;
@@ -222,6 +222,8 @@ test('sxm mount hands the chart scene to ctx.live and unmount takes it back', as
   };
   const used = [];
   const live = { use: (s) => used.push(s), pointer: () => null };
+  const bar = { getBoundingClientRect: () => ({ top: 0, bottom: 162 }) };
+  doc.querySelector = (q) => (q === '.bar' ? bar : null);
   mount(root, { live, hash: '', reducedMotion: true });
   assert.equal(used.length, 1);
   assert.equal(typeof used[0].init, 'function');
@@ -230,7 +232,58 @@ test('sxm mount hands the chart scene to ctx.live and unmount takes it back', as
   const g = new Proxy({}, { get: (t, k) => (k === 'measureText' ? () => ({ width: 10 }) : k === 'createLinearGradient' ? (...a) => { grads.push(a); return { addColorStop() {} }; } : k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
   used[0].draw(g, 1000, 1500);
   assert.ok(grads.some((a) => a[1] === 592 - 110 && a[3] === 592), 'the limit is row top - body top - 8');
+  assert.ok(grads.some((a) => a[1] === 62 && a[3] === 62 + TOP_FADE), 'the ceiling is the .bar bottom - body top');
   unmount();
   assert.equal(used.length, 2);
   assert.equal(used[1], null);
+});
+
+const spyCtx = () => {
+  const ops = [];
+  const g = new Proxy({}, {
+    get(t, k) {
+      if (k === 'measureText') return (s) => ({ width: String(s).length * 7 });
+      if (k === 'createLinearGradient') return (...a) => { ops.push(['gradient', ...a]); return { addColorStop() {} }; };
+      if (k in t) return t[k];
+      return (...a) => { ops.push([k, ...a]); };
+    },
+    set(t, k, v) { t[k] = v; return true; },
+  });
+  return { g, ops };
+};
+
+test('layout: the lines start 70 px under the ceiling and end 140 px above the limit', () => {
+  const m = chartModel(W, 700, mid, 900, 110);
+  assert.equal(m.series[0].base, 180);
+  assert.equal(m.series[3].base, 560);
+  for (const c of [0, 49, undefined]) {
+    const o = chartModel(W, 700, mid, 900, c);
+    assert.deepEqual(o.series.map((s) => s.base), [120, 120 + 440 / 3, 120 + 880 / 3, 560]);
+  }
+  const tight = chartModel(W, 300, mid, 900, 200);   // no room: gap stays 20 from the first base
+  assert.deepEqual(tight.series.map((s) => s.base), [270, 290, 310, 330]);
+});
+
+test('the lines are clipped at the ceiling and fade in over TOP_FADE below it', () => {
+  assert.equal(TOP_FADE, 40);
+  const { g, ops } = spyCtx();
+  const scene = chartScene({ limit: () => 600, ceiling: () => 110, pointer: () => null });
+  scene.init(W, 900, mid);
+  scene.draw(g, W, 900);
+  const rect = ops.find((o) => o[0] === 'rect');
+  assert.deepEqual(rect.slice(1, 3), [0, 110], 'the clip starts at the ceiling');
+  assert.equal(rect[2] + rect[4], 110 + (600 - 110));
+  assert.ok(ops.some((o) => o[0] === 'gradient' && o[2] === 110 && o[4] === 150));
+  const f = ops.find((o) => o[0] === 'fillRect' && o[2] === 110);
+  assert.deepEqual(f.slice(1, 5), [0, 110, W, TOP_FADE]);
+});
+
+test('a ceiling below the limit and a missing one draw as before', () => {
+  const a = spyCtx(), b = spyCtx();
+  const s1 = chartScene({ limit: () => 500, pointer: () => null });
+  const s2 = chartScene({ limit: () => 500, ceiling: () => null, pointer: () => null });
+  for (const [s, c] of [[s1, a], [s2, b]]) { s.init(W, 900, mid); s.draw(c.g, W, 900); }
+  assert.deepEqual(a.ops, b.ops);
+  assert.deepEqual(a.ops.find((o) => o[0] === 'rect'), ['rect', 0, 0, W, 500]);
+  assert.ok(!a.ops.some((o) => o[0] === 'gradient' && o[4] === 40));
 });

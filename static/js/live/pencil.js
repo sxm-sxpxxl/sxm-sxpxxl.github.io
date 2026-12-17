@@ -116,6 +116,7 @@ export function figure(kind, x, y, rnd) {
   return { segs, end: n * DISC };
 }
 
+const CEILING_GAP = 16;
 const limitOf = (rnd) => Math.round(rnd(14, 18));
 
 export function pencilModel(W, H, rnd) {
@@ -185,7 +186,9 @@ function inGutter(g, y, rnd) {
 // come near the top of the page and everything is heard.
 // `avoid` ({ left, right }, page px) is the page's column: figures then come whole into the gutters beside it (made
 // smaller to fit if need be), the wider gutter the likelier; when neither gutter holds a figure they come anywhere.
-export function advancePencil(m, dt, rnd, band, avoid) {
+// `ceiling` (page px, or none) is the bottom of the header: a new figure lies wholly 16 px below it (one that would
+// reach higher is moved down by the overshoot); figures already drawn stay where they are.
+export function advancePencil(m, dt, rnd, band, avoid, ceiling) {
   const out = { segs: [], rub: null, wipe: null, fade: false, lead: 0, rubSpeed: 0, ticks: 0 };
   const inView = (top, bottom) => !band || (bottom >= band.top && top <= band.bottom);
   m.spawn -= dt;
@@ -202,7 +205,15 @@ export function advancePencil(m, dt, rnd, band, avoid) {
     let lo = 90, hi = Math.min(m.H, 1100) - 80;
     if (band && Math.min(band.bottom, m.H - 80) > Math.max(band.top, 90)) { lo = Math.max(band.top, 90); hi = Math.min(band.bottom, m.H - 80); }
     const side = avoid && gutterOf(m.W, avoid, rnd);
-    const { f, x, y } = side ? inGutter(side, rnd(lo, hi), rnd) : anywhere(m.W, lo, hi, rnd);
+    const placed = side ? inGutter(side, rnd(lo, hi), rnd) : anywhere(m.W, lo, hi, rnd);
+    let { f, y } = placed;
+    const x = placed.x;
+    if (ceiling != null) {
+      let top = Infinity;
+      for (const s of f.segs) top = Math.min(top, s.y1, s.y2);
+      const d = ceiling + CEILING_GAP - top;
+      if (d > 0) { f.segs = f.segs.map((s) => ({ ...s, y1: s.y1 + d, y2: s.y2 + d })); y += d; }
+    }
     m.strokes.push(startStroke(f));
     m.marks.push([x, y]);
     if (m.marks.length > 12) m.marks.shift();
@@ -266,23 +277,29 @@ export function dotTile(canvas) {
 // `canvas(w, h)` makes an off-screen canvas (ctx.live.canvas); `onPen(kind, speed, dt)` hears the pen ('lead') and the
 // eraser or the sweep ('rub') on every step, and onPen('tick', 1, dt) each hatching line as it starts; `view()` gives the part of the page in the window, { top, bottom } in the
 // canvas's CSS px; `avoid()` the page's column, { left, right } in the same px, kept free of figures where the gutters
-// beside it hold them. The sheet is made on the first step, not in init: init runs at mount, under the boot screen too,
+// beside it hold them; `ceiling()` the bottom of the header in the same px (or null), kept free of new figures. The sheet is made on the first step, not in init: init runs at mount, under the boot screen too,
 // and the host takes no steps until the boot is over.
 // The host inits only on a new width; a taller or shorter page reaches the scene through draw(g, W, H), and the sheet
 // is made again (with its drawing laid on) when the page's height crosses a 512 px step.
 // `rnd(a, b)` is a number in [a, b), as the host hands to init (a [0, 1) generator gives an all but empty sheet).
-export function pencilScene({ canvas, dpr = 1, onPen, rnd, view, avoid }) {
-  let tile = null, pat = null, patG = null, r = rnd, m = null, sheet = null, sg = null, sw = 0, sh = 0, rub = null, pageH = 0;
+export function pencilScene({ canvas, dpr = 1, onPen, rnd, view, avoid, ceiling }) {
+  let tile = null, pat = null, patG = null, r = rnd, m = null, sheet = null, sg = null, sw = 0, sh = 0, rub = null, pageH = 0, sk = 0;
 
   const makeSheet = () => {
-    const old = sheet, ow = sw, oh = sh;
+    const old = sheet, ow = sw, oh = sh, ok = sk;
     sw = m.W; sh = Math.ceil(m.H / SHEET_BUCKET) * SHEET_BUCKET;
     const scale = Math.min(dpr, SHEET_MAX_SIDE / sh, Math.sqrt(SHEET_MAX_PX / (sw * sh)));
     sheet = canvas(Math.max(1, Math.floor(sw * scale)), Math.max(1, Math.floor(sh * scale)));
     sg = sheet.getContext('2d');
+    sk = scale;
+    if (old && scale === ok) {
+      // the same store scale: the old sheet goes over pixel for pixel, no resampling
+      sg.setTransform(1, 0, 0, 1, 0, 0);
+      sg.drawImage(old, 0, 0);
+    }
     sg.setTransform(scale, 0, 0, scale, 0, 0);
     if (old) {
-      sg.drawImage(old, 0, 0, ow, oh);
+      if (scale !== ok) sg.drawImage(old, 0, 0, ow, oh);
       old.width = old.height = 0;   // let the old backing store go now, not at the next GC
     }
   };
@@ -306,7 +323,7 @@ export function pencilScene({ canvas, dpr = 1, onPen, rnd, view, avoid }) {
     step(dt) {
       m.H = pageH;
       if (!sheet || Math.ceil(pageH / SHEET_BUCKET) * SHEET_BUCKET !== sh) makeSheet();
-      const s = advancePencil(m, dt, r, view ? view() : undefined, avoid ? avoid() : undefined);
+      const s = advancePencil(m, dt, r, view ? view() : undefined, avoid ? avoid() : undefined, ceiling ? ceiling() : undefined);
       if (s.wipe) {
         if (s.wipe.x - EDGE > sw) sg.clearRect(0, 0, sw, sh);
         else {
@@ -331,16 +348,23 @@ export function pencilScene({ canvas, dpr = 1, onPen, rnd, view, avoid }) {
         for (let i = 0; i < s.ticks; i++) onPen('tick', 1, dt);
       }
     },
-    draw(g, W, H) {
-      // the dotted paper, the drawing, the eraser itself
+    draw(g, W, H, view) {
+      // the dotted paper, the drawing, the eraser itself: the paper and the drawing only in the band of the page in view
       pageH = H;
+      const top = Math.max(0, view ? view.top : 0), bottom = Math.min(H, view ? view.bottom : H);
       if (patG !== g) { pat = g.createPattern(tile, 'repeat'); patG = g; }
       g.fillStyle = pat;
-      g.fillRect(DOT, DOT, W - DOT, H - DOT);
-      if (sheet) g.drawImage(sheet, 0, 0, sw, sh);
+      const y0 = Math.max(DOT, top);
+      if (bottom > y0) g.fillRect(DOT, y0, W - DOT, bottom - y0);
+      if (sheet) {
+        // whole rows of the sheet's store, laid at the CSS height they stand for (the store's scale is not the page's)
+        const ky = sheet.height / sh, s0 = Math.floor(top * ky), s1 = Math.min(sheet.height, Math.ceil(bottom * ky));
+        if (s1 > s0) g.drawImage(sheet, 0, s0, sheet.width, s1 - s0, 0, s0 / ky, sw, (s1 - s0) / ky);
+      }
       if (rub) {
         g.save();
-        g.translate(rub.x, rub.y);
+        // the outline is 60 x 24 around its centre: kept whole on the canvas
+        g.translate(Math.max(30, Math.min(W - 30, rub.x)), Math.max(12, Math.min(H - 12, rub.y)));
         g.rotate(rub.ang);
         g.strokeStyle = `rgba(${INK},.28)`;
         g.lineWidth = 1;

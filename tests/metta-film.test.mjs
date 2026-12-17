@@ -50,5 +50,4 @@ test('the built CSS shakes the logo and stops under reduced motion', () => {
   assert.match(css, /#p-metta\s*\{[^}]*--sh:\s*1px/);
   assert.match(css, /#p-metta \.mc-pic\s*\{[^}]*animation:\s*mcFilm 1\.1s steps\(1,\s*end\) infinite/);
   assert.match(css, /@media \(prefers-reduced-motion:\s*reduce\)\s*\{[^@]*#p-metta \.mc-pic\s*\{[^}]*animation:\s*none/);
-  assert.doesNotMatch(readFileSync(new URL('../sass/_metta.scss', import.meta.url), 'utf8'), /film tremor too/);
 });

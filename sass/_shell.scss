@@ -1,7 +1,7 @@
 // the shell: header with the metro line, section labels, buttons, selection and drag rules
 
 // the scrollbar's place is kept on every page, so locking the page (the full-screen frame) or a short page does not shift it
-html { scrollbar-gutter: stable; }
+html { scrollbar-gutter: stable; -webkit-tap-highlight-color: transparent; }   // no blue flash on a tap: the site answers touches itself
 // the body is the stage of the living background: it is as wide as the window and as tall as the page
 body { margin: 0; background: var(--ground); position: relative; isolation: isolate; }
 
@@ -134,7 +134,7 @@ h1.big { font-weight: 900; font-size: 104px; line-height: .9; letter-spacing: -.
 .lbl b { color: var(--lit); font-weight: 500; }
 
 // secondary link and action button (a neon tube)
-.lnk { font-family: var(--f-mono); font-size: 13px; color: var(--ink); text-decoration: none; cursor: pointer; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.lnk { font-family: var(--f-mono); font-size: 13px; color: var(--ink); text-decoration: none; cursor: pointer; border-bottom: 1px solid var(--uline); white-space: nowrap; }
 .lnk:hover, .lnk:focus-visible { border-color: var(--ink); outline: none; }
 .neon { display: inline-flex; align-items: center; gap: 10px; padding: 11px 24px; border-radius: 999px; border: 2px solid var(--act); color: var(--ink); text-decoration: none; white-space: nowrap;
   font-weight: 700; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; transition: box-shadow .2s, text-shadow .2s, background .2s; }
@@ -161,3 +161,7 @@ h1.big { font-weight: 900; font-size: 104px; line-height: .9; letter-spacing: -.
   padding-top: max(0em, calc(var(--hk, 0em) * -2)); padding-bottom: max(0em, calc(var(--hk, 0em) * 2)); }
 .tproj .tab::before { position: relative; top: var(--hk, 0em); }
 @media (max-width: 700px) { .tproj .tab { font-size: var(--hs-ph, 13.5px); } }
+
+// a held finger on the photo (lens), the logo (neon) or the ash (wipe) is a gesture, not a long press: no iOS callout
+// (the image menu) and no text selection; Android's menu is stopped by hold-drag.js
+.portrait, .logo-crop, #p-metta.ash-cover .mc-entry:not(.open) { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }

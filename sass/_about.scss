@@ -7,12 +7,15 @@
 .two > .portrait { grid-area: portrait; }
 .two p { margin: 0 0 14px; color: #CDD1D9; }
 // the project names in the text are links to their tabs
-.two p a { color: var(--ink); font-weight: 600; text-decoration: none; border-bottom: 1px solid var(--line); transition: border-color .15s; }
+.two p a { color: var(--ink); font-weight: 600; text-decoration: none; border-bottom: 1px solid var(--uline); transition: border-color .15s; }
 .two p a:hover, .two p a:focus-visible { border-color: var(--ink); outline: none; }
 
 // the photo: the whole 3:4 frame; its own border is none, four viewfinder corners stand just outside it
 .portrait { align-self: start; aspect-ratio: 3 / 4; position: relative; isolation: isolate; }
 .portrait img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+// the second photo lies over the first; the class ph-b (about/photos.js) shows it, with no fade: a crackle, not a dissolve
+.portrait .ph-alt { position: absolute; inset: 0; opacity: 0; }
+.portrait.ph-b .ph-alt { opacity: 1; }
 .portrait::after { content: ""; position: absolute; inset: -9px; pointer-events: none; --k: #6a6f7a;
   background:
     linear-gradient(var(--k), var(--k)) left top / 18px 1px no-repeat, linear-gradient(var(--k), var(--k)) left top / 1px 18px no-repeat,
@@ -22,15 +25,18 @@
 
 // the magnifier over the portrait (about/lens.js): a copy of the page, 1.7 times larger, in a 190 px circle with a
 // handle. The copy comes without the living background, so the circle has the ground under it. Inside the photo a
-// finger drives the lens and does not scroll the page
-.js .portrait { touch-action: none; }
+// finger on the photo scrolls the page; held still it drives the lens, and then the page does not scroll (the touchmove
+// preventer of hold-drag.js, so the photo needs no touch-action)
 .lens { position: absolute; z-index: 20; width: 190px; height: 190px; border-radius: 50%; overflow: hidden; pointer-events: none; display: none;
   background: var(--ground); border: 2px solid color-mix(in srgb, var(--ink) 55%, transparent);
-  box-shadow: 0 0 0 6px color-mix(in srgb, var(--ground) 60%, transparent), 0 10px 40px rgba(0,0,0,.45); }
-.lens-in { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--ground) 60%, transparent), 0 10px 40px rgba(0,0,0,.45);
+  will-change: transform, opacity; }
+.lens-in { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
 .lens-handle { position: absolute; z-index: 19; width: 70px; height: 12px; border-radius: 6px; background: color-mix(in srgb, var(--ink) 45%, transparent);
-  pointer-events: none; display: none; transform-origin: 0 50%; }
+  pointer-events: none; display: none; transform-origin: 0 50%; will-change: transform, opacity; }
+.lens, .lens-handle { transition: opacity .25s; }
 .lens.on, .lens-handle.on { display: block; }
+.lens.fade, .lens-handle.fade { opacity: 0; }   // a hide fades (LENS_FADE_MS in lens.js), then .on goes
 
 // "Write to me", LinkedIn, GitHub: the links belong together and wrap together. On a narrow row (< 360 px) the button
 // and the links are tighter; narrower still, the two links go under the button. The row is the screen less the 16 px
@@ -44,8 +50,9 @@
 // credits
 #p-about .cr { max-width: 780px; padding-bottom: 60px; font-size: 14.5px; line-height: 1.65; color: var(--mute); }
 .cr-lead { max-width: 600px; margin: 0; font-size: 16px; line-height: 1.5; color: var(--ink); }
-.cr-h { margin: 32px 0 0; font: 500 12.5px var(--f-mono); color: var(--ink); }
-.cr-h::before { content: "> "; color: var(--mute); }
+// a heading hangs its prompt in the margin: the word stands over the content, the «>» sits just left of it
+.cr-h { position: relative; margin: 44px 0 0; font: 500 12.5px var(--f-mono); color: var(--ink); }
+.cr-h::before { content: ">"; position: absolute; right: 100%; padding-right: .6ch; color: var(--mute); }
 .cr-note { margin: 6px 0 0; font-size: 14px; line-height: 1.5; }
 .cr-note .nm { color: var(--ink); }
 .cr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 48px; margin-top: 16px; }
@@ -53,16 +60,17 @@
 .cr-p .w { margin-top: 5px; line-height: 1.45; color: color-mix(in srgb, var(--ink) 80%, var(--mute)); }
 .cr .use { color: var(--mute); }
 .cr .m { margin-top: 6px; font: 400 12px/1.5 var(--f-mono); color: var(--mute); }
-.cr a { color: inherit; text-decoration: none; border-bottom: 1px solid var(--line); }
+.cr a { color: inherit; text-decoration: none; border-bottom: 1px solid var(--uline); }
 .cr a:hover, .cr a:focus-visible { color: var(--ink); border-color: var(--ink); outline: none; }
 .cr a[href*="creativecommons"] { white-space: nowrap; }
 
 // a group longer than six people folds: the note above it names everyone, the details open on a click and slide down
 .cr-more { interpolate-size: allow-keywords; }
-.cr-more > summary { display: inline-block; margin-top: 12px; list-style: none; cursor: pointer;
-  font: 400 12.5px/1.5 var(--f-mono); color: var(--mute); border-bottom: 1px solid var(--line); }
+// a fold, not a link: no underline; under the pointer a soft plate, like the Known Issues sections (_contact.scss)
+.cr-more > summary { display: inline-block; margin: 6px 0 0 -8px; padding: 6px 8px; border-radius: 6px; list-style: none; cursor: pointer;
+  font: 400 12.5px/1.5 var(--f-mono); color: var(--mute); transition: background .15s, color .15s; }
 .cr-more > summary::-webkit-details-marker { display: none; }
-.cr-more > summary:hover, .cr-more > summary:focus-visible { outline: none; color: var(--ink); border-color: var(--ink); }
+.cr-more > summary:hover, .cr-more > summary:focus-visible { outline: none; color: var(--ink); background: color-mix(in srgb, var(--ink) 4%, transparent); }
 .cr-more > summary .cl, .cr-more[open] > summary .op { display: none; }
 .cr-more[open] > summary .cl { display: inline; }
 .cr-more::details-content { block-size: 0; overflow: hidden; opacity: 0;

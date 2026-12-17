@@ -10,11 +10,11 @@ const date = (s) => ({ type: 'date', date: s ? { start: s } : null });
 const uid = (prefix, number) => ({ type: 'unique_id', unique_id: { prefix, number } });
 
 const products = [{ key: 'ui-line-chart', name: 'UI Line Chart' }, { key: 'ui-factory', name: 'UI Factory' }];
-const rels = { 'ui-line-chart': ['0.9.14', '0.9.13', '0.9.12', '0.9.11', '0.9.10'], 'ui-factory': ['7.0.2'] };
+const rels = { 'ui-line-chart': ['1.0.4', '1.0.3', '1.0.2', '1.0.1', '1.0.0'], 'ui-factory': ['7.0.2'] };
 const kiPage = (over = {}) => ({ properties: {
   Title: t('Tooltip flickers at the chart edge'), ID: uid('KI', 1), Product: sel('UI Line Chart'),
   Status: sel('Investigating'), Workaround: rt('Workaround: set the tooltip offset to 4 px or more.'),
-  'First affected version': rt('0.9.12'), 'Fix version': rt(''), Reported: date('2026-10-12'), ...over } });
+  'First affected version': rt('1.0.2'), 'Fix version': rt(''), Reported: date('2026-10-12'), ...over } });
 
 const sampleKi = JSON.parse(readFileSync('data/known-issues.json', 'utf8')).items;
 const sampleFaq = JSON.parse(readFileSync('data/faq.json', 'utf8')).items;

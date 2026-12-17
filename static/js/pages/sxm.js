@@ -19,7 +19,12 @@ export function mount(root, ctx) {
   const row = root.querySelector('.prods')?.closest('.row');
   if (ctx.live && box) {
     const limit = () => (row && row.isConnected ? row.getBoundingClientRect().top - box.getBoundingClientRect().top - 8 : null);
-    ctx.live.use(chartScene({ limit, pointer: ctx.live.pointer }));
+    // the lines stay under the header: its bottom edge in the canvas's coordinates
+    const ceiling = () => {
+      const bar = root.ownerDocument.querySelector && root.ownerDocument.querySelector('.bar');
+      return bar && bar.isConnected !== false ? bar.getBoundingClientRect().bottom - box.getBoundingClientRect().top : null;
+    };
+    ctx.live.use(chartScene({ limit, ceiling, pointer: ctx.live.pointer }));
     off.push(() => ctx.live.use(null));
   }
   // the logo is a neon sign: its pieces twitch and flare under the pointer, with the crackle and hum of ctx.neonSound
@@ -40,6 +45,8 @@ export function mount(root, ctx) {
     }
   };
   const doc = root.ownerDocument;
+  // a pinch-zoomed page moves by finger: no swipe then (no visualViewport: as before)
+  const zoomed = () => { const vv = doc.defaultView && doc.defaultView.visualViewport; return !!vv && vv.scale > 1; };
   const Img = doc.defaultView && doc.defaultView.Image;
   const asked = new Set(), keep = [];
   const preload = (src) => {
@@ -116,6 +123,9 @@ export function mount(root, ctx) {
       if (p.classList.contains('open') || (e.key !== 'Enter' && e.key !== ' ')) return;
       e.preventDefault();
       ph.click(); // through the click listener: once, with the click sound
+      // the header the keys opened keeps the focus (the mouse leaves it alone); it is plain text now, so only a script can focus it
+      ph.setAttribute('tabindex', '-1');
+      ph.focus({ preventScroll: true });
     });
   }
 
@@ -264,9 +274,9 @@ export function mount(root, ctx) {
     gal.querySelectorAll('.dot').forEach((dot, j) => on(dot, 'click', () => show(gal, j)));
     on(view, 'click', () => openZoom(gal, view));
     let x0 = null;
-    on(shot, 'touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+    on(shot, 'touchstart', (e) => { x0 = e.touches.length > 1 || zoomed() ? null : e.touches[0].clientX; }, { passive: true });
     on(shot, 'touchend', (e) => {
-      if (x0 === null) return;
+      if (x0 === null || zoomed()) { x0 = null; return; }
       const dx = e.changedTouches[0].clientX - x0;
       x0 = null;
       if (Math.abs(dx) > SWIPE) { // the matching arrow is clicked: the same sound, and no click on the frame, so no full screen
@@ -285,9 +295,9 @@ export function mount(root, ctx) {
   });
   let lx0 = null;
   // one finger swipes; a second finger makes it a pinch (the browser zooms), which is not a swipe
-  on(lb, 'touchstart', (e) => { lx0 = e.touches.length > 1 ? null : e.touches[0].clientX; }, { passive: true });
+  on(lb, 'touchstart', (e) => { lx0 = e.touches.length > 1 || zoomed() ? null : e.touches[0].clientX; }, { passive: true });
   on(lb, 'touchend', (e) => {
-    if (lx0 === null) return;
+    if (lx0 === null || zoomed()) { lx0 = null; return; }
     const dx = e.changedTouches[0].clientX - lx0;
     lx0 = null;
     if (Math.abs(dx) > SWIPE) { clickLbArrow(dx < 0 ? 1 : -1); e.preventDefault(); }

@@ -76,8 +76,8 @@ export function placeLetters(root) {
   }
 }
 
-// `sweep` makes the voice of the wiping (tests hand in their own)
-export function mount(root, ctx, { sweep: makeSweep = createSweep } = {}) {
+// `sweep` makes the voice of the wiping, `mountCover` the ash (tests hand in their own)
+export function mount(root, ctx, { sweep: makeSweep = createSweep, mountCover: makeCover = mountCover } = {}) {
   const page = root.querySelector('#p-metta');
   if (!page) return;
   let frame = 0, dead = false;
@@ -87,6 +87,17 @@ export function mount(root, ctx, { sweep: makeSweep = createSweep } = {}) {
     frame = requestAnimationFrame(() => placeLetters(root));
   };
   placeLetters(root);
+  // the logo shows once it is decoded: a first visit would otherwise paint it late, piece by piece (a loaded one never waits)
+  const logo = page.querySelector('.mc-pic img');
+  if (logo && (!logo.complete || !logo.naturalWidth)) {
+    page.classList.add('mc-wait');
+    const show = () => { if (!dead) page.classList.remove('mc-wait'); };
+    if (typeof logo.decode === 'function') logo.decode().then(show, show);
+    else if (typeof logo.addEventListener === 'function') {
+      logo.addEventListener('load', show); logo.addEventListener('error', show);
+      off.push(() => { logo.removeEventListener('load', show); logo.removeEventListener('error', show); });
+    } else show();
+  }
   let width = page.getBoundingClientRect().width;
   if (typeof ResizeObserver !== 'undefined') {
     const ro = new ResizeObserver(() => {
@@ -121,7 +132,7 @@ export function mount(root, ctx, { sweep: makeSweep = createSweep } = {}) {
   if (ctx && typeof ctx.afterBoot === 'function' && !ctx.reducedMotion) {
     const forget = ctx.afterBoot(() => {
       if (dead) return;
-      cover = mountCover(page, {
+      cover = makeCover(page, {
         doc: document, win: window, raf: (fn) => requestAnimationFrame(fn), now: ctx.now || (() => performance.now()),
         coarse: !!(window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches),
         onSweep: sweep ? (speed, touched, dt) => sweep.feed(speed, touched, dt) : () => {},

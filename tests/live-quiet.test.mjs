@@ -79,3 +79,11 @@ test('the quiet scene is still, draws the vignette and a 0.035 grain once, and b
   assert.equal(g.pats.length, 2);
   assert.equal(g.pats[0][0], g.pats[1][0]);
 });
+
+test('drawGrain with a band fills only those rows', () => {
+  const g = fakeCtx(), tile = {};
+  g.globalAlpha = 1;
+  drawGrain(g, tile, 300, 700, 0.035, { top: 100, bottom: 400 });
+  const fill = g.calls.find((c) => c[0] === 'fillRect');
+  assert.deepEqual(fill.slice(0, 5), ['fillRect', 0, 100, 300, 300]);
+});

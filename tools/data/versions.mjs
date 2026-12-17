@@ -14,12 +14,13 @@ export function parseTag(tag) {
   return m ? { version: m[1], plain: !m[2] } : null;
 }
 
-// the plain versions, newest first; pre-release tags are never releases
+// the plain versions, newest first; pre-release tags are never releases, and neither is a 0.x version: the packages
+// reach their users from 1.0.0 on, so nobody has a 0.x to report a bug against
 export function releases(tagNames) {
   const out = [];
   for (const t of tagNames || []) {
     const p = parseTag(t);
-    if (p && p.plain && !out.includes(p.version)) out.push(p.version);
+    if (p && p.plain && Number(p.version.split('.')[0]) >= 1 && !out.includes(p.version)) out.push(p.version);
   }
   return out.sort((a, b) => cmpVersion(b, a));
 }

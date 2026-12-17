@@ -1,16 +1,18 @@
 import { installDragGuard } from './behaviour.js';
-import { createRouter, routeOf, isOpenTabClick } from './router.js';
+import { createRouter, routeOf, isOpenTabClick, safeHash } from './router.js';
+export { safeHash };
 import { installPhoneMenu } from './phone-menu.js';
 import { PAGE_MODULES, makeContext, createMounter, landAfterBoot } from './pages.js';
 import { createSound, THEME_OF } from './sound/engine.js';
 import { installSfx } from './sound/sfx.js';
 import { runBoot } from './boot.js';
 import { soundFiles, installSound, safeStorage } from './sound/wire.js';
-import { createLiveHost, watchSize } from './live/host.js';
+import { createLiveHost, watchSize, backgroundDpr } from './live/host.js';
 import { mountBreath } from './live/breath.js';
 import { trackPointer } from './live/chart.js';
 import { createNeonSound } from './sound/neon-sound.js';
 import { installTabsFx } from './tabs-fx.js';
+import { warmMettaLogo } from './warm.js';
 
 installDragGuard(document);
 // the paper of every tab breathes, under the boot screen too; it stays still only on a hidden tab and under reduced motion
@@ -49,7 +51,7 @@ const load = async (tab) => (modules[tab] ??= await PAGE_MODULES[tab]());
 const phoneMenu = installPhoneMenu(document.querySelector('.tabs'), { tab: document.body.dataset.tab, reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches });
 // the living background: one canvas behind the page; the tab module that wants a scene hands it over in mount() and takes it back in unmount()
 const stage = document.body; // the canvas fills the body: the whole window wide, the whole page tall
-const dpr = Math.min(2, window.devicePixelRatio || 1);
+const dpr = backgroundDpr(window.devicePixelRatio, matchMedia('(hover: none) and (pointer: coarse)').matches);
 const liveHost = createLiveHost({
   canvas: document.getElementById('bg'),
   raf: (fn) => requestAnimationFrame(fn),
@@ -58,6 +60,7 @@ const liveHost = createLiveHost({
   reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
   hidden: () => document.hidden || document.documentElement.classList.contains('boot'), // the chart starts fresh when the boot ends
   size: () => stage.getBoundingClientRect(),
+  win: window, // under reduced motion a scroll repaints the part of the page in view
 });
 watchSize(liveHost, { container: stage, ResizeObserver: window.ResizeObserver, win: window, fonts: document.fonts }); // the page grows or shrinks: refit and redraw in that frame
 const mouse = trackPointer(window, () => performance.now(), () => stage.getBoundingClientRect());
@@ -75,7 +78,8 @@ async function fetchPage(path, signal) {
 }
 
 function scrollToHash(hash) {
-  const el = hash.length > 1 && document.getElementById(decodeURIComponent(hash.slice(1)));
+  const id = safeHash(hash);
+  const el = id && document.getElementById(id);
   if (el) el.scrollIntoView(); else window.scrollTo(0, 0);
 }
 
@@ -131,3 +135,6 @@ if (first) {
     landAfterBoot({ doc: document, page, route: first, scroll: scrollToHash, still: () => swaps === 0 });
   });
 }
+
+// once the site is up, the browser fetches the Metta logo while it idles, so that tab shows it at once
+warmMettaLogo({ win: window, doc: document });

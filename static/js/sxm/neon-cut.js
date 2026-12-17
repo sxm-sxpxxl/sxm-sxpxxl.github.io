@@ -6,7 +6,8 @@
 //   hitAt     the target under a point of the picture: a motto word, else the piece whose stroke is within HIT px or
 //             whose stroke box holds the point (an o's counter, the middle of the M)
 //   neonLevel how a target looks at a moment: the twitch (dip, light, dip, light in 0.3 s), then the flare rising
-//             (brightness ×1.5, saturation ×1.2), and the cooling (0.6 s) once the pointer leaves
+//             (brightness ×1.5, saturation ×1.2), and the cooling (0.6 s) once the pointer leaves; an event with `off` is a
+//             target not yet lit (the ignition when the tab opens): dipped until its `tw`, then the plain twitch, no flare
 // Ported from the prototype (docs/prototype/index.html, `#p-sxm[data-neon="under-fire"]`).
 
 export const CORE = 128;   // stroke alpha
@@ -140,6 +141,7 @@ function heat(ev, now) {
 }
 
 export function neonLevel(ev, now) {
+  if (ev && ev.off && ev.tw != null && now < ev.tw) return { light: DIP_LIGHT, glow: 0, flare: 0, bright: 1, sat: 1, h: 0 };
   const t = ev && ev.tw != null ? now - ev.tw : -1;
   const dip = t >= 0 && t < TWITCH_MS && TWITCH_DIPS.some(([a, b]) => t >= a && t < b);
   const h = heat(ev, now), flare = h * (2 - h);
@@ -152,7 +154,29 @@ export function neonLevel(ev, now) {
 // whether the target still changes after `now` (a frame is wanted)
 export function neonMoving(ev, now) {
   if (!ev) return false;
+  if (ev.off && ev.tw != null && now < ev.tw) return true;
   if (ev.tw != null && now - ev.tw < TWITCH_MS) return true;
   const h = heat(ev, now);
   return ev.down != null && now >= ev.down ? h > 0 : ev.up != null && h < 1;
+}
+
+// the order the logo lights up in: steps of target ids. The mark's targets one by one, clockwise from the top (by the angle
+// of a box centre round the centre of the whole mark; y points down, so a growing angle is clockwise), then all of SXM,
+// all of Tools, and the motto's words one by one, left to right.
+const IGNITE_LEAD = 20;   // degrees: the count starts a little before 12 o'clock, so a top pin a hair to the left is first
+export function igniteSteps(cut) {
+  const tubeOf = new Map();
+  for (const p of cut.pieces) if (!tubeOf.has(p.target)) tubeOf.set(p.target, p.tube);
+  const of = (tube) => cut.targets.filter((t) => tubeOf.get(t.id) === tube);
+  const mark = of('mark'), steps = [];
+  if (mark.length) {
+    const x0 = Math.min(...mark.map((t) => t.box[0])), x1 = Math.max(...mark.map((t) => t.box[2]));
+    const y0 = Math.min(...mark.map((t) => t.box[1])), y1 = Math.max(...mark.map((t) => t.box[3]));
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const ang = (t) => (Math.atan2((t.box[1] + t.box[3]) / 2 - cy, (t.box[0] + t.box[2]) / 2 - cx) * 180 / Math.PI + 90 + IGNITE_LEAD + 360) % 360;
+    for (const t of mark.slice().sort((a, b) => ang(a) - ang(b))) steps.push([t.id]);
+  }
+  for (const tube of ['sxm', 'tools']) { const g = of(tube); if (g.length) steps.push(g.map((t) => t.id)); }
+  for (const t of of('motto').sort((a, b) => a.box[0] - b.box[0])) steps.push([t.id]);
+  return steps;
 }
