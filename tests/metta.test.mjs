@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, statSync } from 'node:fs';
 import { readPage, readOut, textOf } from './helpers/site.mjs';
 
 test('Metta Corpse copy, games and letters', () => {
@@ -17,7 +18,11 @@ test('Metta Corpse copy, games and letters', () => {
 
 test('Metta Corpse logo picture and the mark coefficients', () => {
   const html = readPage('/metta-corpse/');
-  assert.match(html, /<img[^>]*src="\/img\/metta\/mc-logo-h\.png"[^>]*alt="Metta Corpse"/);
+  assert.match(html, /<img[^>]*src="\/img\/metta\/mc-logo-h\.webp"[^>]*width="2560"[^>]*height="1440"[^>]*alt="Metta Corpse"/);
+  const webp = new URL('../static/img/metta/mc-logo-h.webp', import.meta.url);
+  assert.ok(existsSync(webp), 'the logo file is there');
+  assert.ok(statSync(webp).size <= 800 * 1024, `the logo weighs ${statSync(webp).size}`);
+  assert.ok(!existsSync(new URL('../static/img/metta/mc-logo-h.png', import.meta.url)), 'the heavy PNG is not shipped');
   for (const c of ['.mc-mark', '.mc-smoke', '.mc-pic']) assert.ok(html.includes(`class="${c.slice(1)}"`), c);
 });
 

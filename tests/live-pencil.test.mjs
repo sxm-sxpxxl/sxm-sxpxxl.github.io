@@ -457,7 +457,9 @@ test('pencilScene: the page grows or shrinks without an init: the sheet follows 
   assert.equal(next.height, 3072);
   const copy = next.g.calls.find((c) => c.op === 'drawImage');
   assert.equal(copy.a[0], first);
-  assert.deepEqual(copy.a.slice(1), [0, 0, 1000, 2048]);
+  assert.deepEqual(copy.a.slice(1), [0, 0], 'the store scale is the same: a copy pixel for pixel, no resampling');
+  const lastTransform = next.g.calls.filter((c) => c.op === 'setTransform' && next.g.calls.indexOf(c) < next.g.calls.indexOf(copy)).at(-1);
+  assert.deepEqual(lastTransform.a, [1, 0, 0, 1, 0, 0], 'under the identity transform');
   assert.deepEqual([first.width, first.height], [0, 0]);
   const g = fakeCtx();
   scene.draw(g, 1000, 2600);
@@ -783,4 +785,46 @@ test('pencilScene: the store scale is kept in the band: a source in store px, a 
   const g = fakeCtx();
   scene.draw(g, 800, 600, { top: 100, bottom: 400 });
   assert.deepEqual(g.calls.find((c) => c.op === 'drawImage').a, [canvas.made[1], 0, 200, 1600, 600, 0, 100, 800, 300]);
+});
+
+test('pencilScene: a sheet remade at a store scale that has changed is resampled, one made at the same scale is copied 1:1', () => {
+  // dpr 2 on a wide page: the pixel budget pulls the scale down, and it falls further with every taller sheet
+  const canvas = factory();
+  const scene = pencilScene({ canvas, dpr: 2 });
+  scene.init(1200, 2000, seeded());
+  scene.step(0.31, 0.31);
+  const first = canvas.made[1];
+  scene.draw(fakeCtx(), 1200, 2600);
+  scene.step(1 / 30, 0.34);
+  const next = canvas.made[2];
+  assert.notEqual(next.width / 1200, first.width / 1200, 'the scale changed');
+  const copy = next.g.calls.find((c) => c.op === 'drawImage');
+  assert.equal(copy.a[0], first);
+  assert.deepEqual(copy.a.slice(1), [0, 0, 1200, 2048], 'the old sheet laid at the CSS size it stands for');
+  const k = next.width / 1200;
+  const t = next.g.calls.find((c) => c.op === 'setTransform');
+  near(t.a[0], k, 1e-3); near(t.a[3], k, 1e-3);
+});
+
+test('pencilScene: the eraser outline stays whole on the canvas, its centre kept 30 / 12 px from the edges', () => {
+  const canvas = factory();
+  const scene = pencilScene({ canvas, dpr: 1 });
+  scene.init(1200, 3000, seeded(4));
+  let t = 0, g, centre;
+  for (; t < 12; t += 1 / 30) {
+    scene.step(1 / 30, t);
+    g = fakeCtx();
+    scene.draw(g, 1200, 3000);
+    if (g.calls.some((c) => c.op === 'roundRect')) { centre = g.calls.find((c) => c.op === 'translate').a; break; }
+  }
+  assert.ok(t < 12, 'the eraser shows up');
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  for (const [W, H] of [[100, 50], [1200, 3000], [60, 24], [40, 10]]) {
+    const small = fakeCtx();
+    scene.draw(small, W, H);
+    const tr = small.calls.find((c) => c.op === 'translate');
+    assert.ok(tr, `${W}x${H}`);
+    near(tr.a[0], clamp(centre[0], 30, Math.max(30, W - 30)), 1e-9);
+    near(tr.a[1], clamp(centre[1], 12, Math.max(12, H - 12)), 1e-9);
+  }
 });

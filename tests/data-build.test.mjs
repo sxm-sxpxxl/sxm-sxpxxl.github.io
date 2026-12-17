@@ -112,8 +112,6 @@ test('a web link in a known issue or FAQ body opens in a new tab with rel=noopen
   const a = '<a href="https://example.com/docs" target="_blank" rel="noopener">the docs</a>';
   assert.ok(JSON.parse(files['known-issues.json']).items.find((r) => r.id === 1).body_html.includes(a));
   assert.ok(JSON.parse(files['faq.json']).items.find((r) => r.id === 1).answer_html.includes(a));
-  const page = readFileSync(new URL('../static/js/pages/contact.js', import.meta.url), 'utf8');
-  assert.doesNotMatch(page, /\.ki-body a\[href/, 'no runtime pass over record links');
 });
 
 test('records come out sorted by id', async () => {

@@ -72,6 +72,15 @@ test('contact: "Write to me" (#cfMsg) and a plain visit still put the cursor in 
   }
 });
 
+test('contact on a touch screen: "Write to me" (#cfMsg) still takes the field, a plain visit leaves the keyboard down', async () => {
+  const w = await mounted({ hash: '#cfMsg', touch: 'coarse' });
+  try { assert.deepEqual(w.msg.focused, { preventScroll: true }, 'the link was asked for'); } finally { w.unmount(); }
+  for (const hash of ['', '#about']) {
+    const p = await mounted({ hash, touch: 'coarse' });
+    try { assert.equal(p.msg.focused, undefined, hash || 'plain'); } finally { p.unmount(); }
+  }
+});
+
 test('contact: a product switch, by click or by a record link, tells the router the new address through ctx.sync', async () => {
   const s = await mounted();
   try {

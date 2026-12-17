@@ -272,17 +272,23 @@ export function dotTile(canvas) {
 // is made again (with its drawing laid on) when the page's height crosses a 512 px step.
 // `rnd(a, b)` is a number in [a, b), as the host hands to init (a [0, 1) generator gives an all but empty sheet).
 export function pencilScene({ canvas, dpr = 1, onPen, rnd, view, avoid }) {
-  let tile = null, pat = null, patG = null, r = rnd, m = null, sheet = null, sg = null, sw = 0, sh = 0, rub = null, pageH = 0;
+  let tile = null, pat = null, patG = null, r = rnd, m = null, sheet = null, sg = null, sw = 0, sh = 0, rub = null, pageH = 0, sk = 0;
 
   const makeSheet = () => {
-    const old = sheet, ow = sw, oh = sh;
+    const old = sheet, ow = sw, oh = sh, ok = sk;
     sw = m.W; sh = Math.ceil(m.H / SHEET_BUCKET) * SHEET_BUCKET;
     const scale = Math.min(dpr, SHEET_MAX_SIDE / sh, Math.sqrt(SHEET_MAX_PX / (sw * sh)));
     sheet = canvas(Math.max(1, Math.floor(sw * scale)), Math.max(1, Math.floor(sh * scale)));
     sg = sheet.getContext('2d');
+    sk = scale;
+    if (old && scale === ok) {
+      // the same store scale: the old sheet goes over pixel for pixel, no resampling
+      sg.setTransform(1, 0, 0, 1, 0, 0);
+      sg.drawImage(old, 0, 0);
+    }
     sg.setTransform(scale, 0, 0, scale, 0, 0);
     if (old) {
-      sg.drawImage(old, 0, 0, ow, oh);
+      if (scale !== ok) sg.drawImage(old, 0, 0, ow, oh);
       old.width = old.height = 0;   // let the old backing store go now, not at the next GC
     }
   };
@@ -346,7 +352,8 @@ export function pencilScene({ canvas, dpr = 1, onPen, rnd, view, avoid }) {
       }
       if (rub) {
         g.save();
-        g.translate(rub.x, rub.y);
+        // the outline is 60 x 24 around its centre: kept whole on the canvas
+        g.translate(Math.max(30, Math.min(W - 30, rub.x)), Math.max(12, Math.min(H - 12, rub.y)));
         g.rotate(rub.ang);
         g.strokeStyle = `rgba(${INK},.28)`;
         g.lineWidth = 1;
