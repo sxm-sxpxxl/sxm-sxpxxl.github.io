@@ -1,7 +1,13 @@
 // The magnifier over the About portrait: a copy of the page, 1.7 times larger, in a circle with a handle. The mouse
-// moves it over the photo; on a phone a finger on the photo puts it there and drags it, a touch elsewhere hides it.
-// The copy is built lazily, on the first hover or touch, never at mount (the boot screen may still be up).
+// moves it over the photo (hover shows, leave hides). On a phone a finger on the photo scrolls the page as anywhere else;
+// held still for HOLD_MS (hold-drag.js) it puts the lens under the finger and drags it, and the page does not scroll
+// while the drag lasts. After the finger lifts (or the page takes it) the lens hides LENS_HIDE_MS later; a new hold
+// on the photo within that time cancels the hide. A touch outside the photo hides the lens at once.
+// The copy is built lazily, on the first hover or hold, never at mount (the boot screen may still be up).
+// mountLens(root, { doc, win, raf, setTimeout, clearTimeout }) → { stop() }; stop() clears every timer and listener.
+import { holdDrag } from '../hold-drag.js';
 
+export const LENS_HIDE_MS = 1500;   // the lens stays this long after a finger lifts
 export const LENS = { R: 95, S: 1.7 };
 
 // where the lens, its contents and its handle go for the point (x, y), counted from the top left of #page
@@ -30,7 +36,10 @@ export function lensCopy(page) {
 }
 
 // `raf` is the animation frame the lens does its work in (the window's by default; with none it works at once)
-export function mountLens(root, { doc, win, raf = win && win.requestAnimationFrame ? (fn) => win.requestAnimationFrame(fn) : (fn) => fn() }) {
+export function mountLens(root, {
+  doc, win, raf = win && win.requestAnimationFrame ? (fn) => win.requestAnimationFrame(fn) : (fn) => fn(),
+  setTimeout: setTimer = (fn, ms) => globalThis.setTimeout(fn, ms), clearTimeout: clearTimer = (id) => globalThis.clearTimeout(id),
+}) {
   const portrait = root && root.querySelector && root.querySelector('.portrait');
   if (!portrait) return { stop() {} };
   const html = doc.documentElement;
@@ -39,12 +48,15 @@ export function mountLens(root, { doc, win, raf = win && win.requestAnimationFra
   let frameGen = 0, queued = false;   // a pointer move only notes the point and asks for one frame
   let point = null;   // { x, y } on the screen, and whose it is: 'mouse' or 'touch'
   let kind = null, finger = null;   // finger: the pointerId of the touch that drives the lens
+  let hideId = null;   // the timer that hides the lens after the finger lifted
+  const clearHide = () => { if (hideId !== null) { clearTimer(hideId); hideId = null; } };
 
   const over = (x, y) => {
     const r = portrait.getBoundingClientRect();
     return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
   };
   function hide() {
+    clearHide();
     shown = false;
     frameGen++; queued = false;   // a move still waiting for its frame must not show the lens again
     if (lens) { lens.classList.remove('on'); handle.classList.remove('on'); }
@@ -107,21 +119,35 @@ export function mountLens(root, { doc, win, raf = win && win.requestAnimationFra
     if (e.pointerType === 'touch' || kind !== 'mouse') return;
     point = null; hide();
   };
+  // the finger is noted from the moment it goes down; the lens comes only when the hold succeeds
   const onTouchDown = (e) => {
     if (booting() || e.pointerType !== 'touch') return;
     kind = 'touch'; finger = e.pointerId; point = { x: e.clientX, y: e.clientY };
-    update();
-    // a pointer that is not active (a synthetic event) cannot be captured: the lens shows anyway
-    try { if (portrait.setPointerCapture) portrait.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
   };
   const onTouchMove = (e) => {
     if (booting() || e.pointerType !== 'touch' || kind !== 'touch' || e.pointerId !== finger) return;
     point = { x: e.clientX, y: e.clientY };
-    update();
+    if (hd.active) update();
   };
+  const hd = holdDrag(portrait, {
+    setTimeout: setTimer, clearTimeout: clearTimer,
+    accept: (e) => !booting() && e.pointerType === 'touch',
+    onDrag(active) {
+      if (active) {
+        clearHide();
+        update();
+        // a pointer that is not active (a synthetic event) cannot be captured: the lens shows anyway
+        try { if (portrait.setPointerCapture && finger !== null) portrait.setPointerCapture(finger); } catch { /* not capturable */ }
+      } else if (shown || queued) {
+        clearHide();
+        hideId = setTimer(() => { hideId = null; hide(); }, LENS_HIDE_MS);
+      }
+    },
+  });
   // a touch outside the photo hides the lens; the scroll it starts goes on (no preventDefault)
   const onDocDown = (e) => {
     if (booting() || e.pointerType !== 'touch' || over(e.clientX, e.clientY)) return;
+    hd.cancel();
     hide();
   };
   // the window resized or the phone turned: the photo moved from under a parked lens
@@ -149,6 +175,7 @@ export function mountLens(root, { doc, win, raf = win && win.requestAnimationFra
     stop() {
       for (const [t, type, fn, capture] of on) t.removeEventListener(type, fn, capture ? true : undefined);
       on.length = 0;
+      hd.stop(); clearHide();
       frameGen++; queued = false;
       if (lens) { lens.remove(); handle.remove(); }
       lens = inner = handle = null; point = null; shown = false;

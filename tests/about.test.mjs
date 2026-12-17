@@ -66,9 +66,9 @@ test('the portrait is styled by classes only, so the lens copy (without ids) loo
   const sels = [...src.matchAll(/([^{};]+)\{/g)].map((m) => m[1].trim()).filter((s) => s.includes('#'));
   for (const s of sels) assert.doesNotMatch(s, /\.two|\.portrait|\.ab-text|\.acts/, s);
 });
-test('the lens styles: a 190 px circle that lets the pointer through, a handle, the photo keeps the finger', () => {
+test('the lens styles: a 190 px circle that lets the pointer through, a handle, touch may scroll over the photo', () => {
   const css = readOut('main.css');
-  assert.match(css, /\.js \.portrait\s*\{[^}]*touch-action:\s*none/);
+  assert.doesNotMatch(css, /\.portrait\s*\{[^}]*touch-action/, 'a finger on the photo may scroll the page until the hold');
   const lens = css.match(/\.lens\s*\{([^}]*)\}/)?.[1] ?? '';
   for (const p of [/width:\s*190px/, /height:\s*190px/, /border-radius:\s*50%/, /pointer-events:\s*none/, /overflow:\s*hidden/, /background:\s*var\(--ground\)/,
     /border:\s*2px solid color-mix\(in srgb, var\(--ink\) 55%, (transparent|rgba\(0,\s*0,\s*0,\s*0\))\)/, /0 10px 40px rgba\(0,\s*0,\s*0,\s*\.45\)/]) assert.match(lens, p);

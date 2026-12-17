@@ -22,8 +22,8 @@
 
 // the magnifier over the portrait (about/lens.js): a copy of the page, 1.7 times larger, in a 190 px circle with a
 // handle. The copy comes without the living background, so the circle has the ground under it. Inside the photo a
-// finger drives the lens and does not scroll the page
-.js .portrait { touch-action: none; }
+// finger on the photo scrolls the page; held still it drives the lens, and then the page does not scroll (the touchmove
+// preventer of hold-drag.js, so the photo needs no touch-action)
 .lens { position: absolute; z-index: 20; width: 190px; height: 190px; border-radius: 50%; overflow: hidden; pointer-events: none; display: none;
   background: var(--ground); border: 2px solid color-mix(in srgb, var(--ink) 55%, transparent);
   box-shadow: 0 0 0 6px color-mix(in srgb, var(--ground) 60%, transparent), 0 10px 40px rgba(0,0,0,.45);
