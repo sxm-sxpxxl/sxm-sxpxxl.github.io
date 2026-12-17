@@ -320,15 +320,40 @@ test('pencilScene: before any step it draws only the dotted paper, as a pattern,
 });
 
 // the figures a model starts, with the segments each one puts out
-const figuresOf = (m, rnd, steps, band, avoid) => {
+const figuresOf = (m, rnd, steps, band, avoid, ceiling) => {
   const figs = [];
   for (let i = 0; i < steps; i++) {
     const before = new Set(m.strokes);
-    advancePencil(m, 1 / 30, rnd, band, avoid);
+    advancePencil(m, 1 / 30, rnd, band, avoid, ceiling);
     for (const s of m.strokes) if (!before.has(s)) figs.push(s);
   }
   return figs;
 };
+
+test('advancePencil: with a ceiling every new figure lies below it and 16 px more, with a band from 0 as well', () => {
+  for (const band of [undefined, { top: 0, bottom: 900 }, { top: 300, bottom: 1200 }]) {
+    for (const avoid of [undefined, { left: 410, right: 1510 }]) {
+      const m = pencilModel(1920, 3000, seeded(41)), rnd = seeded(43);
+      let n = 0;
+      for (let i = 0; i < 30 * 200; i++) {
+        const before = new Set(m.strokes);
+        advancePencil(m, 1 / 30, rnd, band, avoid, 130);
+        for (const s of m.strokes) if (!before.has(s)) { n++; assert.ok(s.top >= 146 - 1e-6, `top ${s.top}`); }
+      }
+      assert.ok(n > 20, 'many figures');
+    }
+  }
+});
+
+test('advancePencil: with no ceiling the figures are what they were', () => {
+  const run = (ceiling) => {
+    const m = pencilModel(1920, 3000, seeded(41)), rnd = seeded(43);
+    return figuresOf(m, rnd, 30 * 100, { top: 0, bottom: 900 }, undefined, ceiling).map((s) => [s.top, s.bottom, s.segs.length, s.segs[0].x1, s.segs[0].y1]);
+  };
+  assert.deepEqual(run(null), run(undefined));
+  // a ceiling far above the page changes nothing either
+  assert.deepEqual(run(-1000), run(undefined));
+});
 
 test('advancePencil: with a column to avoid, every figure lies whole in a side gutter, 24 px clear of it', () => {
   const W = 1920, avoid = { left: 410, right: 1510 };
@@ -680,6 +705,22 @@ test('Études hands the pencil the part of the page in the window, read from the
   assert.ok(ys.length > 0);
   // figures reach at most ~300 px from their place
   for (const y of ys) assert.ok(y >= 5000 - 320 && y <= 5800 + 320, `y ${y}`);
+  unmount();
+});
+
+test('Études keeps the pencil under the header: ceiling() is the .bar bottom in the canvas\'s px', () => {
+  const used = [], made = [];
+  const live = { use: (s) => used.push(s), pointer: () => null, canvas: (w, h) => { const c = fakeCanvas(w, h); made.push(c); return c; }, dpr: 1 };
+  const bg = { getBoundingClientRect: () => ({ top: 0, left: 0, width: 390, height: 3000 }) };
+  const bar = { isConnected: true, getBoundingClientRect: () => ({ bottom: 110 }) };
+  const doc = { getElementById: (id) => (id === 'bg' ? bg : null), querySelector: (q) => (q === '.bar' ? bar : null), defaultView: { innerHeight: 800 } };
+  const root = { ownerDocument: doc, querySelectorAll: () => [], querySelector: () => null };
+  mount(root, { live });
+  used[0].init(390, 3000, seeded(33));
+  for (let i = 0; i < 30 * 30; i++) used[0].step(1 / 30, i / 30);
+  const ys = made[1].g.calls.filter((c) => c.op === 'moveTo').map((c) => c.a[1]);
+  assert.ok(ys.length > 0);
+  for (const y of ys) assert.ok(y >= 126 - 3, `y ${y}`);
   unmount();
 });
 

@@ -116,6 +116,7 @@ export function figure(kind, x, y, rnd) {
   return { segs, end: n * DISC };
 }
 
+const CEILING_GAP = 16;
 const limitOf = (rnd) => Math.round(rnd(14, 18));
 
 export function pencilModel(W, H, rnd) {
@@ -185,7 +186,9 @@ function inGutter(g, y, rnd) {
 // come near the top of the page and everything is heard.
 // `avoid` ({ left, right }, page px) is the page's column: figures then come whole into the gutters beside it (made
 // smaller to fit if need be), the wider gutter the likelier; when neither gutter holds a figure they come anywhere.
-export function advancePencil(m, dt, rnd, band, avoid) {
+// `ceiling` (page px, or none) is the bottom of the header: a new figure lies wholly 16 px below it (one that would
+// reach higher is moved down by the overshoot); figures already drawn stay where they are.
+export function advancePencil(m, dt, rnd, band, avoid, ceiling) {
   const out = { segs: [], rub: null, wipe: null, fade: false, lead: 0, rubSpeed: 0, ticks: 0 };
   const inView = (top, bottom) => !band || (bottom >= band.top && top <= band.bottom);
   m.spawn -= dt;
@@ -202,7 +205,15 @@ export function advancePencil(m, dt, rnd, band, avoid) {
     let lo = 90, hi = Math.min(m.H, 1100) - 80;
     if (band && Math.min(band.bottom, m.H - 80) > Math.max(band.top, 90)) { lo = Math.max(band.top, 90); hi = Math.min(band.bottom, m.H - 80); }
     const side = avoid && gutterOf(m.W, avoid, rnd);
-    const { f, x, y } = side ? inGutter(side, rnd(lo, hi), rnd) : anywhere(m.W, lo, hi, rnd);
+    const placed = side ? inGutter(side, rnd(lo, hi), rnd) : anywhere(m.W, lo, hi, rnd);
+    let { f, y } = placed;
+    const x = placed.x;
+    if (ceiling != null) {
+      let top = Infinity;
+      for (const s of f.segs) top = Math.min(top, s.y1, s.y2);
+      const d = ceiling + CEILING_GAP - top;
+      if (d > 0) { f.segs = f.segs.map((s) => ({ ...s, y1: s.y1 + d, y2: s.y2 + d })); y += d; }
+    }
     m.strokes.push(startStroke(f));
     m.marks.push([x, y]);
     if (m.marks.length > 12) m.marks.shift();
@@ -266,12 +277,12 @@ export function dotTile(canvas) {
 // `canvas(w, h)` makes an off-screen canvas (ctx.live.canvas); `onPen(kind, speed, dt)` hears the pen ('lead') and the
 // eraser or the sweep ('rub') on every step, and onPen('tick', 1, dt) each hatching line as it starts; `view()` gives the part of the page in the window, { top, bottom } in the
 // canvas's CSS px; `avoid()` the page's column, { left, right } in the same px, kept free of figures where the gutters
-// beside it hold them. The sheet is made on the first step, not in init: init runs at mount, under the boot screen too,
+// beside it hold them; `ceiling()` the bottom of the header in the same px (or null), kept free of new figures. The sheet is made on the first step, not in init: init runs at mount, under the boot screen too,
 // and the host takes no steps until the boot is over.
 // The host inits only on a new width; a taller or shorter page reaches the scene through draw(g, W, H), and the sheet
 // is made again (with its drawing laid on) when the page's height crosses a 512 px step.
 // `rnd(a, b)` is a number in [a, b), as the host hands to init (a [0, 1) generator gives an all but empty sheet).
-export function pencilScene({ canvas, dpr = 1, onPen, rnd, view, avoid }) {
+export function pencilScene({ canvas, dpr = 1, onPen, rnd, view, avoid, ceiling }) {
   let tile = null, pat = null, patG = null, r = rnd, m = null, sheet = null, sg = null, sw = 0, sh = 0, rub = null, pageH = 0, sk = 0;
 
   const makeSheet = () => {
@@ -312,7 +323,7 @@ export function pencilScene({ canvas, dpr = 1, onPen, rnd, view, avoid }) {
     step(dt) {
       m.H = pageH;
       if (!sheet || Math.ceil(pageH / SHEET_BUCKET) * SHEET_BUCKET !== sh) makeSheet();
-      const s = advancePencil(m, dt, r, view ? view() : undefined, avoid ? avoid() : undefined);
+      const s = advancePencil(m, dt, r, view ? view() : undefined, avoid ? avoid() : undefined, ceiling ? ceiling() : undefined);
       if (s.wipe) {
         if (s.wipe.x - EDGE > sw) sg.clearRect(0, 0, sw, sh);
         else {
