@@ -101,7 +101,8 @@ function scene({ boot = false, fonts = true, film = [], lay = [block()], io = tr
   const layout = () => { st.layoutCalls++; return structuredClone(st.lay); };
   st.steps = 0;
   const step = (...a) => { st.steps++; return stepCover(...a); };
-  const opts = { doc, win, raf: (fn) => st.rafs.push(fn), now: () => st.t, coarse: false, rnd: RND,
+  const timers = new Map(); let timerN = 0;
+  const opts = { doc, win, setTimeout: (fn, ms) => { timers.set(++timerN, { fn, ms }); return timerN; }, clearTimeout: (id) => timers.delete(id), raf: (fn) => st.rafs.push(fn), now: () => st.t, coarse: false, rnd: RND,
     onSweep: (...a) => st.sweeps.push(a), layout, raster, step };
   const target = { owner: entry, closest: (s) => (s === '.mc-entry' ? entry : null) };
   const tick = (t) => { st.t = t; const q = st.rafs; st.rafs = []; q.forEach(fn => fn()); };
@@ -111,7 +112,8 @@ function scene({ boot = false, fonts = true, film = [], lay = [block()], io = tr
   // a key on the focused entry bubbles up to the list; the event notes whether the page's own default was stopped
   const key = (k, extra = {}) => { const ev = { key: k, target, prevented: false, preventDefault() { ev.prevented = true; }, ...extra }; list.fire('keydown', ev); return ev; };
   const ash = () => page.children.find(c => c.tag === 'canvas');
-  return { page, list, entry, pic, doc, win, st, opts, tick, down, move, key, ash, canvases, mount: () => mountCover(page, opts) };
+  const hold = () => { for (const [id, t] of [...timers]) { timers.delete(id); t.fn(); } };
+  return { page, list, entry, pic, doc, win, st, opts, timers, hold, tick, down, move, key, ash, canvases, mount: () => mountCover(page, opts) };
 }
 
 // ---- mounting ----
@@ -716,5 +718,61 @@ test('a rebuild that closes an open entry drops a selection reaching into it', (
   c.frame(0.25); c.frame(0.25);
   assert.ok(!s.entry.classList.contains('open'));
   assert.ok(sel.removed);
+  c.stop();
+});
+
+// ---- a held finger ----
+
+const tmv = () => { const ev = { prevented: 0, preventDefault() { ev.prevented++; } }; return ev; };
+
+test('a finger held 300 ms on a closed game drags: moves keep wiping in any direction and the page does not scroll', () => {
+  const s = scene({ lay: far() }), c = s.mount();
+  s.down(477, 402, 'touch'); c.frame(0.1);
+  assert.equal([...s.timers.values()][0].ms, 300);
+  const early = tmv(); s.list.fire('touchmove', early);
+  assert.equal(early.prevented, 0, 'before the hold, the page may scroll');
+  s.hold();
+  s.move(477, 410, 'touch', 0); c.frame(0.1);   // straight down
+  const mv = tmv(); s.list.fire('touchmove', mv);
+  assert.equal(mv.prevented, 1);
+  assert.ok(s.st.sweeps.at(-1)[0] > 0, 'the hand is still wiping');
+  s.list.fire('pointerup', { pointerType: 'touch' });
+  assert.deepEqual(s.st.sweeps.at(-1), [0, 0, 0], 'the hand is let go');
+  const after = tmv(); s.list.fire('touchmove', after);
+  assert.equal(after.prevented, 0);
+  c.stop();
+});
+
+test('a quick vertical move before 300 ms leaves the page to scroll', () => {
+  const s = scene({ lay: far() }), c = s.mount();
+  s.down(477, 402, 'touch'); c.frame(0.1);
+  s.move(477, 440, 'touch', 0);
+  assert.equal(s.timers.size, 0, 'the hold is gone');
+  s.hold(); c.frame(0.1);
+  const mv = tmv(); s.list.fire('touchmove', mv);
+  assert.equal(mv.prevented, 0);
+  c.stop();
+});
+
+test('a lost pointer capture ends the drag and lets the hand go; stop() removes the listeners', () => {
+  const s = scene({ lay: far() }), c = s.mount();
+  s.down(477, 402, 'touch'); c.frame(0.1); s.hold();
+  s.list.fire('lostpointercapture', { pointerType: 'touch' });
+  assert.deepEqual(s.st.sweeps.at(-1), [0, 0, 0]);
+  const mv = tmv(); s.list.fire('touchmove', mv);
+  assert.equal(mv.prevented, 0);
+  s.down(477, 402, 'touch'); s.hold();
+  c.stop();
+  assert.equal(s.timers.size, 0);
+  assert.equal((s.list.L.touchmove || []).length, 0);
+  assert.equal((s.list.L.pointerdown || []).length, 0);
+});
+
+test('a mouse starts no hold, and an open game starts none', () => {
+  const s = scene({ lay: far() }), c = s.mount();
+  s.down(477, 402); assert.equal(s.timers.size, 0);
+  s.win.fire('pointerup', {});
+  s.entry.classList.add('open');
+  s.down(477, 402, 'touch'); assert.equal(s.timers.size, 0);
   c.stop();
 });

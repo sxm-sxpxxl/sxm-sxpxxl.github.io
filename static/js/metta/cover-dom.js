@@ -8,6 +8,7 @@
 import { buildCover, stepCover, blowCover, maskAlpha, shiftCover, nearly, onlyMoved } from './cover.js';
 import { filmShift } from './film.js';
 import { afterBoot } from '../pages.js';
+import { holdDrag } from '../hold-drag.js';
 import { FRAME_MS, MAX_DT, MAX_AREA } from '../live/host.js';
 
 const ASHC = 'rgb(206,199,189)', MAX_V = 1500, CHECK_S = 0.5;
@@ -122,6 +123,7 @@ export function canvasRaster({ doc, scale }) {
 // and onSweep(0, 0, 0) when the hand is let go, a game opens, or on stop(). Nothing is measured before the boot ends.
 export function mountCover(page, { doc, win, raf, now, coarse = false, onSweep = () => {}, layout = domLayout,
   raster = canvasRaster, rnd = defaultRnd,
+  setTimeout: setTimer = (fn, ms) => globalThis.setTimeout(fn, ms), clearTimeout: clearTimer = (id) => globalThis.clearTimeout(id),
   step = stepCover /* test-only: stands in for the model's step */ }) {
   const keep = coarse ? 0.88 : 0.95;
   const list = page.querySelector('.mc-list'), pic = page.querySelector('.mc-pic');
@@ -213,9 +215,12 @@ export function mountCover(page, { doc, win, raf, now, coarse = false, onSweep =
 
   // ---- the hand ----
   const at = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-  const press = (e) => {
+  const closedEntry = (e) => {
     const en = e.target && typeof e.target.closest === 'function' ? e.target.closest('.mc-entry') : null;
-    if (!m || !page.classList.contains('ash-cover') || !en || en.classList.contains('open')) return;
+    return m && page.classList.contains('ash-cover') && en && !en.classList.contains('open') ? en : null;
+  };
+  const press = (e) => {
+    if (!closedEntry(e)) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;   // only the main button wipes
     const [x, y] = at(e);
     hand = { x, y, px: x, py: y, touch: e.pointerType === 'touch', fresh: true };
@@ -242,8 +247,8 @@ export function mountCover(page, { doc, win, raf, now, coarse = false, onSweep =
   };
   const onKey = (e) => {
     if ((e.key !== 'Enter' && e.key !== ' ') || e.ctrlKey || e.altKey || e.metaKey) return;
-    const en = e.target && typeof e.target.closest === 'function' ? e.target.closest('.mc-entry') : null;
-    if (!m || !page.classList.contains('ash-cover') || !en || en.classList.contains('open')) return;
+    const en = closedEntry(e);
+    if (!en) return;
     if (e.key === ' ') e.preventDefault();   // the page does not scroll
     if (!e.repeat) blow(en);
   };
@@ -356,6 +361,10 @@ export function mountCover(page, { doc, win, raf, now, coarse = false, onSweep =
     page.appendChild(cv);
     const area = list || page;
     // the hand is followed over the whole window: a wipe may run past the list and back
+    // a finger held 300 ms on a closed game (within 10 px) drags: the page stops scrolling and the hand wipes in any
+    // direction (a quick vertical swipe still scrolls, by touch-action: pan-y). The hold ends with the finger, letting go.
+    const hd = holdDrag(area, { setTimeout: setTimer, clearTimeout: clearTimer, accept: closedEntry, onDrag: (on) => { if (!on) letGo(); } });
+    offs.push(hd.stop);
     on(area, 'pointerdown', press); on(win, 'pointermove', moveTo);
     on(area, 'keydown', onKey);
     on(win, 'resize', askCheck);
