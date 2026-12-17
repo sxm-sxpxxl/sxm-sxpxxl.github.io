@@ -41,3 +41,16 @@ export function drawFlake(g, f, rgb, alpha) {
   g.closePath(); g.fill();
   g.restore();
 }
+
+export const STIR_RADIUS = 180;
+
+// The pointer moves the air: a flake within STIR_RADIUS of `p` = { x, y } is carried along with the pointer's velocity
+// `v` = { x, y } (px/s), parted from it, and spun. Call it before stepFlake; the push dies down there.
+export function stirFlake(f, p, v, dt) {
+  const dx = f.x - p.x, dy = f.y - p.y, d = Math.sqrt(dx * dx + dy * dy);
+  if (d >= STIR_RADIUS) return;
+  const k = (1 - d / STIR_RADIUS) ** 2, q = Math.min(1, 5 * dt) * k;
+  f.ex += (v.x * 0.4 - f.ex) * q + dx / (d + 1) * 50 * k * dt;
+  f.ey += (v.y * 0.4 - f.ey) * q + dy / (d + 1) * 50 * k * dt;
+  f.vr = Math.max(-7, Math.min(7, f.vr + v.x * 0.004 * k));
+}

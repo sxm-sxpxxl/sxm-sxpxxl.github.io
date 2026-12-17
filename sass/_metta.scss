@@ -1,8 +1,10 @@
 // Metta Corpse: the logo picture placed by the mark, the lead and note in ash greys, and two games, each with its acronym
 // (LoST, AB) written huge and faint behind it. The letters are placed by measured glyphs (static/js/pages/metta.js),
-// so they sit the same in any font. The dark fog and the ash are for a later plan; the film tremor too.
+// so they sit the same in any font. The ash on the games' text is drawn on .mc-ash (static/js/metta/cover-dom.js).
 
 #p-metta {
+  // the ash canvas lies over the whole page
+  position: relative;
   --d: var(--f-mc-d), Geologica, sans-serif; --dw: 400; --t: var(--f-mc-t), Geologica, sans-serif;
   // the ash greys: lead, the games' lines, small print (titles stay white)
   --g2: #D6D1C8; --g3: #ADA79D; --g4: #908A81;
@@ -17,6 +19,8 @@
   // the picture: its mark (figures, dot, lettering) is 924.5 of 1920 wide and 421 of 1080 high; over the mark's width
   // --mk-w the picture's width, --mk-top the mark's top, --mk-left its centre, --mk-h its height, --mk-sm from its top to the picture's bottom
   --mk-w: 2.07680; --mk-top: .28610; --mk-left: 1.03110; --mk-h: .49919; --mk-sm: .88210;
+  // the film tremor of the logo (mcFilm in _shell.scss): about a pixel
+  --sh: 1px;
 }
 
 // the big title is for search and readers; the logo carries the name
@@ -30,6 +34,9 @@
           mask-image: linear-gradient(to bottom, transparent 0, #000 calc(var(--mt) - 6px), #000 calc(var(--mt) + 6px + var(--wm) * var(--mk-h)), transparent 100%); }
 .mc-pic { position: absolute; width: calc(var(--wm) * var(--mk-w)); aspect-ratio: 1920 / 1080; top: calc(var(--mt) - var(--wm) * var(--mk-top)); left: calc(var(--x) - var(--wm) * var(--mk-left)); }
 .mc-pic img { display: block; width: 100%; height: 100%; max-width: none; }
+#p-metta .mc-pic { animation: mcFilm 1.1s steps(1, end) infinite; }
+
+@media (prefers-reduced-motion: reduce) { #p-metta .mc-pic { animation: none; } }
 
 // text: the text face for lead and lines, scaled by --tk to Geologica's x-height; greys step down
 #p-metta :is(.lead, .mc-note, .mc-entry p) { font-family: var(--t); font-synthesis: none; }
@@ -52,6 +59,17 @@
 // "then ↓" halfway between the games: 40px from the last line above and 40px to the next card
 .mc-link { margin: 40px 0 40px 3px; padding: 4px 0 4px 18px; border-left: 1px dashed #4a4e58; font: 500 12px var(--f-mono); color: var(--g4); }
 .mc-meta, .mc-link { -webkit-user-select: none; user-select: none; }
+
+// the ash on the games' text: drawn over the page (its size in whole pixels is set by the script). Once it is built
+// (.ash-cover) it draws the big letters and the closed games' text; the page's own text turns transparent and stays for
+// readers and search. A closed game is wiped by hand: a pointer, no selecting, a finger wipes sideways while up and
+// down still scrolls. A wiped game is .open: its own text shows again, the cursor is the usual one
+.mc-ash { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+// on the boot's reveal the canvas rises with the games' row (the second child), so the ash rides on its text
+html.reveal #page #p-metta > .mc-ash { animation-delay: .12s; }
+#p-metta.ash-cover .mc-entry::before { color: transparent; }
+#p-metta.ash-cover .mc-entry:not(.open) :is(h3, p) { color: transparent; }
+#p-metta.ash-cover .mc-entry:not(.open) { cursor: pointer; -webkit-user-select: none; user-select: none; touch-action: pan-y; }
 
 // phone (and the tablet's width below 701 px): the column is the whole page, the mark smaller and centred over it
 @media (max-width: 700px) {

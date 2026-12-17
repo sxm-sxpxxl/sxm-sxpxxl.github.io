@@ -1,8 +1,18 @@
 // the metta tab: the big LoST and AB letters and the logo are placed by measured glyphs, so they hold for any font.
-// mount() places them, and again once the fonts are loaded and whenever the page width changes; unmount() removes all that.
+// mount() places them, and again once the fonts are loaded and whenever the page width changes; it puts the gloom on
+// the live background and, once the boot is over, the ash on the games' text (not under reduced motion); unmount()
+// removes all that.
+
+import { gloomScene } from '../live/gloom.js';
+import { mountCover } from '../metta/cover-dom.js';
+import { createSweep } from '../sound/sweep.js';
 
 let off = [];
 let ctx2d = null;
+let cover = null;
+
+// the ash on the text while mounted, else null: { frame(dt), stop() } (frame(dt) drives it by hand in a hidden pane)
+export const ashCover = () => cover;
 
 // the canvas knows the ink of a glyph (the box the browser's own text layout does not give); made once, lazily
 const canvas = () => ctx2d || (ctx2d = document.createElement('canvas').getContext('2d'));
@@ -66,7 +76,8 @@ export function placeLetters(root) {
   }
 }
 
-export function mount(root, ctx) {
+// `sweep` makes the voice of the wiping (tests hand in their own)
+export function mount(root, ctx, { sweep: makeSweep = createSweep } = {}) {
   const page = root.querySelector('#p-metta');
   if (!page) return;
   let frame = 0, dead = false;
@@ -95,6 +106,29 @@ export function mount(root, ctx) {
     off.push(() => document.fonts.removeEventListener('loadingdone', again));
   }
   off.push(() => { dead = true; cancelAnimationFrame(frame); });
+  if (ctx && ctx.live) {
+    ctx.live.use(gloomScene({ pointer: ctx.live.pointer, canvas: ctx.live.canvas }));
+    off.push(() => ctx.live.use(null));
+  }
+  // the wiping's voice: the recording is fetched while sound is on and the tab is open; at unmount the voice stops.
+  // Under reduced motion there is no ash, so no voice and no download.
+  const sweep = ctx && ctx.audio && !ctx.reducedMotion ? makeSweep(ctx.audio) : null;
+  if (sweep) {
+    sweep.need();
+    const unsub = ctx.audio.subscribe((s) => { if (s && s.wanted) sweep.need(); });
+    off.push(() => { unsub(); sweep.stop(); });
+  }
+  if (ctx && typeof ctx.afterBoot === 'function' && !ctx.reducedMotion) {
+    const forget = ctx.afterBoot(() => {
+      if (dead) return;
+      cover = mountCover(page, {
+        doc: document, win: window, raf: (fn) => requestAnimationFrame(fn), now: ctx.now || (() => performance.now()),
+        coarse: !!(window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches),
+        onSweep: sweep ? (speed, touched, dt) => sweep.feed(speed, touched, dt) : () => {},
+      });
+    });
+    off.push(() => { forget(); if (cover) cover.stop(); cover = null; });
+  }
 }
 
 export function unmount() {
