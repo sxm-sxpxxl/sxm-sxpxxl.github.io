@@ -103,20 +103,39 @@ test('reduced motion: no timers, no listener, the class never changes', () => {
   m.stop();
 });
 
-test('the boot screen: no change while the html carries boot; the count goes on', () => {
+test('the boot screen: nothing is armed while it is up; bootend starts a whole 8 s', () => {
   const s = scene({ boot: true }), c = clock(); mount(s, c);
-  c.tick(8000); assert.equal(b(s.page), false);
-  c.tick(8000); assert.equal(b(s.page), false);
-  s.html.classList.remove('boot');
-  c.tick(8000); assert.equal(b(s.page), true, 'the first crackle after the boot is gone');
+  assert.equal(c.pending(), 0, 'no timer under the boot screen');
+  c.tick(20000); assert.equal(b(s.page), false);
+  s.html.classList.remove('boot'); s.doc.fire('bootend');
+  c.tick(7999); assert.equal(b(s.page), false);
+  c.tick(1); assert.equal(b(s.page), true, 'the first crackle comes 8 s after the boot is gone');
 });
 
-test('the boot screen: a timer that fires during the boot starts a whole new wait from that moment', () => {
+test('the boot screen: a tab shown again under the boot does not arm; bootend on a hidden tab waits for the return', () => {
   const s = scene({ boot: true }), c = clock(); mount(s, c);
-  c.tick(8000);   // fires under the boot screen
-  s.html.classList.remove('boot');
-  c.tick(7999); assert.equal(b(s.page), false);
-  c.tick(1); assert.equal(b(s.page), true);
+  s.doc.hidden = true; s.doc.fire('visibilitychange');
+  s.doc.hidden = false; s.doc.fire('visibilitychange');
+  assert.equal(c.pending(), 0);
+  s.doc.hidden = true; s.html.classList.remove('boot'); s.doc.fire('bootend');
+  assert.equal(c.pending(), 0);
+  s.doc.hidden = false; s.doc.fire('visibilitychange');
+  c.tick(8000); assert.equal(b(s.page), true);
+});
+
+test('stop() under the boot screen removes the bootend listener', () => {
+  const s = scene({ boot: true }), c = clock(); const m = mount(s, c);
+  assert.equal(s.doc.count(), 2);
+  m.stop();
+  assert.equal(s.doc.count(), 0);
+  s.doc.fire('bootend'); assert.equal(c.pending(), 0);
+});
+
+test('without a boot screen there is no bootend listener, and a stray bootend does not re-arm', () => {
+  const s = scene(), c = clock(); mount(s, c);
+  assert.equal(s.doc.count(), 1);
+  c.tick(4000); s.doc.fire('bootend');
+  c.tick(4000); assert.equal(b(s.page), true, 'the count was not restarted');
 });
 
 test('a hidden tab: no change; back to visible starts the 8 s again', () => {
