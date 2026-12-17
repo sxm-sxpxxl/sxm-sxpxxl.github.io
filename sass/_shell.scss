@@ -1,7 +1,7 @@
 // the shell: header with the metro line, section labels, buttons, selection and drag rules
 
 // the scrollbar's place is kept on every page, so locking the page (the full-screen frame) or a short page does not shift it
-html { scrollbar-gutter: stable; }
+html { scrollbar-gutter: stable; -webkit-tap-highlight-color: transparent; }   // no blue flash on a tap: the site answers touches itself
 // the body is the stage of the living background: it is as wide as the window and as tall as the page
 body { margin: 0; background: var(--ground); position: relative; isolation: isolate; }
 

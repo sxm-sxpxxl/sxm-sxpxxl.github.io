@@ -270,3 +270,10 @@ test('the svg icon has no external references, fonts or text', () => {
   assert.doesNotMatch(svg, /https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
   assert.doesNotMatch(svg, /<text|<tspan|font|<image|xlink:href|href=|url\(|<style|<script/i);
 });
+
+test('a tap on a phone does not flash the browser highlight: the site answers touches itself', async () => {
+  const { readOut } = await import('./helpers/site.mjs');
+  const css = readOut('main.css');
+  const html = [...css.matchAll(/(?:^|[}\s])html\s*\{([^}]*)\}/g)].map((m) => m[1]).join(';');
+  assert.match(html, /-webkit-tap-highlight-color:\s*(transparent|rgba\(0,\s*0,\s*0,\s*0\))/);
+});
