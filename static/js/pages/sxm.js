@@ -19,7 +19,12 @@ export function mount(root, ctx) {
   const row = root.querySelector('.prods')?.closest('.row');
   if (ctx.live && box) {
     const limit = () => (row && row.isConnected ? row.getBoundingClientRect().top - box.getBoundingClientRect().top - 8 : null);
-    ctx.live.use(chartScene({ limit, pointer: ctx.live.pointer }));
+    // the lines stay under the header: its bottom edge in the canvas's coordinates
+    const ceiling = () => {
+      const bar = root.ownerDocument.querySelector && root.ownerDocument.querySelector('.bar');
+      return bar && bar.isConnected !== false ? bar.getBoundingClientRect().bottom - box.getBoundingClientRect().top : null;
+    };
+    ctx.live.use(chartScene({ limit, ceiling, pointer: ctx.live.pointer }));
     off.push(() => ctx.live.use(null));
   }
   // the logo is a neon sign: its pieces twitch and flare under the pointer, with the crackle and hum of ctx.neonSound
