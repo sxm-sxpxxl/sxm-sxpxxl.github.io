@@ -196,7 +196,7 @@ export function mountCover(page, { doc, win, raf, now, coarse = false, onSweep =
         const R = raster({ doc, scale: sx }), texts = [];
         m = buildCover(L, { rnd, raster: { letter: (l) => R.letter(l), text: (f) => { const t = R.text(f); texts.push(t); return t; } } });
         lay = L; art = m.blocks.map((B, i) => artOf(texts[i], B));
-        for (const e of entries()) e.classList.remove('open');
+        for (const e of entries()) if (e.classList.contains('open')) { e.classList.remove('open'); dropSelection(e); }
       }
       const all = entries();
       els = L.map((l, i) => all[l.ei ?? i]);
@@ -210,14 +210,24 @@ export function mountCover(page, { doc, win, raf, now, coarse = false, onSweep =
   const press = (e) => {
     const en = e.target && typeof e.target.closest === 'function' ? e.target.closest('.mc-entry') : null;
     if (!m || !page.classList.contains('ash-cover') || !en || en.classList.contains('open')) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;   // only the main button wipes
     const [x, y] = at(e);
     hand = { x, y, px: x, py: y, touch: e.pointerType === 'touch', fresh: true };
   };
-  const moveTo = (e) => { if (hand) [hand.x, hand.y] = at(e); };
+  // a mouse whose main button is up (its pointerup swallowed by a context menu or a lost focus) lets the hand go:
+  // hovering wipes nothing
+  const moveTo = (e) => {
+    if (!hand) return;
+    if (e.pointerType === 'mouse' && !(e.buttons & 1)) { letGo(); return; }
+    [hand.x, hand.y] = at(e);
+  };
   const letGo = () => { if (!hand) return; hand = null; onSweep(0, 0, 0); };
+  // a selection in the entry, or one reaching into it from outside, is let go
   const dropSelection = (e) => {
     const sel = typeof win.getSelection === 'function' ? win.getSelection() : null;
-    if (sel && sel.rangeCount && e.contains(sel.anchorNode)) sel.removeAllRanges();
+    if (!sel || !sel.rangeCount) return;
+    const inside = typeof sel.containsNode === 'function' ? sel.containsNode(e, true) || e.contains(sel.anchorNode) : e.contains(sel.anchorNode);
+    if (inside) sel.removeAllRanges();
   };
 
   // ---- one frame ----
@@ -321,7 +331,7 @@ export function mountCover(page, { doc, win, raf, now, coarse = false, onSweep =
     const area = list || page;
     // the hand is followed over the whole window: a wipe may run past the list and back
     on(area, 'pointerdown', press); on(win, 'pointermove', moveTo);
-    on(win, 'pointerup', letGo); on(win, 'pointercancel', letGo);
+    on(win, 'pointerup', letGo); on(win, 'pointercancel', letGo); on(win, 'blur', letGo);
     if (list && typeof win.IntersectionObserver === 'function') {
       io = new win.IntersectionObserver((es) => {
         if (!es.length) return;

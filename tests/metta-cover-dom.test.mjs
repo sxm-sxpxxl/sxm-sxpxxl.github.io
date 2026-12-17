@@ -101,9 +101,9 @@ function scene({ boot = false, fonts = true, film = [], lay = [block()], io = tr
     onSweep: (...a) => st.sweeps.push(a), layout, raster };
   const target = { owner: entry, closest: (s) => (s === '.mc-entry' ? entry : null) };
   const tick = (t) => { st.t = t; const q = st.rafs; st.rafs = []; q.forEach(fn => fn()); };
-  const down = (x, y, pointerType = 'mouse') => list.fire('pointerdown', { pointerType, clientX: x, clientY: y, target });
+  const down = (x, y, pointerType = 'mouse', button = 0) => list.fire('pointerdown', { pointerType, button, buttons: 1 << (button === 2 ? 1 : 0), clientX: x, clientY: y, target });
   // a move over the list bubbles up to the window
-  const move = (x, y, pointerType = 'mouse') => { const ev = { pointerType, clientX: x, clientY: y, target }; list.fire('pointermove', ev); win.fire('pointermove', ev); };
+  const move = (x, y, pointerType = 'mouse', buttons = 1) => { const ev = { pointerType, buttons, clientX: x, clientY: y, target }; list.fire('pointermove', ev); win.fire('pointermove', ev); };
   const ash = () => page.children.find(c => c.tag === 'canvas');
   return { page, list, entry, pic, doc, win, st, opts, tick, down, move, ash, canvases, mount: () => mountCover(page, opts) };
 }
@@ -403,10 +403,10 @@ test('a measure that throws leaves the text plain and stops the frames, without 
 test('a hand dragged out of the list keeps following the pointer, with no burst of speed on its way back', () => {
   const s = scene({ lay: far() }), c = s.mount();
   s.down(477, 402); c.frame(0.1);
-  s.win.fire('pointermove', { pointerType: 'mouse', clientX: 487, clientY: 402, target: {} });   // outside the list
+  s.win.fire('pointermove', { pointerType: 'mouse', buttons: 1, clientX: 487, clientY: 402, target: {} });   // outside the list
   c.frame(0.1);
   assert.ok(Math.abs(s.st.sweeps[1][0] - 100) < 1e-6, 'the hand followed outside the list');
-  s.win.fire('pointermove', { pointerType: 'mouse', clientX: 497, clientY: 402, target: {} });
+  s.win.fire('pointermove', { pointerType: 'mouse', buttons: 1, clientX: 497, clientY: 402, target: {} });
   c.frame(0.1);
   s.move(507, 402); c.frame(0.1);
   assert.ok(Math.abs(s.st.sweeps[2][0] - 100) < 1e-6 && Math.abs(s.st.sweeps[3][0] - 100) < 1e-6, 'no burst on return');
@@ -430,4 +430,72 @@ test('with the list off screen the loop rests: no more frames asked; back on scr
   c.stop();
   s.st.io.cb([{ isIntersecting: true }]);
   assert.equal(s.st.rafs.length, 1, 'a stopped cover does not wake');
+});
+
+test('a press of another mouse button than the main one does not wipe', () => {
+  const s = scene({ lay: far() }), c = s.mount();
+  s.down(477, 402, 'mouse', 2); c.frame(0.1); s.move(480, 402, 'mouse', 2); c.frame(0.1);
+  assert.equal(s.st.sweeps.length, 0);
+  c.stop();
+});
+
+test('a mouse move with the main button up lets the hand go; hovering then does not wipe', () => {
+  const s = scene({ lay: far() }), c = s.mount();
+  s.down(477, 402); c.frame(0.1);
+  s.move(480, 402, 'mouse', 0);
+  assert.deepEqual(s.st.sweeps.at(-1), [0, 0, 0]);
+  const n = s.st.sweeps.length;
+  s.move(470, 402, 'mouse', 0); c.frame(0.1); c.frame(0.1);
+  assert.equal(s.st.sweeps.length, n);
+  c.stop();
+});
+
+test('a finger move is not let go by its buttons', () => {
+  const s = scene({ lay: far() }), c = s.mount();
+  s.down(477, 402, 'touch'); c.frame(0.1);
+  s.move(480, 402, 'touch', 0); c.frame(0.1);
+  assert.equal(s.st.sweeps.length, 2);
+  assert.equal(s.st.sweeps[1][2], 0.1);
+  c.stop();
+});
+
+test('the window losing focus lets the hand go', () => {
+  const s = scene({ lay: far() }), c = s.mount();
+  s.down(477, 402); c.frame(0.1);
+  s.win.fire('blur', {});
+  assert.deepEqual(s.st.sweeps.at(-1), [0, 0, 0]);
+  const n = s.st.sweeps.length;
+  s.move(470, 402); c.frame(0.1);
+  assert.equal(s.st.sweeps.length, n);
+  c.stop();
+  assert.equal((s.win.L.blur || []).length, 0);
+});
+
+// a selection anchored outside the entry that reaches into it
+const reaching = (s) => {
+  const sel = { removed: false, rangeCount: 1, anchorNode: { owner: null },
+    containsNode: (n, partly) => n === s.entry && partly === true, removeAllRanges() { sel.removed = true; } };
+  return sel;
+};
+
+test('closing drops a selection that starts outside the entry and reaches into it', () => {
+  const s = scene(), c = s.mount(), sel = reaching(s);
+  s.st.sel = sel;
+  wipe(s, c);
+  assert.ok(s.entry.classList.contains('open'));
+  for (let i = 0; i < 200 && s.entry.classList.contains('open'); i++) c.frame(0.1);
+  assert.ok(!s.entry.classList.contains('open'));
+  assert.ok(sel.removed);
+  c.stop();
+});
+
+test('a rebuild that closes an open entry drops a selection reaching into it', () => {
+  const s = scene(), c = s.mount(), sel = reaching(s);
+  s.st.sel = sel;
+  s.entry.classList.add('open');
+  s.st.lay = [block({ w: 90 })];
+  c.frame(0.25); c.frame(0.25);
+  assert.ok(!s.entry.classList.contains('open'));
+  assert.ok(sel.removed);
+  c.stop();
 });
