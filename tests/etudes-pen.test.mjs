@@ -356,3 +356,41 @@ test('mountPen: stop() takes the frames, the listeners, the observer and its own
   again.stop();
   assert.doesNotThrow(() => mountPen(el(), s.opts).stop(), 'a heading without the svg');
 });
+
+test('mountPen: font ok but the heading not yet seen, the svg waits empty, not whole', async () => {
+  const s = setup();
+  const pen = mountPen(s.h1, s.opts);
+  assert.ok(blank(s), 'empty before the font');
+  assert.equal(s.sw.getAttribute('d') || '', '', 'no shade yet');
+  await settle();
+  assert.equal(s.w.classList.contains('ok'), true);
+  assert.equal(s.frames.size, 0, 'no frames before the observer reports');
+  assert.ok(s.svg.classList.contains('writing'), 'the start frame, not the whole word');
+  assert.ok(blank(s), 'still empty');
+  assert.equal(s.sw.getAttribute('d') || '', '', 'no shade yet');
+  s.observers[0].send(true);
+  assert.ok(blank(s), 'the pen starts from the same empty frame');
+  pen.stop();
+});
+
+test('mountPen: after it has run, a pause shows the whole word', async () => {
+  const s = setup();
+  const pen = mountPen(s.h1, s.opts);
+  await settle();
+  s.observers[0].send(true);
+  for (let i = 0; i < 30; i++) s.run();
+  s.observers[0].send(false);
+  assert.equal(s.svg.classList.contains('writing'), false, 'whole');
+  assert.ok(s.sw.getAttribute('d').length > 50, 'with its shade');
+  pen.stop();
+});
+
+test('mountPen: reduced motion never waits empty: the word is whole from the start', async () => {
+  const s = setup({ reduced: true });
+  const pen = mountPen(s.h1, s.opts);
+  assert.equal(s.svg.classList.contains('writing'), false, 'whole before the font');
+  await settle();
+  assert.equal(s.svg.classList.contains('writing'), false, 'whole after it');
+  assert.ok(s.sw.getAttribute('d').length > 50);
+  pen.stop();
+});
