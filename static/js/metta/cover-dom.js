@@ -5,7 +5,7 @@
 // Time, frames, the layout and the rasters come from outside, so all of it runs in node tests; domLayout and
 // canvasRaster are the browser's own measure and raster.
 
-import { buildCover, stepCover, maskAlpha, shiftCover, nearly, onlyMoved } from './cover.js';
+import { buildCover, stepCover, blowCover, maskAlpha, shiftCover, nearly, onlyMoved } from './cover.js';
 import { filmShift } from './film.js';
 import { afterBoot } from '../pages.js';
 import { FRAME_MS, MAX_DT, MAX_AREA } from '../live/host.js';
@@ -116,10 +116,13 @@ export function canvasRaster({ doc, scale }) {
   };
 }
 
+// A closed game is also opened from the keyboard: it takes focus (tabindex 0, only while the ash is on), and Enter or
+// space blow its ash away through the model (blowCover), with no sweep sound: it is not a hand.
 // mountCover(page, opts) → { stop(), frame(dt) }. onSweep(speed, touched, dt) is called on every frame with a hand,
 // and onSweep(0, 0, 0) when the hand is let go, a game opens, or on stop(). Nothing is measured before the boot ends.
 export function mountCover(page, { doc, win, raf, now, coarse = false, onSweep = () => {}, layout = domLayout,
-  raster = canvasRaster, rnd = defaultRnd, step = stepCover }) {
+  raster = canvasRaster, rnd = defaultRnd,
+  step = stepCover /* test-only: stands in for the model's step */ }) {
   const keep = coarse ? 0.88 : 0.95;
   const list = page.querySelector('.mc-list'), pic = page.querySelector('.mc-pic');
   const entries = () => [...page.querySelectorAll('.mc-entry')];
@@ -203,6 +206,7 @@ export function mountCover(page, { doc, win, raf, now, coarse = false, onSweep =
       const all = entries();
       els = L.map((l, i) => all[l.ei ?? i]);
       page.classList.add('ash-cover');
+      for (const e of all) e.setAttribute('tabindex', '0');
       cacheAll(); redraw = true; rest = false;
     } else if (resized && m) { retext(); cacheAll(); redraw = true; }
   };
@@ -225,6 +229,24 @@ export function mountCover(page, { doc, win, raf, now, coarse = false, onSweep =
     [hand.x, hand.y] = at(e);
   };
   const letGo = () => { if (!hand) return; hand = null; onSweep(0, 0, 0); };
+  // ---- the keyboard ----
+  // the ash is blown off the focused closed game; the model must step again, and a hand still down is let go first
+  const wake = () => { rest = false; };
+  const blow = (en) => {
+    const bi = els.indexOf(en);
+    if (bi < 0 || en.classList.contains('open')) return false;
+    letGo();
+    blowCover(m, bi, rnd);
+    wake();
+    return true;
+  };
+  const onKey = (e) => {
+    if ((e.key !== 'Enter' && e.key !== ' ') || e.ctrlKey || e.altKey || e.metaKey) return;
+    const en = e.target && typeof e.target.closest === 'function' ? e.target.closest('.mc-entry') : null;
+    if (!m || !page.classList.contains('ash-cover') || !en || en.classList.contains('open')) return;
+    if (e.key === ' ') e.preventDefault();   // the page does not scroll
+    if (!e.repeat) blow(en);
+  };
   // a selection in the entry, or one reaching into it from outside, is let go
   const dropSelection = (e) => {
     const sel = typeof win.getSelection === 'function' ? win.getSelection() : null;
@@ -305,7 +327,7 @@ export function mountCover(page, { doc, win, raf, now, coarse = false, onSweep =
       if (!warned) { warned = true; console.warn('metta ash stopped:', e); }
       gen++; m = null;
       page.classList.remove('ash-cover');
-      for (const x of entries()) x.classList.remove('open');
+      for (const x of entries()) { x.classList.remove('open'); x.removeAttribute('tabindex'); }
       if (g) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); }
       return false;
     }
@@ -335,6 +357,7 @@ export function mountCover(page, { doc, win, raf, now, coarse = false, onSweep =
     const area = list || page;
     // the hand is followed over the whole window: a wipe may run past the list and back
     on(area, 'pointerdown', press); on(win, 'pointermove', moveTo);
+    on(area, 'keydown', onKey);
     on(win, 'resize', askCheck);
     on(win, 'pointerup', letGo); on(win, 'pointercancel', letGo); on(win, 'blur', letGo);
     if (list && typeof win.IntersectionObserver === 'function') {
@@ -361,7 +384,7 @@ export function mountCover(page, { doc, win, raf, now, coarse = false, onSweep =
       if (io) io.disconnect();
       if (cv) cv.remove();
       page.classList.remove('ash-cover');
-      for (const e of entries()) e.classList.remove('open');
+      for (const e of entries()) { e.classList.remove('open'); e.removeAttribute('tabindex'); }
       hand = null;
       onSweep(0, 0, 0);
     },

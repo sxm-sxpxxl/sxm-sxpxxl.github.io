@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCover, stepCover, maskAlpha, shiftCover, nearly, onlyMoved } from '../static/js/metta/cover.js';
+import { buildCover, stepCover, blowCover, maskAlpha, shiftCover, nearly, onlyMoved } from '../static/js/metta/cover.js';
 
 // a fixed random: mulberry32, as rnd(a, b) in [a, b)
 function seeded(seed = 7) {
@@ -304,4 +304,61 @@ test('shiftCover moves homes, places and the block box by the same', () => {
   assert.deepEqual([B.x, B.y], [bx + 5, by + 30]);
   m.frags.forEach((g, i) => assert.deepEqual([g.hx, g.hy, g.x, g.y],
     [before[i][0] + 5, before[i][1] + 30, before[i][2] + 5, before[i][3] + 30]));
+});
+
+// ---- blowCover (the keyboard's breath) ----
+
+const two = () => [...layoutAt(), ...layoutAt(0, 400)];
+const rasterTwo = () => ({
+  letter: () => ({ w: 40, h: 40, alpha: new Uint8Array(1600).fill(255), ox: 0, oy: 0 }),
+  text: (block) => rasterOf().text(block),
+});
+const centre = (B) => [B.x + B.w / 2, B.y + B.h / 2];
+
+test('blowCover: every grain of the block leaves home with t 0; the other block is untouched', () => {
+  const m = build({ layout: two(), raster: rasterTwo() });
+  blowCover(m, 0, seeded(3));
+  const mine = m.frags.filter(f => f.b === 0), other = m.frags.filter(f => f.b === 1);
+  assert.ok(mine.length > 0 && other.length > 0);
+  for (const f of mine) assert.ok(!f.home && f.t === 0, 'gone');
+  for (const f of other) assert.ok(f.home && f.vx === 0 && f.vy === 0, 'untouched');
+});
+
+test('blowCover: the speed is 300-600 px/s, away from the block centre within 0.6 rad', () => {
+  const m = build();
+  blowCover(m, 0, seeded(5));
+  const [cx, cy] = centre(m.blocks[0]);
+  for (const f of m.frags) {
+    const v = Math.hypot(f.vx, f.vy);
+    assert.ok(v >= 300 - 1e-6 && v <= 600 + 1e-6, `speed ${v}`);
+    let d = Math.atan2(f.vy, f.vx) - Math.atan2(f.hy - cy, f.hx - cx);
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    assert.ok(Math.abs(d) <= 0.6 + 1e-6, `angle ${d}`);
+  }
+});
+
+test('blowCover: the grains are marked for the cache like a swept one', () => {
+  const m = build();
+  blowCover(m, 0, seeded(5));
+  assert.equal(m.out.length, m.frags.length);
+  assert.ok(m.dirty && m.stale);
+});
+
+test('blowCover: after 0.5 s of steps the block is reported opened, once, and the other is not', () => {
+  const m = build({ layout: two(), raster: rasterTwo() });
+  blowCover(m, 0, seeded(3));
+  const opened = [];
+  let T = 0;
+  for (let i = 0; i < 5; i++) { T += 0.1; opened.push(...stepCover(m, 0.1, T, null).opened); }
+  assert.deepEqual(opened, [0]);
+  assert.ok(m.blocks[0].open && !m.blocks[1].open);
+});
+
+test('blowCover on a block whose grains already fly sends them out again with t 0', () => {
+  const m = build();
+  const f = dust(m)[3];
+  away(f, 30, 8);
+  blowCover(m, 0, seeded(1));
+  assert.equal(f.t, 0);
+  assert.ok(Math.hypot(f.vx, f.vy) >= 300 - 1e-6);
 });

@@ -160,6 +160,19 @@ export function stepCover(m, dt, T, brush) {
   return { touched, moving, opened, closed };
 }
 
+// A breath on one game, for the keyboard: every grain of block `bi` leaves home as if a fast hand swept it (t = 0,
+// 300-600 px/s away from the block's centre, the angle spread by ±0.6 rad). The next stepCover opens the game once
+// the ash has gone, by the usual rule. `rnd(a, b)` is a number in [a, b).
+export function blowCover(m, bi, rnd) {
+  const B = m.blocks[bi], cx = B.x + B.w / 2, cy = B.y + B.h / 2;
+  for (const f of m.frags) {
+    if (f.b !== bi) continue;
+    const an = Math.atan2(f.y - cy, f.x - cx) + rnd(-0.6, 0.6), sp = rnd(300, 600);
+    f.vx = Math.cos(an) * sp; f.vy = Math.sin(an) * sp; f.t = 0;
+    if (f.home) { f.home = false; cacheOut(m, f); }
+  }
+}
+
 // the mask's alpha, gw × gh: 1 − keep·val; a cell without weights takes its weighted neighbours' mean (none: 0)
 export function maskAlpha(B, keep) {
   const { gw, gh, val } = B, out = new Uint8ClampedArray(gw * gh);

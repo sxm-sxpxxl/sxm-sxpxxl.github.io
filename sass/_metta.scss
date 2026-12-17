@@ -70,6 +70,8 @@ html.reveal #page #p-metta > .mc-ash { animation-delay: .12s; }
 #p-metta.ash-cover .mc-entry::before { color: transparent; }
 #p-metta.ash-cover .mc-entry:not(.open) :is(h3, p) { color: transparent; }
 #p-metta.ash-cover .mc-entry:not(.open) { cursor: pointer; -webkit-user-select: none; user-select: none; touch-action: pan-y; }
+// the keyboard's focus (the entry is focusable only while the ash is on): a dashed frame, not for the mouse
+.ash-cover .mc-entry:focus-visible { outline: 1px dashed #908A81; outline-offset: 6px; }
 
 // phone (and the tablet's width below 701 px): the column is the whole page, the mark smaller and centred over it
 @media (max-width: 700px) {

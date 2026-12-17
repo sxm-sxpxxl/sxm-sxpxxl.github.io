@@ -40,6 +40,7 @@ function el(tag = 'div', rect = { left: 0, top: 0, width: 0, height: 0 }) {
     classList: { add: (...c) => c.forEach(x => classes.add(x)), remove: (...c) => c.forEach(x => classes.delete(x)),
       contains: (c) => classes.has(c), toggle: (c, f) => ((f ?? !classes.has(c)) ? classes.add(c) : classes.delete(c)) },
     setAttribute(k, v) { e.attrs[k] = String(v); },
+    removeAttribute(k) { delete e.attrs[k]; },
     appendChild(c) { c.parent = e; e.children.push(c); return c; },
     remove() { if (e.parent) { e.parent.children = e.parent.children.filter(x => x !== e); e.parent = null; } },
     addEventListener(t, fn) { (L[t] ||= []).push(fn); },
@@ -107,8 +108,10 @@ function scene({ boot = false, fonts = true, film = [], lay = [block()], io = tr
   const down = (x, y, pointerType = 'mouse', button = 0) => list.fire('pointerdown', { pointerType, button, buttons: 1 << (button === 2 ? 1 : 0), clientX: x, clientY: y, target });
   // a move over the list bubbles up to the window
   const move = (x, y, pointerType = 'mouse', buttons = 1) => { const ev = { pointerType, buttons, clientX: x, clientY: y, target }; list.fire('pointermove', ev); win.fire('pointermove', ev); };
+  // a key on the focused entry bubbles up to the list; the event notes whether the page's own default was stopped
+  const key = (k, extra = {}) => { const ev = { key: k, target, prevented: false, preventDefault() { ev.prevented = true; }, ...extra }; list.fire('keydown', ev); return ev; };
   const ash = () => page.children.find(c => c.tag === 'canvas');
-  return { page, list, entry, pic, doc, win, st, opts, tick, down, move, ash, canvases, mount: () => mountCover(page, opts) };
+  return { page, list, entry, pic, doc, win, st, opts, tick, down, move, key, ash, canvases, mount: () => mountCover(page, opts) };
 }
 
 // ---- mounting ----
@@ -244,6 +247,133 @@ test('the ash coming back closes the entry and drops a selection inside it, not 
   }
 });
 
+// ---- the keyboard ----
+
+test('the entry gets tabindex 0 with ash-cover and loses it with it; no ash, no tabindex, no label, no role', () => {
+  const s = scene({ fonts: false }), c = s.mount();
+  c.frame(0.25); c.frame(0.25);
+  assert.ok(!s.page.classList.contains('ash-cover'));
+  assert.equal(s.entry.attrs.tabindex, undefined);
+  s.st.fonts = true;
+  c.frame(0.25); c.frame(0.25);
+  assert.ok(s.page.classList.contains('ash-cover'));
+  assert.equal(s.entry.attrs.tabindex, '0');
+  assert.equal(s.entry.attrs['aria-label'], undefined);
+  assert.equal(s.entry.attrs.role, undefined);
+  c.stop();
+  assert.equal(s.entry.attrs.tabindex, undefined, 'stop takes it away');
+});
+
+test('a measure that throws takes the tabindex away with the ash', () => {
+  const s = scene(), warn = console.warn;
+  let boom = false;
+  s.opts.layout = () => { if (boom) throw new Error('no layout'); return structuredClone(s.st.lay); };
+  const c = s.mount();
+  assert.equal(s.entry.attrs.tabindex, '0');
+  boom = true;
+  console.warn = () => {};
+  try { for (let t = 0; t <= 800; t += 100) s.tick(t); } finally { console.warn = warn; }
+  assert.ok(!s.page.classList.contains('ash-cover'));
+  assert.equal(s.entry.attrs.tabindex, undefined);
+  c.stop();
+});
+
+// the entry blown open by a key: the model steps until the page's text shows
+function blowOpen(s, c, k = 'Enter') {
+  const ev = s.key(k);
+  for (let i = 0; i < 20 && !s.entry.classList.contains('open'); i++) c.frame(0.1);
+  return ev;
+}
+
+for (const k of ['Enter', ' ']) {
+  test(`${JSON.stringify(k)} on a closed entry blows its ash away and opens it, without a sound`, () => {
+    const s = scene(), c = s.mount();
+    c.frame(0.1); c.frame(0.1);   // at rest
+    const n = s.st.steps;
+    const ev = blowOpen(s, c, k);
+    assert.ok(s.entry.classList.contains('open'));
+    assert.ok(s.st.steps > n, 'the breath wakes the steps');
+    assert.equal(ev.prevented, k === ' ', 'a space does not scroll the page');
+    assert.ok(s.st.sweeps.every(w => w[0] === 0 && w[1] === 0 && w[2] === 0), 'no sweep sound: it is not a hand');
+    c.stop();
+  });
+}
+
+test('a key wakes a resting model in the same or the next frame', () => {
+  const s = scene({ lay: far() }), c = s.mount();
+  c.frame(0.1); c.frame(0.1); c.frame(0.1);
+  const n = s.st.steps;
+  c.frame(0.1);
+  assert.equal(s.st.steps, n, 'resting');
+  s.key('Enter');
+  c.frame(0.1);
+  assert.ok(s.st.steps > n, 'stepping again');
+  c.stop();
+});
+
+test('other keys do nothing, nor do Enter or space on an open entry', () => {
+  const s = scene(), c = s.mount();
+  c.frame(0.1); c.frame(0.1);   // at rest
+  const n = s.st.steps;
+  for (const k of ['a', 'Tab', 'ArrowDown']) assert.equal(s.key(k).prevented, false);
+  for (let i = 0; i < 5; i++) c.frame(0.1);
+  assert.equal(s.st.steps, n, 'nothing woke');
+  assert.ok(!s.entry.classList.contains('open'));
+  s.entry.classList.add('open');
+  for (const k of ['Enter', ' ']) assert.equal(s.key(k).prevented, false);
+  for (let i = 0; i < 5; i++) c.frame(0.1);
+  assert.equal(s.st.steps, n, 'an open entry is not blown again');
+  c.stop();
+});
+
+test('a key does nothing without the ash (no model yet)', () => {
+  const s = scene({ fonts: false }), c = s.mount();
+  assert.equal(s.key('Enter').prevented, false);
+  assert.equal(s.key(' ').prevented, false);
+  c.frame(0.1);
+  c.stop();
+});
+
+test('Enter while the mouse is held lets the hand go first, then blows', () => {
+  const s = scene({ lay: far() }), c = s.mount();
+  s.down(477, 402); c.frame(0.1);
+  const n = s.st.sweeps.length;
+  s.key('Enter');
+  assert.deepEqual(s.st.sweeps[n], [0, 0, 0], 'the hand is let go at once');
+  s.move(470, 402); c.frame(0.1); c.frame(0.1);
+  assert.ok(s.st.sweeps.slice(n + 1).every(w => w[0] === 0 && w[2] === 0), 'no hand after that');
+  assert.equal(s.st.sweeps.length, n + 1);
+  const st = s.st.steps;
+  c.frame(0.1);
+  assert.ok(s.st.steps > st, 'and the breath flies');
+  c.stop();
+});
+
+test('a repeating Enter does not blow again; the entry opens once', () => {
+  const s = scene(), c = s.mount();
+  s.key('Enter');
+  for (let i = 0; i < 3; i++) s.key('Enter', { repeat: true });
+  for (let i = 0; i < 20; i++) c.frame(0.1);
+  assert.ok(s.entry.classList.contains('open'));
+  assert.equal(s.st.sweeps.filter(w => w[0] === 0 && w[2] === 0).length, 1, 'one opening');
+  c.stop();
+});
+
+test('an entry opened by a key is closed by the returning ash like one opened by a hand; focus stays', () => {
+  const s = scene(), c = s.mount();
+  let focused = 0;
+  s.entry.focus = () => { focused++; };
+  s.entry.blur = () => { focused++; };
+  blowOpen(s, c);
+  assert.ok(s.entry.classList.contains('open'));
+  assert.equal(s.entry.attrs.tabindex, '0', 'still focusable');
+  for (let i = 0; i < 300 && s.entry.classList.contains('open'); i++) c.frame(0.1);
+  assert.ok(!s.entry.classList.contains('open'), 'closed');
+  assert.equal(s.entry.attrs.tabindex, '0');
+  assert.equal(focused, 0, 'focus is never moved');
+  c.stop();
+});
+
 // ---- the layout check ----
 
 test('the layout is checked twice a second; a mere shift moves the ash without a rebuild', () => {
@@ -364,15 +494,18 @@ test('with every grain home and no hand a frame does not step the model; a press
   c.stop();
 });
 
-test('swept grains keep the model stepping until they lie home again, then it rests', () => {
+test('swept grains keep the model stepping, frame after frame, until they lie home again, then it rests', () => {
   const s = scene({ lay: far() }), c = s.mount();
   s.down(477, 402); c.frame(0.1); s.move(470, 402); c.frame(0.1);
   s.win.fire('pointerup', {});
-  let n = s.st.steps;
-  c.frame(0.1);
-  assert.ok(s.st.steps > n, 'grains in the air');
+  // 5 s of flight (the grains go home 10 s after the last push): every frame steps
+  for (let i = 0; i < 50; i++) {
+    const before = s.st.steps;
+    c.frame(0.1);
+    assert.equal(s.st.steps, before + 1, `frame ${i}: still stepping`);
+  }
   for (let i = 0; i < 400; i++) c.frame(0.1);
-  n = s.st.steps;
+  const n = s.st.steps;
   for (let i = 0; i < 5; i++) c.frame(0.1);
   assert.equal(s.st.steps, n, 'home: rests');
   c.stop();
@@ -470,6 +603,7 @@ test('the built CSS: the canvas over the page, the letters and closed text trans
   assert.match(css, /\.mc-ash\s*\{[^}]*position:\s*absolute[^}]*inset:\s*0[^}]*pointer-events:\s*none/);
   assert.match(css, /#p-metta\.ash-cover \.mc-entry::before\s*\{[^}]*color:\s*(?:transparent|rgba\(0, ?0, ?0, ?0\))/);
   assert.match(css, /#p-metta\.ash-cover \.mc-entry:not\(\.open\) :is\(h3, ?p\)\s*\{[^}]*color:\s*(?:transparent|rgba\(0, ?0, ?0, ?0\))/);
+  assert.match(css, /\.ash-cover \.mc-entry:focus-visible\s*\{[^}]*outline:\s*1px dashed #908A81[^}]*outline-offset:\s*6px/i);
   assert.match(css, /#p-metta\.ash-cover \.mc-entry:not\(\.open\)\s*\{[^}]*cursor:\s*pointer[^}]*user-select:\s*none[^}]*touch-action:\s*pan-y/);
 });
 
