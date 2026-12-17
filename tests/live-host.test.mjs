@@ -256,3 +256,101 @@ test('a still scene: one draw after use and one after each resize, no frames, no
   assert.equal(s.rafCount(), 0);
   assert.equal(s.log.step.length, 0);
 });
+
+// --- the visible band and the scene's height (plan 8, task 4) ---
+const fakeWin = () => {
+  const on = {};
+  return {
+    on,
+    addEventListener: (type, fn) => { (on[type] ||= []).push(fn); },
+    removeEventListener: (type, fn) => { on[type] = (on[type] || []).filter((f) => f !== fn); },
+    fire: (type) => (on[type] || []).slice().forEach((fn) => fn()),
+  };
+};
+
+test('draw gets the view: the window plus 200 px each side, cut to the page', () => {
+  const views = [];
+  const scene = { init() {}, step() {}, draw: (g, W, H, view) => views.push(view) };
+  const box = { width: 400, height: 3000, top: 0 };
+  const s = setup({ size: () => ({ ...box }), view: undefined });
+  const saved = globalThis.innerHeight;
+  globalThis.innerHeight = 800;
+  try {
+    s.host.use(scene);
+    s.frame(0);
+    assert.deepEqual(views.at(-1), { top: 0, bottom: 1000 }, 'at the top the band is cut at 0');
+    box.top = -1000;   // scrolled 1000 px down
+    s.host.resize(); box.width = 401; s.host.resize();   // any repaint
+    assert.deepEqual(views.at(-1), { top: 800, bottom: 2000 });
+    box.top = -2900; box.height = 3000;
+    box.width = 400; s.host.resize();
+    assert.deepEqual(views.at(-1), { top: 2700, bottom: 3000 }, 'cut at the page bottom');
+  } finally { globalThis.innerHeight = saved; }
+});
+
+test('the view option replaces the default measure, and is padded and cut the same way', () => {
+  const views = [];
+  const scene = { init() {}, step() {}, draw: (g, W, H, view) => views.push(view) };
+  const s = setup({ view: () => ({ top: 100, bottom: 250 }) });   // the page is 300 tall
+  s.host.use(scene);
+  s.frame(0);
+  assert.deepEqual(views.at(-1), { top: 0, bottom: 300 });
+});
+
+test('reduced motion: scrolling repaints once per frame, with no step', () => {
+  const win = fakeWin();
+  const views = [];
+  let top = 0;
+  const s = setup({ reduced: true, win, view: () => ({ top, bottom: top + 500 }) });
+  s.scene.draw = (g, W, H, view) => { s.log.draw.push([W, H]); views.push(view); };
+  s.host.use(s.scene);
+  assert.equal(s.log.draw.length, 1);
+  top = 1000;
+  win.fire('scroll'); win.fire('scroll'); win.fire('scroll');
+  assert.equal(s.log.draw.length, 1, 'nothing at once: the repaint waits for the frame');
+  assert.equal(s.rafCount(), 1, 'one frame asked for, however many scrolls');
+  s.frame(50);
+  assert.equal(s.log.draw.length, 2);
+  assert.equal(views.at(-1).top, 800);
+  assert.equal(s.log.step.length, 0);
+  assert.equal(s.rafCount(), 1, 'no loop goes on');
+  win.fire('scroll');
+  s.frame(100);
+  assert.equal(s.log.draw.length, 3);
+});
+
+test('without reduced motion a scroll adds nothing to the loop', () => {
+  const win = fakeWin();
+  const s = setup({ win });
+  s.host.use(s.scene);
+  s.frame(0);
+  const n = s.rafCount();
+  win.fire('scroll');
+  assert.equal(s.rafCount(), n);
+  assert.equal(s.log.draw.length, 1);
+});
+
+test('a scroll after stop() or use(null) paints nothing', () => {
+  const win = fakeWin();
+  const s = setup({ reduced: true, win });
+  s.host.use(s.scene);
+  win.fire('scroll');
+  s.host.stop();
+  s.frame(50);
+  assert.equal(s.log.draw.length, 1);
+});
+
+test('a taller page reaches the scene as resize(W, H); a new width starts it over instead', () => {
+  const calls = [];
+  const scene = { init: (W, H) => calls.push(['init', W, H]), resize: (W, H) => calls.push(['resize', W, H]), step() {}, draw() {} };
+  const s = setup();
+  s.host.use(scene);
+  s.frame(0);
+  s.box.height = 900;
+  s.host.resize();
+  assert.deepEqual(calls, [['init', 400, 300], ['resize', 400, 900]]);
+  s.box.width = 500;
+  s.host.resize();
+  assert.deepEqual(calls.at(-1), ['init', 500, 900]);
+  assert.equal(calls.length, 3);
+});

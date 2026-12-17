@@ -26,12 +26,25 @@ export function watchSize(host, { container, ResizeObserver: RO, win, fonts }) {
   };
 }
 
-export function createLiveHost({ canvas, raf, now, dpr = 1, reduced = false, hidden = () => false, size, rnd = defaultRnd }) {
+export const VIEW_MARGIN = 200;  // px of the page above and below the window that a scene still draws
+
+// `view` gives the window's band of the page, { top, bottom } in the canvas's CSS px (by default from the canvas's place
+// and the window's height); `win` is told of scrolling, which under reduced motion repaints the scene (there is no loop then).
+export function createLiveHost({ canvas, raf, now, dpr = 1, reduced = false, hidden = () => false, size, rnd = defaultRnd, view, win }) {
   const g = canvas && canvas.getContext ? canvas.getContext('2d') : null;
   if (!g) return { use() {}, resize: () => false, stop() {} };
 
   let scene = null, ready = false, gen = 0, last = null, t = 0, W = 0, H = 0, warned = false;
   const measure = size || (() => canvas.getBoundingClientRect());
+  const viewOf = view || (() => {
+    const top = -measure().top, h = typeof globalThis.innerHeight === 'number' ? globalThis.innerHeight : H;
+    return { top, bottom: top + h };
+  });
+  // the window's band plus the margin, cut to the page
+  const band = () => {
+    const v = viewOf();
+    return { top: Math.max(0, v.top - VIEW_MARGIN), bottom: Math.min(H, v.bottom + VIEW_MARGIN) };
+  };
   // the backing store: assigned only when it changes, since every assignment clears and reallocates it
   const store = (w, h) => {
     if (canvas.width !== w) canvas.width = w;
@@ -63,7 +76,7 @@ export function createLiveHost({ canvas, raf, now, dpr = 1, reduced = false, hid
   const paint = () => guard(() => {
     g.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);   // the store onto the page's W x H, whatever its bucket
     g.clearRect(0, 0, W, H);
-    scene.draw(g, W, H);
+    scene.draw(g, W, H, band());
   });
   const loop = (mine) => {
     raf(() => {
@@ -92,6 +105,19 @@ export function createLiveHost({ canvas, raf, now, dpr = 1, reduced = false, hid
   // no scene: no pixels at all (the next scene refits from nothing)
   const empty = () => { W = H = 0; store(0, 0); };
 
+  // under reduced motion nothing repaints on its own: a scroll asks for one repaint at the next frame, however many scrolls
+  let scrollGen = -1;
+  const onScroll = () => {
+    if (!reduced || !scene || !ready || scene.still || scrollGen === gen) return;
+    const mine = scrollGen = gen;
+    raf(() => {
+      scrollGen = -1;
+      if (mine !== gen || !scene || !ready) return;
+      paint();
+    });
+  };
+  if (win && reduced) win.addEventListener('scroll', onScroll, { passive: true });
+
   return {
     use(next) {
       gen++;
@@ -106,7 +132,8 @@ export function createLiveHost({ canvas, raf, now, dpr = 1, reduced = false, hid
       const f = fit(false);
       if (!f) return false;
       // a taller or shorter page keeps the scene's data; only a new width starts it over
-      if (f.wide && !guard(() => scene.init(W, H, rnd))) return true;
+      if (f.wide) { if (!guard(() => scene.init(W, H, rnd))) return true; }
+      else if (scene.resize && !guard(() => scene.resize(W, H))) return true;
       paint();   // the new size is drawn in this very call, not at the next frame
       return true;
     },

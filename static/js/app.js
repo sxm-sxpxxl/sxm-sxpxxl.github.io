@@ -58,6 +58,7 @@ const liveHost = createLiveHost({
   reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
   hidden: () => document.hidden || document.documentElement.classList.contains('boot'), // the chart starts fresh when the boot ends
   size: () => stage.getBoundingClientRect(),
+  win: window, // under reduced motion a scroll repaints the part of the page in view
 });
 watchSize(liveHost, { container: stage, ResizeObserver: window.ResizeObserver, win: window, fonts: document.fonts }); // the page grows or shrinks: refit and redraw in that frame
 const mouse = trackPointer(window, () => performance.now(), () => stage.getBoundingClientRect());

@@ -331,13 +331,19 @@ export function pencilScene({ canvas, dpr = 1, onPen, rnd, view, avoid }) {
         for (let i = 0; i < s.ticks; i++) onPen('tick', 1, dt);
       }
     },
-    draw(g, W, H) {
-      // the dotted paper, the drawing, the eraser itself
+    draw(g, W, H, view) {
+      // the dotted paper, the drawing, the eraser itself: the paper and the drawing only in the band of the page in view
       pageH = H;
+      const top = Math.max(0, view ? view.top : 0), bottom = Math.min(H, view ? view.bottom : H);
       if (patG !== g) { pat = g.createPattern(tile, 'repeat'); patG = g; }
       g.fillStyle = pat;
-      g.fillRect(DOT, DOT, W - DOT, H - DOT);
-      if (sheet) g.drawImage(sheet, 0, 0, sw, sh);
+      const y0 = Math.max(DOT, top);
+      if (bottom > y0) g.fillRect(DOT, y0, W - DOT, bottom - y0);
+      if (sheet) {
+        // whole rows of the sheet's store, laid at the CSS height they stand for (the store's scale is not the page's)
+        const ky = sheet.height / sh, s0 = Math.floor(top * ky), s1 = Math.min(sheet.height, Math.ceil(bottom * ky));
+        if (s1 > s0) g.drawImage(sheet, 0, s0, sheet.width, s1 - s0, 0, s0 / ky, sw, (s1 - s0) / ky);
+      }
       if (rub) {
         g.save();
         g.translate(rub.x, rub.y);

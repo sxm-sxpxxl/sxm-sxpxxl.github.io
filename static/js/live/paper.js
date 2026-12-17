@@ -16,10 +16,13 @@ export function grainTile(canvas, rnd) {
   return canvas;
 }
 
-export function drawGrain(g, tile, W, H, alpha) {
+// `band` ({ top, bottom }, page px) limits the fill to those rows; the pattern stays on page coordinates, so the grain
+// does not move when the band does
+export function drawGrain(g, tile, W, H, alpha, band) {
+  const top = band ? band.top : 0, bottom = band ? band.bottom : H;
   g.save();
   g.globalAlpha = alpha;
   g.fillStyle = g.createPattern(tile, 'repeat');
-  g.fillRect(0, 0, W, H);
+  g.fillRect(0, top, W, bottom - top);
   g.restore();
 }

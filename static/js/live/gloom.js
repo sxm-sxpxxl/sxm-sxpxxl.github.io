@@ -51,6 +51,7 @@ export function gloomScene({ pointer, canvas }) {
   let m = null, r = null, tile = null;
   return {
     init(W, H, hostRnd) { r = hostRnd; m = gloomModel(W, H, r); },
+    resize(W, H) { if (m) { m.W = W; m.H = H; } },   // a taller or shorter page: the flakes fall to the new bottom
     step(dt, t) { if (m) advanceGloom(m, dt, t, pointer ? pointer() : null, r); },
     draw(g, W, H) {
       if (!m) return;
