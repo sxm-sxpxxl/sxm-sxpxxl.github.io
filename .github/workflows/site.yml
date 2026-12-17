@@ -32,6 +32,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      # on the committed fixtures in data/, before the live data overwrites them; a red suite deploys nothing
+      - name: Run the tests
+        run: npm test
       - name: Build the data
         id: data
         env:
@@ -62,9 +65,6 @@ jobs:
       - name: Build the site
         if: steps.seen.outputs.skip != 'true'
         run: zola build
-      - name: Run the tests
-        if: steps.seen.outputs.skip != 'true'
-        run: npm test
       - name: Notify about the rebuild
         continue-on-error: true
         if: steps.seen.outputs.skip != 'true'

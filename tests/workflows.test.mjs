@@ -63,14 +63,15 @@ test('site.yml has two jobs and build keeps its rights', () => {
   assert.doesNotMatch(buildJob, /pages: write|id-token/);
 });
 
-test('site.yml runs the tests before the upload, under the same skip guard', () => {
+// the tests read the committed fixtures in data/: they run before "Build the data" overwrites them with live data
+test('site.yml runs the tests on the committed fixtures, before the live data and the upload', () => {
   const at = buildJob.indexOf('- name: Run the tests');
   assert.ok(at > 0, 'the test step exists');
   const step = buildJob.slice(at, buildJob.indexOf('\n      - ', at + 1));
-  assert.match(step, /if: steps\.seen\.outputs\.skip != 'true'/);
   assert.match(step, /run: npm test/);
-  assert.ok(at < buildJob.indexOf('- name: Upload the site'), 'tests come before the upload');
   assert.ok(buildJob.indexOf('setup-node') < at, 'node is set up first');
+  assert.ok(at < buildJob.indexOf('- name: Build the data'), 'before the live data replaces the fixtures');
+  assert.ok(at < buildJob.indexOf('- name: Upload the site'), 'tests come before the upload');
 });
 
 test('site.yml deploy publishes main only, after a real build', () => {
