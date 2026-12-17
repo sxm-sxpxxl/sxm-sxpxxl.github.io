@@ -757,7 +757,7 @@ test('a quick vertical move before 300 ms leaves the page to scroll', () => {
 test('a lost pointer capture ends the drag and lets the hand go; stop() removes the listeners', () => {
   const s = scene({ lay: far() }), c = s.mount();
   s.down(477, 402, 'touch'); c.frame(0.1); s.hold();
-  s.list.fire('lostpointercapture', { pointerType: 'touch' });
+  s.list.fire('lostpointercapture', { pointerType: 'touch', target: s.list });
   assert.deepEqual(s.st.sweeps.at(-1), [0, 0, 0]);
   const mv = tmv(); s.list.fire('touchmove', mv);
   assert.equal(mv.prevented, 0);

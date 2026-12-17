@@ -570,7 +570,7 @@ test('mountNeon: pointercancel and lostpointercapture end the drag', async () =>
     const s = setup(); await ready();
     s.at(1000); s.crop.fire('pointerdown', { ...A, ...finger });
     s.tick(1300);
-    s.crop.fire(type, finger);
+    s.crop.fire(type, { ...finger, target: s.crop });
     const mv = tm(); s.crop.fire('touchmove', mv);
     assert.equal(mv.prevented, 0, type);
     s.crop.fire('pointermove', { ...B, ...finger });

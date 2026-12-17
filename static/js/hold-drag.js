@@ -1,7 +1,8 @@
 // The hold-then-drag gesture of a finger: it goes down, stays within HOLD_SLOP px for HOLD_MS, and a drag begins. While the
 // drag lasts the page does not scroll (a non-passive touchmove listener prevents it); a finger that leaves the slop before
 // the hold ends is a scroll and nothing is prevented. The drag ends on pointerup, pointercancel or lostpointercapture of
-// that finger. A mouse is ignored. The touchmove listener is there only from the finger's pointerdown to its end, so a page
+// that finger (a lostpointercapture only when it is the element's own). A second finger on the element is ignored while one
+// is tracked. A mouse is ignored. The touchmove listener is there only from the finger's pointerdown to its end, so a page
 // pays for it only while a finger is down on a target; so is a contextmenu preventer (the long press menu).
 // holdDrag(el, { onDrag(active), accept(e), setTimeout, clearTimeout }) → { active, cancel(), stop() }
 // onDrag(true) at the start of a drag and onDrag(false) when the finger ends it; cancel() ends a drag without onDrag
@@ -28,6 +29,7 @@ export function holdDrag(el, {
   const reset = () => { clearHold(); active = false; fingerId = null; listen(false); };
   const down = (e) => {
     if (e.pointerType === 'mouse') return;
+    if (fingerId !== null && e.pointerId !== fingerId) return;   // one gesture per element: a second finger is not ours
     reset();
     if (!accept(e)) return;
     fingerId = e.pointerId; downX = e.clientX; downY = e.clientY;
@@ -40,6 +42,7 @@ export function holdDrag(el, {
   };
   const end = (e) => {
     if (e.pointerType === 'mouse' || e.pointerId !== fingerId) return;
+    if (e.type === 'lostpointercapture' && e.target !== el) return;   // the capture moved from a child: not the end
     const was = active;
     reset();
     if (was) onDrag(false);

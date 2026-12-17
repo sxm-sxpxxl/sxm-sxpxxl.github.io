@@ -51,9 +51,9 @@ test('holdDrag: up, cancel and lostpointercapture end the drag and the preventer
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     const s = setup();
     s.el.fire('pointerdown', { ...finger, clientX: 0, clientY: 0 }); s.fire();
-    s.el.fire(type, { pointerType: 'touch', pointerId: 9 });   // another finger
+    s.el.fire(type, { pointerType: 'touch', pointerId: 9, target: s.el });   // another finger
     assert.equal(s.hd.active, true, type + ' of another pointer');
-    s.el.fire(type, finger);
+    s.el.fire(type, { ...finger, target: s.el });
     assert.deepEqual(s.drags, [true, false], type); assert.equal(s.hd.active, false);
     const mv = tm(); s.el.fire('touchmove', mv);
     assert.equal(mv.prevented, 0, type);
@@ -93,10 +93,10 @@ test('holdDrag: cancel() and stop() end a drag silently and remove the listeners
   for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture', 'touchmove']) assert.equal(b.el.count(t), 0, t);
 });
 
-test('holdDrag: a new pointerdown restarts the hold', () => {
+test('holdDrag: a new pointerdown of the same finger restarts the hold', () => {
   const s = setup();
   s.el.fire('pointerdown', { ...finger, clientX: 0, clientY: 0 }); s.fire();
-  s.el.fire('pointerdown', { ...finger, pointerId: 4, clientX: 0, clientY: 0 });
+  s.el.fire('pointerdown', { ...finger, clientX: 0, clientY: 0 });
   assert.equal(s.hd.active, false); assert.equal(s.timers.size, 1);
 });
 
@@ -113,4 +113,48 @@ test('holdDrag: a finger held on the target does not open the phone context menu
   s.el.fire('pointerup', finger);
   const after = tm(); s.el.fire('contextmenu', after);
   assert.equal(after.prevented, 0, 'after the finger is up');
+});
+
+test('holdDrag: one gesture per element, a second finger neither resets nor starts anything', () => {
+  // About: the lens is held with one finger, a second finger lands and lifts
+  const s = setup();
+  s.el.fire('pointerdown', { ...finger, clientX: 0, clientY: 0 }); s.fire();
+  s.el.fire('pointerdown', { pointerType: 'touch', pointerId: 9, clientX: 50, clientY: 50 });
+  assert.equal(s.timers.size, 0, 'no second hold');
+  assert.equal(s.hd.active, true, 'the first drag goes on');
+  const mv = tm(); s.el.fire('touchmove', mv);
+  assert.equal(mv.prevented, 1, 'the page still does not scroll');
+  s.el.fire('pointerup', { pointerType: 'touch', pointerId: 9 });
+  assert.equal(s.hd.active, true);
+  s.el.fire('pointerup', finger);
+  assert.deepEqual(s.drags, [true, false], 'the first finger ends it, with onDrag(false)');
+});
+
+test('holdDrag: a second finger during the hold does not restart it, and an unaccepted one does not wipe it (Metta)', () => {
+  const s = setup({ accept: (e) => e.pointerId === 3 });
+  s.el.fire('pointerdown', { ...finger, clientX: 0, clientY: 0 });
+  const [[id, t]] = [...s.timers];
+  s.el.fire('pointerdown', { pointerType: 'touch', pointerId: 9, clientX: 0, clientY: 0 });
+  assert.deepEqual([...s.timers.keys()], [id], 'the same hold is pending');
+  assert.equal(s.el.count('touchmove'), 1, 'the preventer is still there');
+  s.fire();
+  assert.deepEqual(s.drags, [true]);
+});
+
+test('holdDrag: after the first finger is up a new finger starts afresh', () => {
+  const s = setup();
+  s.el.fire('pointerdown', { ...finger, clientX: 0, clientY: 0 });
+  s.el.fire('pointerup', finger);
+  s.el.fire('pointerdown', { pointerType: 'touch', pointerId: 9, clientX: 0, clientY: 0 });
+  assert.equal(s.timers.size, 1);
+});
+
+test('holdDrag: a lostpointercapture fired from a child (capture moved) does not end the drag; the element\'s own does', () => {
+  const s = setup();
+  s.el.fire('pointerdown', { ...finger, clientX: 0, clientY: 0 }); s.fire();
+  s.el.fire('lostpointercapture', { ...finger, target: { child: true } });
+  assert.equal(s.hd.active, true);
+  assert.deepEqual(s.drags, [true]);
+  s.el.fire('lostpointercapture', { ...finger, target: s.el });
+  assert.deepEqual(s.drags, [true, false]);
 });
