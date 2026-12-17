@@ -126,7 +126,7 @@ export function mountCover(page, { doc, win, raf, now, coarse = false, onSweep =
   const booting = () => doc.documentElement.classList.contains('boot');
   const offs = [];
   const on = (t, type, fn) => { t.addEventListener(type, fn); offs.push(() => t.removeEventListener(type, fn)); };
-  let dead = false, gen = 0, last = null, T = 0, next = 0, visible = true, warned = false, io = null;
+  let dead = false, gen = 0, last = null, T = 0, next = 0, visible = true, resting = false, warned = false, io = null;
   let cv = null, g = null, cache = null, cc = null, W = 0, H = 0, dpr = 0, sx = 1, sy = 1;
   let m = null, lay = null, els = [], art = [], hand = null;
   let redraw = true, wasMoving = false, lastShift = [NaN, NaN];
@@ -296,11 +296,13 @@ export function mountCover(page, { doc, win, raf, now, coarse = false, onSweep =
       return false;
     }
   };
-  // ~30 frames a second; none on a hidden tab, under the boot screen or with the list off screen; a step of at most
-  // MAX_DT after a pause
+  // ~30 frames a second; none on a hidden tab or under the boot screen (checked each frame), and with the list off
+  // screen the loop rests, asking for no frames at all, until the observer sees it again; a step of at most MAX_DT
+  // after a pause
   const loop = (mine) => raf(() => {
     if (mine !== gen) return;
-    if (doc.hidden || booting() || !visible) { loop(mine); return; }
+    if (!visible) { resting = true; return; }
+    if (doc.hidden || booting()) { loop(mine); return; }
     const n = now();
     if (last !== null && n - last < FRAME_MS) { loop(mine); return; }
     const dt = last === null ? 0 : Math.min(MAX_DT, (n - last) / 1000);
@@ -317,10 +319,15 @@ export function mountCover(page, { doc, win, raf, now, coarse = false, onSweep =
     if (!g) { cv = null; return; }   // no 2D context: the text stays as it is
     page.appendChild(cv);
     const area = list || page;
-    on(area, 'pointerdown', press); on(area, 'pointermove', moveTo);
+    // the hand is followed over the whole window: a wipe may run past the list and back
+    on(area, 'pointerdown', press); on(win, 'pointermove', moveTo);
     on(win, 'pointerup', letGo); on(win, 'pointercancel', letGo);
     if (list && typeof win.IntersectionObserver === 'function') {
-      io = new win.IntersectionObserver((es) => { if (es.length) visible = es[es.length - 1].isIntersecting; });
+      io = new win.IntersectionObserver((es) => {
+        if (!es.length) return;
+        visible = es[es.length - 1].isIntersecting;
+        if (visible && resting && !dead) { resting = false; loop(gen); }
+      });
       io.observe(list);
     }
     if (safe(check)) loop(gen);   // the first build at once, even with the list off screen

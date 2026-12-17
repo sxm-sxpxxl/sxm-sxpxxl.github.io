@@ -102,7 +102,8 @@ function scene({ boot = false, fonts = true, film = [], lay = [block()], io = tr
   const target = { owner: entry, closest: (s) => (s === '.mc-entry' ? entry : null) };
   const tick = (t) => { st.t = t; const q = st.rafs; st.rafs = []; q.forEach(fn => fn()); };
   const down = (x, y, pointerType = 'mouse') => list.fire('pointerdown', { pointerType, clientX: x, clientY: y, target });
-  const move = (x, y, pointerType = 'mouse') => list.fire('pointermove', { pointerType, clientX: x, clientY: y, target });
+  // a move over the list bubbles up to the window
+  const move = (x, y, pointerType = 'mouse') => { const ev = { pointerType, clientX: x, clientY: y, target }; list.fire('pointermove', ev); win.fire('pointermove', ev); };
   const ash = () => page.children.find(c => c.tag === 'canvas');
   return { page, list, entry, pic, doc, win, st, opts, tick, down, move, ash, canvases, mount: () => mountCover(page, opts) };
 }
@@ -397,4 +398,36 @@ test('a measure that throws leaves the text plain and stops the frames, without 
     assert.equal(s.st.rafs.length, 0);
     c.stop();
   } finally { console.warn = warn; }
+});
+
+test('a hand dragged out of the list keeps following the pointer, with no burst of speed on its way back', () => {
+  const s = scene({ lay: far() }), c = s.mount();
+  s.down(477, 402); c.frame(0.1);
+  s.win.fire('pointermove', { pointerType: 'mouse', clientX: 487, clientY: 402, target: {} });   // outside the list
+  c.frame(0.1);
+  assert.ok(Math.abs(s.st.sweeps[1][0] - 100) < 1e-6, 'the hand followed outside the list');
+  s.win.fire('pointermove', { pointerType: 'mouse', clientX: 497, clientY: 402, target: {} });
+  c.frame(0.1);
+  s.move(507, 402); c.frame(0.1);
+  assert.ok(Math.abs(s.st.sweeps[2][0] - 100) < 1e-6 && Math.abs(s.st.sweeps[3][0] - 100) < 1e-6, 'no burst on return');
+  c.stop();
+});
+
+test('with the list off screen the loop rests: no more frames asked; back on screen the frames resume', () => {
+  const s = scene({ lay: far() }), c = s.mount();
+  s.down(477, 402); s.tick(0);
+  s.st.io.cb([{ isIntersecting: false }]);
+  s.tick(100);
+  assert.equal(s.st.rafs.length, 0, 'no frame asked off screen');
+  const n = s.st.sweeps.length;
+  s.st.io.cb([{ isIntersecting: true }]);
+  assert.equal(s.st.rafs.length, 1, 'one loop again');
+  s.st.io.cb([{ isIntersecting: true }]);
+  assert.equal(s.st.rafs.length, 1, 'not two loops');
+  s.tick(200);
+  assert.equal(s.st.sweeps.length, n + 1);
+  assert.equal(s.st.rafs.length, 1);
+  c.stop();
+  s.st.io.cb([{ isIntersecting: true }]);
+  assert.equal(s.st.rafs.length, 1, 'a stopped cover does not wake');
 });
