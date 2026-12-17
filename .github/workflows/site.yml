@@ -19,10 +19,16 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      built: ${{ steps.seen.outputs.skip != 'true' }}
     steps:
       - uses: actions/checkout@v7
       - name: Install Zola
-        run: curl -sL https://github.com/getzola/zola/releases/download/v0.23.6/zola-v0.23.6-x86_64-unknown-linux-gnu.tar.gz | sudo tar xz -C /usr/local/bin
+        run: |
+          curl -sSfL -o zola-v0.23.6-x86_64-unknown-linux-gnu.tar.gz https://github.com/getzola/zola/releases/download/v0.23.6/zola-v0.23.6-x86_64-unknown-linux-gnu.tar.gz
+          echo "8f5132b3522412d04e395e0b25f6d68613ad272a873e54a2b3ebf664873024a4  zola-v0.23.6-x86_64-unknown-linux-gnu.tar.gz" | sha256sum -c -
+          sudo tar xzf zola-v0.23.6-x86_64-unknown-linux-gnu.tar.gz -C /usr/local/bin
+          rm zola-v0.23.6-x86_64-unknown-linux-gnu.tar.gz
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -42,37 +48,71 @@ jobs:
         id: seen
         env:
           NOW: ${{ github.sha }} ${{ steps.data.outputs.hash }}
+          EVENT: ${{ github.event_name }}
         run: |
-          if [ -f .site-last/marker ] && [ "$(cat .site-last/marker)" = "$NOW" ]; then
-            echo "same=true" >> "$GITHUB_OUTPUT"
+          # only a data event may stop here; a push or the button always builds and deploys
+          if [ "$EVENT" = "repository_dispatch" ] && [ -f .site-last/marker ] && [ "$(cat .site-last/marker)" = "$NOW" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
           else
-            echo "same=false" >> "$GITHUB_OUTPUT"
+            echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
       - name: Nothing changed
-        if: steps.seen.outputs.same == 'true' && github.event_name != 'workflow_dispatch'
+        if: steps.seen.outputs.skip == 'true'
         run: echo "nothing changed" >> "$GITHUB_STEP_SUMMARY"
       - name: Build the site
-        if: steps.seen.outputs.same != 'true' || github.event_name == 'workflow_dispatch'
+        if: steps.seen.outputs.skip != 'true'
         run: zola build
       - name: Notify about the rebuild
         continue-on-error: true
-        if: steps.seen.outputs.same != 'true' || github.event_name == 'workflow_dispatch'
+        if: steps.seen.outputs.skip != 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EVENT_ACTION: ${{ github.event.action }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node tools/data/notify.mjs --prev .site-last/data --next data
+      - name: Upload the site
+        if: steps.seen.outputs.skip != 'true'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: public
       - name: Remember the built state
-        if: steps.seen.outputs.same != 'true' || github.event_name == 'workflow_dispatch'
+        if: steps.seen.outputs.skip != 'true'
         env:
           NOW: ${{ github.sha }} ${{ steps.data.outputs.hash }}
         run: |
-          [ -f .site-last ] && rm .site-last
+          rm -rf .site-last
           mkdir -p .site-last/data
           echo "$NOW" > .site-last/marker
           cp data/known-issues.json data/faq.json data/live.json .site-last/data/
+      - name: Hold the built state until the deploy
+        if: steps.seen.outputs.skip != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .site-last
+          key: site-pending-${{ github.run_id }}
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && needs.build.outputs.built == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
+      - name: Fetch the held state
+        uses: actions/cache/restore@v6
+        with:
+          path: .site-last
+          key: site-pending-${{ github.run_id }}
+          fail-on-cache-miss: true
       - name: Save the built state
-        if: steps.seen.outputs.same != 'true' || github.event_name == 'workflow_dispatch'
         uses: actions/cache/save@v6
         with:
           path: .site-last
