@@ -323,6 +323,54 @@ Keyboard Events, IntersectionObserver, ffmpeg (локально, для WebP).
 - [ ] Автор даёт фотографии.
 - [ ] Принятое пишется в спеку и дополнением к этому плану (задачи по тем же правилам), выполняется субагентами.
 
+Итог штурма (2026-12-17, макет `static/mock/photos.html`): спека, «About (01)» → «Два фото в портрете» и «Лупа
+показывает другое фото», строка в «Уменьшить движение». Делает задача 10а.
+
+### Задача 10а: два фото в портрете и лупа с другим фото
+
+**Файлы:**
+- Create: `static/img/about/portrait-2.jpg`, `static/js/about/photos.js`, `tests/about-photos.test.mjs`
+- Modify: `templates/about.html`, `sass/_about.scss`, `static/js/about/lens.js`, `static/js/pages/about.js`,
+  `static/js/sound/sfx.js`, `tests/about.test.mjs`, `tests/about-lens.test.mjs`, тест `sfx.js`
+
+**Интерфейсы:**
+- `photos.js` экспортирует `PHOTO_EVERY_MS = 8000`, `CRACKLE_MS = [60, 50, 90, 40]` и
+  `mountPhotos(root, { doc, setTimeout, clearTimeout, reduced, audio, rnd }) → { stop() }`.
+- `crackle(audio, rnd, { direct, scale = 1 })` в `sfx.js`: `scale` умножает громкость каждой искры; неон зовёт
+  без него, как раньше. `photos.js` в начале каждого треска зовёт `crackle(audio, rnd, { scale: 0.5 })` (автор:
+  «тише неона»); `audio` может быть `null` — тогда тихо.
+- Состояние — класс `ph-b` на `.portrait`: есть — видно студийное. Каждое переключение (`flip`) меняет `ph-b` у
+  **всех** `.portrait` внутри `root`, то есть и у копии в лупе; копия при этом всегда противоположна странице.
+- `lensCopy(page)` в `lens.js` переворачивает `ph-b` у `.portrait` копии (копия, собранная заново, тоже показывает
+  другое фото).
+
+- [ ] **Шаг 1: фото.** Из `static/mock/studio.jpg` (1264×1896, прислал автор; папка исключена из git) — обрезка по
+  центру до 3:4 и уменьшение до 750×1000, JPEG (Pillow, качество подобрать так, чтобы файл был не больше 300 КБ) →
+  `static/img/about/portrait-2.jpg`.
+- [ ] **Шаг 2: тесты.**
+  - сборка: в портрете About два `img`, первый — нынешний `portrait.jpg` с `alt="Alexey Pestov"`, второй —
+    `/img/about/portrait-2.jpg` с классом `ph-alt`, `alt=""`, `aria-hidden="true"`, `width="750" height="1000"`;
+    файл есть, не больше 300 КБ, размер 750×1000 (ширина и высота из заголовка SOF JPEG);
+  - стили: `.portrait .ph-alt` лежит поверх (`position: absolute; inset: 0`) с `opacity: 0`,
+    `.portrait.ph-b .ph-alt` — `opacity: 1`, без `transition`;
+  - `mountPhotos` на ручных таймерах: до 8000 мс класса нет; в 8000 мс `ph-b` появляется, в +60 уходит, +110
+    появляется, +200 уходит, +240 появляется и остаётся; следующий треск через 8000 мс после начала прошлого и
+    возвращает лесное; на каждом шаге у копии в лупе (`.lens .portrait`) класс противоположный;
+  - `reduced: true` — ни одного таймера, класс не меняется;
+  - на теге `html` класс `boot` или `doc.hidden` в момент срабатывания — смены нет; `visibilitychange` на видимую
+    вкладку заново заводит отсчёт 8000 мс;
+  - `stop()` снимает таймеры и слушатель `visibilitychange`; после `stop()` посреди треска класс больше не меняется;
+  - `lensCopy`: у копии `ph-b` противоположен странице (у страницы нет — у копии есть, и наоборот);
+  - звук: в начале каждого треска ровно две искры `neon-crackle` с громкостью в `0,11…0,17` (половина неоновой);
+    с выключенным звуком (`audio.live()` ложно) и с `audio: null` — ни одной; `crackle` без `scale` даёт прежние
+    `0,22…0,34`.
+- [ ] **Шаг 3:** тесты падают.
+- [ ] **Шаг 4: реализация.** Второе `img` в `templates/about.html` (с `decoding="async"`), стили в `_about.scss`,
+  `photos.js` по интерфейсу выше, переворот в `lensCopy`, `mountPhotos` в `pages/about.js` рядом с лупой
+  (`reduced: ctx.reducedMotion`, `audio: ctx.audio`), его `stop()` — в `unmount`.
+- [ ] **Шаг 5:** `npm test` зелёный.
+- [ ] **Шаг 6: коммит** `feat: the about portrait crackles between two photos and the lens shows the other one`.
+
 ### Задача 11: итоговое ревью и запуск
 
 - [ ] Итоговое ревью ветки, одна волна правок, перепроверка. Список решений контроллера — автору.
