@@ -56,3 +56,33 @@ test('stepFlake: the sway amplitude and rate can be set on the flake (the header
   stepFlake(f, dt, 0);
   assert.ok(Math.abs(f.x - Math.sin(dt * 3.125) * 5 * dt) < 1e-9);
 });
+
+// ---- stirFlake: the pointer moves the air ----
+import { stirFlake } from '../static/js/live/ash.js';
+const flakeAt = (x, y, extra = {}) => ({ ...newFlake(seeded(11), { x, y }), ex: 0, ey: 0, vr: 0, ...extra });
+
+test('stirFlake: a flake farther than 180 px from the pointer is left alone', () => {
+  const f = flakeAt(300, 0), before = { ...f };
+  stirFlake(f, { x: 0, y: 0 }, { x: 900, y: 900 }, 0.05);
+  assert.deepEqual(f, before);
+});
+
+test('stirFlake: a still pointer pushes a near flake away from it', () => {
+  const right = flakeAt(40, 0), left = flakeAt(-40, 0), below = flakeAt(0, 40);
+  for (const f of [right, left, below]) stirFlake(f, { x: 0, y: 0 }, { x: 0, y: 0 }, 0.05);
+  assert.ok(right.ex > 0 && left.ex < 0, 'sideways by the sign of dx');
+  assert.ok(below.ey > 0 && Math.abs(below.ex) < 1e-9, 'down when the flake is below');
+});
+
+test('stirFlake: a pointer going right carries the flake and spins it, the spin capped at 7', () => {
+  const f = flakeAt(0, 100);
+  stirFlake(f, { x: 0, y: 100 }, { x: 800, y: 0 }, 0.1);   // d = 0: no push, only the carry
+  assert.ok(f.ex > 0, 'carried to the right');
+  assert.ok(f.vr > 0);
+  const g = flakeAt(0, 100, { vr: 6.99 });
+  stirFlake(g, { x: 0, y: 100 }, { x: 1500, y: 0 }, 0.1);
+  assert.equal(g.vr, 7);
+  const h = flakeAt(0, 100, { vr: -6.99 });
+  stirFlake(h, { x: 0, y: 100 }, { x: -1500, y: 0 }, 0.1);
+  assert.equal(h.vr, -7);
+});

@@ -27,3 +27,31 @@ test('then ↓ stands 40px from each game, and the letters follow the chosen lef
   assert.doesNotMatch(css, /\.mc-link \+ \.mc-entry/);
   assert.match(css, /\.mc-entry::before\s*\{[^}]*content:\s*attr\(data-ab\)/);
 });
+
+// ---- the live background ----
+import { mount, unmount } from '../static/js/pages/metta.js';
+
+function withDom(fn) {
+  const stubs = { document: { fonts: undefined }, window: { addEventListener() {}, removeEventListener() {} },
+    cancelAnimationFrame() {}, requestAnimationFrame: () => 1 };
+  const saved = {};
+  for (const k of Object.keys(stubs)) { saved[k] = Object.getOwnPropertyDescriptor(globalThis, k); globalThis[k] = stubs[k]; }
+  try { return fn(); } finally {
+    for (const k of Object.keys(stubs)) { if (saved[k]) Object.defineProperty(globalThis, k, saved[k]); else delete globalThis[k]; }
+  }
+}
+const fakePage = () => ({ isConnected: false, getClientRects: () => [], getBoundingClientRect: () => ({ width: 0 }), style: { setProperty() {} }, querySelectorAll: () => [], querySelector: () => null });
+const fakeRoot = () => { const page = fakePage(); return { querySelector: (s) => (s === '#p-metta' ? page : null) }; };
+
+test('mount puts the gloom scene on the live host, unmount takes it off', () => withDom(() => {
+  const used = [], live = { use: (s) => used.push(s), pointer: () => null, canvas: () => ({}), dpr: 1 };
+  mount(fakeRoot(), { live });
+  assert.equal(used.length, 1);
+  assert.equal(typeof used[0].init, 'function'); assert.equal(typeof used[0].step, 'function'); assert.equal(typeof used[0].draw, 'function');
+  unmount();
+  assert.equal(used.length, 2); assert.equal(used[1], null);
+}));
+
+test('mount without ctx.live puts nothing and does not fail', () => withDom(() => {
+  assert.doesNotThrow(() => { mount(fakeRoot(), {}); unmount(); });
+}));

@@ -1,6 +1,8 @@
 // the metta tab: the big LoST and AB letters and the logo are placed by measured glyphs, so they hold for any font.
 // mount() places them, and again once the fonts are loaded and whenever the page width changes; unmount() removes all that.
 
+import { gloomScene } from '../live/gloom.js';
+
 let off = [];
 let ctx2d = null;
 
@@ -95,6 +97,10 @@ export function mount(root, ctx) {
     off.push(() => document.fonts.removeEventListener('loadingdone', again));
   }
   off.push(() => { dead = true; cancelAnimationFrame(frame); });
+  if (ctx && ctx.live) {
+    ctx.live.use(gloomScene({ pointer: ctx.live.pointer, canvas: ctx.live.canvas }));
+    off.push(() => ctx.live.use(null));
+  }
 }
 
 export function unmount() {
