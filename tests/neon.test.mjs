@@ -732,3 +732,12 @@ test('ignition: a step with several targets starts them together and crackles on
   s.tick(1210);
   assert.equal(s.sound.crackles.length, 2);
 });
+
+test('igniteSteps: a top piece a hair left of the centre still comes first (the real top pin sits at -90.3°)', () => {
+  const t = (id, box) => ({ id, word: false, box });
+  const cut = {
+    targets: [t('top', [38, 0, 60, 10]), t('ur', [60, 10, 80, 30]), t('ul', [20, 10, 40, 30]), t('b', [40, 90, 60, 100])],
+    pieces: [{ k: 1, tube: 'mark', target: 'top' }, { k: 2, tube: 'mark', target: 'ur' }, { k: 3, tube: 'mark', target: 'ul' }, { k: 4, tube: 'mark', target: 'b' }],
+  };
+  assert.deepEqual(igniteSteps(cut).flat(), ['top', 'ur', 'b', 'ul']);
+});
