@@ -90,14 +90,20 @@ function aboutPage({ boot = false } = {}) {
   img.rect = portrait.rect;
   // scrolling moves everything up by dy on the screen
   const scroll = (dy) => { root.rect = rect(100, root.rect.top - dy, 900, 2000); portrait.rect = rect(600, portrait.rect.top - dy, 300, 400); win.fire('scroll'); };
-  return { doc, win, root, portrait, img, details, scroll };
+  // animation frames by hand: the lens does its work in a frame, `flush` runs the ones asked for
+  const q = [];
+  const raf = (fn) => { q.push(fn); return q.length; };
+  const flush = () => { const run = q.splice(0); run.forEach((fn) => fn()); };
+  return { doc, win, root, portrait, img, details, scroll: (dy) => { scroll(dy); flush(); }, raf, flush };
 }
 const lensOf = (s) => s.root.children.find((c) => c.classList.contains('lens')) || null;
 const handleOf = (s) => s.root.children.find((c) => c.classList.contains('lens-handle')) || null;
 const copyOf = (s) => { const l = lensOf(s); return l ? (l.querySelector('.lens-in').children[0] || null) : null; };
 const isOn = (s) => !!lensOf(s) && lensOf(s).classList.contains('on') && handleOf(s).classList.contains('on');
-const mouse = (s, x, y) => s.win.fire('pointermove', { pointerType: 'mouse', clientX: x, clientY: y, pointerId: 1 });
-const touch = (s, on, type, x, y) => on.fire(type, { pointerType: 'touch', clientX: x, clientY: y, pointerId: 7, target: on });
+const mouse = (s, x, y) => { s.win.fire('pointermove', { pointerType: 'mouse', clientX: x, clientY: y, pointerId: 1 }); s.flush(); };
+const touch = (s, on, type, x, y) => { const e = on.fire(type, { pointerType: 'touch', clientX: x, clientY: y, pointerId: 7, target: on }); s.flush(); return e; };
+// where the lens and its handle are: the transform, not left and top
+const at = (x, y) => `translate3d(${lensPlace(x, y).left}px,${lensPlace(x, y).top}px,0)`;
 
 test('LENS: a 190 px circle, 1.7 times larger', () => {
   assert.deepEqual(LENS, { R: 95, S: 1.7 });
@@ -127,27 +133,62 @@ test('lensCopy: a deep copy of the page without ids, inert, hidden from readers,
 
 test('mouse: over the portrait the lens shows under the cursor; the copy is built on the first hover, once', () => {
   const s = aboutPage();
-  const lens = mountLens(s.root, { doc: s.doc, win: s.win });
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win, raf: s.raf });
   assert.equal(lensOf(s), null, 'nothing is built at mount');
   mouse(s, 700, 350);   // page point (600, 300)
   assert.ok(isOn(s));
   const p = lensPlace(600, 300);
-  assert.equal(lensOf(s).style.left, `${p.left}px`);
-  assert.equal(lensOf(s).style.top, `${p.top}px`);
+  assert.equal(lensOf(s).style.transform, at(600, 300));
+  assert.equal(lensOf(s).style.left, '0px', 'moved by the transform, never by left and top');
+  assert.equal(lensOf(s).style.top, '0px');
   assert.equal(lensOf(s).querySelector('.lens-in').style.transform, p.inner);
-  assert.equal(handleOf(s).style.left, `${p.handle.left}px`);
-  assert.equal(handleOf(s).style.top, `${p.handle.top}px`);
+  assert.equal(handleOf(s).style.transform, `translate3d(${p.handle.left}px,${p.handle.top}px,0) rotate(45deg)`);
   const copy = copyOf(s);
   assert.ok(copy && copy.querySelector('.portrait'));
   mouse(s, 710, 360);
   assert.equal(copyOf(s), copy, 'the second hover keeps the copy');
-  assert.equal(lensOf(s).style.left, `${lensPlace(610, 310).left}px`);
+  assert.equal(lensOf(s).style.transform, at(610, 310));
   lens.stop();
+});
+
+test('pointer moves are coalesced: three moves before a frame are one update, at the last position', () => {
+  const s = aboutPage();
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win, raf: s.raf });
+  mouse(s, 700, 350);   // the lens is built and shown
+  let writes = 0, rects = 0;
+  const l = lensOf(s);
+  let t = l.style.transform;
+  Object.defineProperty(l.style, 'transform', { get: () => t, set: (v) => { writes++; t = v; } });
+  const rr = s.root.getBoundingClientRect.bind(s.root);
+  s.root.getBoundingClientRect = () => { rects++; return rr(); };
+  for (const [x, y] of [[710, 360], [720, 370], [730, 380]]) s.win.fire('pointermove', { pointerType: 'mouse', clientX: x, clientY: y, pointerId: 1 });
+  assert.equal(writes, 0, 'nothing is written before the frame');
+  s.flush();
+  assert.equal(writes, 1);
+  assert.equal(rects, 1, 'the page is measured once');
+  assert.equal(l.style.transform, at(630, 330), 'the last position, (730, 380) on the screen');
+  s.flush();
+  assert.equal(writes, 1, 'no frame is left over');
+  lens.stop();
+});
+
+test('a hide before the frame wins over the pending move; stop() cancels it', () => {
+  const s = aboutPage();
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win, raf: s.raf });
+  mouse(s, 700, 350);
+  s.win.fire('pointermove', { pointerType: 'mouse', clientX: 710, clientY: 360, pointerId: 1 });
+  s.doc.documentElement.fire('pointerleave', { pointerType: 'mouse' });
+  s.flush();
+  assert.ok(!isOn(s), 'the lens stays hidden');
+  s.win.fire('pointermove', { pointerType: 'mouse', clientX: 710, clientY: 360, pointerId: 1 });
+  lens.stop();
+  assert.doesNotThrow(() => s.flush());
+  assert.equal(lensOf(s), null);
 });
 
 test('mouse: off the photo the lens hides; scrolling under a still mouse places it again by the last cursor point', () => {
   const s = aboutPage();
-  const lens = mountLens(s.root, { doc: s.doc, win: s.win });
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win, raf: s.raf });
   mouse(s, 300, 350);
   assert.ok(!lensOf(s) || !isOn(s), 'not over the photo: nothing shows');
   assert.equal(copyOf(s), null, 'and nothing is built');
@@ -155,7 +196,7 @@ test('mouse: off the photo the lens hides; scrolling under a still mouse places 
   assert.ok(isOn(s));
   s.scroll(100);        // the cursor stands, the page moves up: under it is page point (600, 550)
   assert.ok(isOn(s));
-  assert.equal(lensOf(s).style.top, `${lensPlace(600, 550).top}px`);
+  assert.equal(lensOf(s).style.transform, at(600, 550));
   s.scroll(100);        // the photo has gone up from under the cursor
   assert.ok(!isOn(s));
   mouse(s, 700, 400);
@@ -167,7 +208,7 @@ test('mouse: off the photo the lens hides; scrolling under a still mouse places 
 
 test('mouse: a new page width or an opened <details> builds the copy again', () => {
   const s = aboutPage();
-  const lens = mountLens(s.root, { doc: s.doc, win: s.win });
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win, raf: s.raf });
   mouse(s, 700, 350);
   const first = copyOf(s);
   s.root.offsetWidth = 700;
@@ -194,14 +235,14 @@ test('mouse: a new page width or an opened <details> builds the copy again', () 
 
 test('touch: a finger on the photo puts the lens there and drags it; a touch outside hides it and still scrolls', () => {
   const s = aboutPage();
-  const lens = mountLens(s.root, { doc: s.doc, win: s.win });
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win, raf: s.raf });
   const down = touch(s, s.portrait, 'pointerdown', 650, 300);   // page point (550, 250)
   assert.ok(isOn(s));
   assert.deepEqual(s.portrait.captured, [7], 'the finger is captured by the photo');
-  assert.equal(lensOf(s).style.left, `${lensPlace(550, 250).left}px`);
+  assert.equal(lensOf(s).style.transform, at(550, 250));
   touch(s, s.portrait, 'pointermove', 700, 500);
   assert.ok(isOn(s));
-  assert.equal(lensOf(s).style.top, `${lensPlace(600, 450).top}px`);
+  assert.equal(lensOf(s).style.transform, at(600, 450));
   assert.equal(down.prevented, false);
   // the document also hears the finger that went down on the photo: it does not hide the lens
   touch(s, s.doc, 'pointerdown', 700, 500);
@@ -209,7 +250,7 @@ test('touch: a finger on the photo puts the lens there and drags it; a touch out
   touch(s, s.portrait, 'pointerup', 700, 500);
   assert.ok(isOn(s), 'the lens stays where the finger left it');
   s.scroll(80);
-  assert.equal(lensOf(s).style.top, `${lensPlace(600, 450).top}px`, 'a parked lens scrolls with the page');
+  assert.equal(lensOf(s).style.transform, at(600, 450), 'a parked lens scrolls with the page');
   const out = touch(s, s.doc, 'pointerdown', 200, 300);
   assert.ok(!isOn(s), 'a touch outside the photo hides it');
   assert.equal(out.prevented, false, 'and does not stop the scroll');
@@ -219,27 +260,27 @@ test('touch: a finger on the photo puts the lens there and drags it; a touch out
 test('a capture that throws (a pointer that is not active) still shows the lens', () => {
   const s = aboutPage();
   s.portrait.captureThrows = true;
-  const lens = mountLens(s.root, { doc: s.doc, win: s.win });
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win, raf: s.raf });
   assert.doesNotThrow(() => touch(s, s.portrait, 'pointerdown', 650, 300));
   assert.ok(isOn(s));
-  assert.equal(lensOf(s).style.left, `${lensPlace(550, 250).left}px`);
+  assert.equal(lensOf(s).style.transform, at(550, 250));
   lens.stop();
 });
 
 test('touch: the lens follows the finger that put it there, not a second one', () => {
   const s = aboutPage();
-  const lens = mountLens(s.root, { doc: s.doc, win: s.win });
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win, raf: s.raf });
   touch(s, s.portrait, 'pointerdown', 650, 300);
   s.portrait.fire('pointermove', { pointerType: 'touch', clientX: 800, clientY: 600, pointerId: 8 });
-  assert.equal(lensOf(s).style.left, `${lensPlace(550, 250).left}px`, 'another finger does not move it');
+  assert.equal(lensOf(s).style.transform, at(550, 250), 'another finger does not move it');
   touch(s, s.portrait, 'pointermove', 700, 500);
-  assert.equal(lensOf(s).style.left, `${lensPlace(600, 450).left}px`);
+  assert.equal(lensOf(s).style.transform, at(600, 450));
   lens.stop();
 });
 
 test('touch: a resize or a turn of the phone hides the parked lens', () => {
   const s = aboutPage();
-  const lens = mountLens(s.root, { doc: s.doc, win: s.win });
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win, raf: s.raf });
   touch(s, s.portrait, 'pointerdown', 650, 300);
   touch(s, s.portrait, 'pointerup', 650, 300);
   assert.ok(isOn(s));
@@ -251,7 +292,7 @@ test('touch: a resize or a turn of the phone hides the parked lens', () => {
 
 test('a rebuild does not clone the old copy', () => {
   const s = aboutPage();
-  const lens = mountLens(s.root, { doc: s.doc, win: s.win });
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win, raf: s.raf });
   mouse(s, 700, 350);
   copyOf(s).noClone = true;
   s.root.offsetWidth = 800;
@@ -262,7 +303,7 @@ test('a rebuild does not clone the old copy', () => {
 
 test('touch moves on the window are not the mouse', () => {
   const s = aboutPage();
-  const lens = mountLens(s.root, { doc: s.doc, win: s.win });
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win, raf: s.raf });
   s.win.fire('pointermove', { pointerType: 'touch', clientX: 700, clientY: 350, pointerId: 7 });
   assert.equal(lensOf(s), null);
   lens.stop();
@@ -270,7 +311,7 @@ test('touch moves on the window are not the mouse', () => {
 
 test('under the boot screen the lens answers nothing and builds nothing', () => {
   const s = aboutPage({ boot: true });
-  const lens = mountLens(s.root, { doc: s.doc, win: s.win });
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win, raf: s.raf });
   mouse(s, 700, 350);
   touch(s, s.portrait, 'pointerdown', 700, 350);
   s.root.fire('toggle', { target: s.details });
@@ -285,7 +326,7 @@ test('under the boot screen the lens answers nothing and builds nothing', () => 
 test('stop() removes the lens, the handle and the copy and every listener', () => {
   const s = aboutPage();
   const before = s.win.count() + s.doc.count() + s.root.count() + s.portrait.count() + s.doc.documentElement.count();
-  const lens = mountLens(s.root, { doc: s.doc, win: s.win });
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win, raf: s.raf });
   touch(s, s.portrait, 'pointerdown', 700, 350);
   assert.ok(isOn(s));
   lens.stop();
@@ -300,7 +341,7 @@ test('stop() removes the lens, the handle and the copy and every listener', () =
 
 test('stop() after the page was wiped does not throw', () => {
   const s = aboutPage();
-  const lens = mountLens(s.root, { doc: s.doc, win: s.win });
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win, raf: s.raf });
   mouse(s, 700, 350);
   s.root.replaceChildren();
   assert.doesNotThrow(() => lens.stop());
@@ -309,7 +350,7 @@ test('stop() after the page was wiped does not throw', () => {
 test('a page without a portrait mounts nothing', () => {
   const s = aboutPage();
   s.portrait.remove();
-  const lens = mountLens(s.root, { doc: s.doc, win: s.win });
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win, raf: s.raf });
   mouse(s, 700, 350);
   assert.equal(lensOf(s), null);
   lens.stop();

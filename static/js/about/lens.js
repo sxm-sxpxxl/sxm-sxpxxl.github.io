@@ -29,12 +29,14 @@ export function lensCopy(page) {
   return c;
 }
 
-export function mountLens(root, { doc, win }) {
+// `raf` is the animation frame the lens does its work in (the window's by default; with none it works at once)
+export function mountLens(root, { doc, win, raf = win && win.requestAnimationFrame ? (fn) => win.requestAnimationFrame(fn) : (fn) => fn() }) {
   const portrait = root && root.querySelector && root.querySelector('.portrait');
   if (!portrait) return { stop() {} };
   const html = doc.documentElement;
   const booting = () => html.classList.contains('boot');
   let lens = null, inner = null, handle = null, copyW = -1, stale = true, shown = false;
+  let frameGen = 0, queued = false;   // a pointer move only notes the point and asks for one frame
   let point = null;   // { x, y } on the screen, and whose it is: 'mouse' or 'touch'
   let kind = null, finger = null;   // finger: the pointerId of the touch that drives the lens
 
@@ -44,13 +46,16 @@ export function mountLens(root, { doc, win }) {
   };
   function hide() {
     shown = false;
+    frameGen++; queued = false;   // a move still waiting for its frame must not show the lens again
     if (lens) { lens.classList.remove('on'); handle.classList.remove('on'); }
   }
   function build() {
     if (!lens) {
       lens = doc.createElement('div'); lens.className = 'lens';
+      lens.style.left = '0px'; lens.style.top = '0px';   // it moves by transform alone
       inner = doc.createElement('div'); inner.className = 'lens-in';
       handle = doc.createElement('div'); handle.className = 'lens-handle';
+      handle.style.left = '0px'; handle.style.top = '0px';
       lens.appendChild(inner);
       root.appendChild(handle);
       root.appendChild(lens);
@@ -69,23 +74,34 @@ export function mountLens(root, { doc, win }) {
     build();
     const r = root.getBoundingClientRect();
     const p = lensPlace(x - r.left, y - r.top);
-    lens.style.left = `${p.left}px`; lens.style.top = `${p.top}px`;
+    lens.style.transform = `translate3d(${p.left}px,${p.top}px,0)`;
     inner.style.transform = p.inner;
-    handle.style.left = `${p.handle.left}px`; handle.style.top = `${p.handle.top}px`;
-    handle.style.transform = 'rotate(45deg)';
+    handle.style.transform = `translate3d(${p.handle.left}px,${p.handle.top}px,0) rotate(45deg)`;
     lens.classList.add('on'); handle.classList.add('on');
     shown = true;
   }
 
+  // one update per frame, whatever the pointer does in between: the rects are read, then the styles written
+  const update = () => {
+    if (queued) return;
+    queued = true;
+    const mine = frameGen;
+    raf(() => {
+      if (mine !== frameGen || !queued) return;
+      queued = false;
+      if (point) show(point.x, point.y);
+    });
+  };
+
   const onMove = (e) => {
     if (booting() || e.pointerType === 'touch') return;
     kind = 'mouse'; point = { x: e.clientX, y: e.clientY };
-    show(point.x, point.y);
+    update();
   };
   // the page scrolls under a still mouse: what is under the cursor changed
   const onScroll = () => {
     if (booting() || kind !== 'mouse' || !point) return;
-    show(point.x, point.y);
+    update();
   };
   const onLeave = (e) => {
     if (e.pointerType === 'touch' || kind !== 'mouse') return;
@@ -94,14 +110,14 @@ export function mountLens(root, { doc, win }) {
   const onTouchDown = (e) => {
     if (booting() || e.pointerType !== 'touch') return;
     kind = 'touch'; finger = e.pointerId; point = { x: e.clientX, y: e.clientY };
-    show(point.x, point.y);
+    update();
     // a pointer that is not active (a synthetic event) cannot be captured: the lens shows anyway
     try { if (portrait.setPointerCapture) portrait.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
   };
   const onTouchMove = (e) => {
     if (booting() || e.pointerType !== 'touch' || kind !== 'touch' || e.pointerId !== finger) return;
     point = { x: e.clientX, y: e.clientY };
-    show(point.x, point.y);
+    update();
   };
   // a touch outside the photo hides the lens; the scroll it starts goes on (no preventDefault)
   const onDocDown = (e) => {
@@ -133,6 +149,7 @@ export function mountLens(root, { doc, win }) {
     stop() {
       for (const [t, type, fn, capture] of on) t.removeEventListener(type, fn, capture ? true : undefined);
       on.length = 0;
+      frameGen++; queued = false;
       if (lens) { lens.remove(); handle.remove(); }
       lens = inner = handle = null; point = null; shown = false;
     },
