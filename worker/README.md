@@ -84,14 +84,15 @@ GitHub запускает `repository_dispatch` только у workflow из в
    подключи её только к Inbox (меню `…` → Connections). Тебе понадобятся токен интеграции и id базы (длинная часть
    адреса базы до `?v=`).
 2. В Cloudflare открой Turnstile и создай виджет `persona form`: режим Managed, имена (hostnames) `sxm-sxpxxl.github.io`,
-   `localhost`, `127.0.0.1`. Ключ сайта (публичный) отдай исполнителю: он заменит в `config.toml` секции `[extra.form]`
+   `localhost`, `127.0.0.1` (после запуска сайта оставь только `sxm-sxpxxl.github.io`). Ключ сайта (публичный) отдай исполнителю: он заменит в `config.toml` секции `[extra.form]`
    тестовый `turnstile_sitekey = "1x00000000000000000000AA"` и закоммитит. Секретный ключ пойдёт в Worker (шаг 3).
 3. В Worker заведи:
    - секреты `NOTION_INBOX_TOKEN` (токен интеграции `persona form`) и `TURNSTILE_SECRET` (секретный ключ Turnstile):
      Settings → Variables and Secrets или `npx wrangler secret put NOTION_INBOX_TOKEN` и `npx wrangler secret put
      TURNSTILE_SECRET` из папки `worker/`;
-   - переменные `NOTION_INBOX_DB` (id базы Inbox) и `FORM_ORIGINS` (адреса страниц через запятую; по умолчанию в
-     `wrangler.toml` — `https://sxm-sxpxxl.github.io`, `http://127.0.0.1:1111`, `http://localhost:1111`);
+   - переменные `NOTION_INBOX_DB` (id базы Inbox) и `FORM_ORIGINS` (адреса страниц через запятую; в
+     `wrangler.toml` — только `https://sxm-sxpxxl.github.io`; для проверки с `zola serve` временно допиши
+     `http://127.0.0.1:1111` в панели и добавь `127.0.0.1` в виджет Turnstile, потом убери оба);
    - привязку Rate Limiting `FORM_LIMIT` (3 запроса за 60 с на адрес): `npx wrangler deploy` из `worker/` берёт её из
      `wrangler.toml`. Если такой настройки в панели нет, а wrangler недоступен, работай без неё: Worker это переживает,
      проверка пропускается, и в лог уходит одна строка;
