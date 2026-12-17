@@ -6,6 +6,9 @@ export const FRAME_MS = 1000 / 30;
 export const MAX_DT = 0.1;   // after a hidden spell the scene advances by this much, not by the whole gap
 const MAX_SIDE = 8192;       // a very tall page lowers the pixel ratio instead of asking for a huge canvas
 export const MAX_AREA = 8e6; // nor more pixels than this in all (the canvas is the window wide and the page tall)
+// the pixel ratio the soft backgrounds are drawn at: a phone measured at ~8-30 frames a second at its own 2.6-3x and
+// ~60 at 1x (the grain, the lamp light and the pencil look the same), so a touch screen draws at 1x; a desktop at up to 2x
+export const backgroundDpr = (ratio, touch) => Math.min(touch ? 1 : 2, ratio || 1);
 export const BUCKET = 512;   // the backing store's height goes up in steps of this many CSS px, so a fold does not
                              // reallocate it on every tick; the drawing is stretched onto the CSS box exactly
 export const SETTLE_MS = 150; // a still scene (or reduced motion) repaints once the page height has not changed for this long

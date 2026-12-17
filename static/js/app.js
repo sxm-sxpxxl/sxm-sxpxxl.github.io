@@ -7,7 +7,7 @@ import { createSound, THEME_OF } from './sound/engine.js';
 import { installSfx } from './sound/sfx.js';
 import { runBoot } from './boot.js';
 import { soundFiles, installSound, safeStorage } from './sound/wire.js';
-import { createLiveHost, watchSize } from './live/host.js';
+import { createLiveHost, watchSize, backgroundDpr } from './live/host.js';
 import { mountBreath } from './live/breath.js';
 import { trackPointer } from './live/chart.js';
 import { createNeonSound } from './sound/neon-sound.js';
@@ -50,7 +50,7 @@ const load = async (tab) => (modules[tab] ??= await PAGE_MODULES[tab]());
 const phoneMenu = installPhoneMenu(document.querySelector('.tabs'), { tab: document.body.dataset.tab, reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches });
 // the living background: one canvas behind the page; the tab module that wants a scene hands it over in mount() and takes it back in unmount()
 const stage = document.body; // the canvas fills the body: the whole window wide, the whole page tall
-const dpr = Math.min(2, window.devicePixelRatio || 1);
+const dpr = backgroundDpr(window.devicePixelRatio, matchMedia('(hover: none) and (pointer: coarse)').matches);
 const liveHost = createLiveHost({
   canvas: document.getElementById('bg'),
   raf: (fn) => requestAnimationFrame(fn),

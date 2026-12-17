@@ -432,3 +432,13 @@ test('stop() or use() before the settle means no paint', () => {
     assert.equal(s.log.draw.length, n);
   }
 });
+
+test('backgroundDpr: a touch screen draws the soft backgrounds at 1x, a desktop at up to 2x', async () => {
+  const { backgroundDpr } = await import('../static/js/live/host.js');
+  assert.equal(backgroundDpr(3, true), 1);
+  assert.equal(backgroundDpr(2.625, true), 1);
+  assert.equal(backgroundDpr(0.75, true), 0.75);
+  assert.equal(backgroundDpr(3, false), 2);
+  assert.equal(backgroundDpr(1.25, false), 1.25);
+  assert.equal(backgroundDpr(undefined, false), 1);
+});
