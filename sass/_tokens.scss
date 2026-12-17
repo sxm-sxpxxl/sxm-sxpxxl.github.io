@@ -3,6 +3,7 @@
   --ink: #EEF0F5;
   --mute: #969BA8;
   --line: #25272e;
+  --uline: color-mix(in srgb, var(--ink) 40%, transparent);   // a link underline: visible on the dark ground, quieter than the text
   --cy: #28D5E4;
   --or: #FB7D22;
   --ok: #66D87F;

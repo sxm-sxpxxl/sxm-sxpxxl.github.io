@@ -83,3 +83,12 @@ test('#page clips sideways (clip, not hidden: hidden would break sticky and the 
   assert.match(page, /position:\s*relative/);
   assert.doesNotMatch(page, /overflow(-x)?:\s*hidden/);
 });
+
+test('link underlines are visible on the dark ground, not the divider colour', () => {
+  const css = readOut('main.css');
+  assert.match(css, /--uline:\s*color-mix\(in srgb,\s*var\(--ink\) 40%,\s*transparent\)/);
+  for (const sel of [/\.two p a\s*\{([^}]*)\}/, /\.cr a\s*\{([^}]*)\}/, /\.cr-more\s*>\s*summary\s*\{([^}]*)\}/, /\.cf-hint a\s*\{([^}]*)\}/, /\.ki-body a\s*\{([^}]*)\}/, /\.lnk\s*\{([^}]*)\}/]) {
+    const rule = css.match(sel)?.[1] ?? '';
+    assert.match(rule, /border-bottom:\s*1px solid var\(--uline\)/, String(sel));
+  }
+});
