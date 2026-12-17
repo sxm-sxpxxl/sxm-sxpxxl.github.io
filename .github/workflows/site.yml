@@ -62,6 +62,9 @@ jobs:
       - name: Build the site
         if: steps.seen.outputs.skip != 'true'
         run: zola build
+      - name: Run the tests
+        if: steps.seen.outputs.skip != 'true'
+        run: npm test
       - name: Notify about the rebuild
         continue-on-error: true
         if: steps.seen.outputs.skip != 'true'

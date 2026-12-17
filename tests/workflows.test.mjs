@@ -63,6 +63,16 @@ test('site.yml has two jobs and build keeps its rights', () => {
   assert.doesNotMatch(buildJob, /pages: write|id-token/);
 });
 
+test('site.yml runs the tests before the upload, under the same skip guard', () => {
+  const at = buildJob.indexOf('- name: Run the tests');
+  assert.ok(at > 0, 'the test step exists');
+  const step = buildJob.slice(at, buildJob.indexOf('\n      - ', at + 1));
+  assert.match(step, /if: steps\.seen\.outputs\.skip != 'true'/);
+  assert.match(step, /run: npm test/);
+  assert.ok(at < buildJob.indexOf('- name: Upload the site'), 'tests come before the upload');
+  assert.ok(buildJob.indexOf('setup-node') < at, 'node is set up first');
+});
+
 test('site.yml deploy publishes main only, after a real build', () => {
   assert.match(deployJob, /needs: build/);
   assert.match(deployJob, /if: github\.ref == 'refs\/heads\/main' && needs\.build\.outputs\.built == 'true'/);
