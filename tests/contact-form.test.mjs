@@ -55,7 +55,7 @@ test('sending needs words; the product falls back to the first', () => {
   assert.equal(productFromQuery('?product=ui-factory', ['ui-line-chart', 'ui-factory']), 'ui-factory');
   assert.equal(productFromQuery('?product=foo', ['ui-line-chart', 'ui-factory']), 'ui-line-chart');
   assert.equal(productFromQuery('', ['ui-line-chart', 'ui-factory']), 'ui-line-chart');
-  assert.equal(doneLine({ type: 'bug', product: 'ui-line-chart', version: '0.9.14', attached: true }), '> send bug · ui-line-chart@0.9.14 + 1 file ok');
+  assert.equal(doneLine({ type: 'bug', product: 'ui-line-chart', version: '1.0.4', attached: true }), '> send bug · ui-line-chart@1.0.4 + 1 file ok');
   assert.equal(doneLine({ type: 'question', product: 'ui-factory', version: '7.0.2', attached: false }), '> send question · ui-factory ok');
 });
 

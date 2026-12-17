@@ -7,7 +7,7 @@ test('Contact page: lead, switch, form and the email', () => {
   const html = readPage('/contact/'), t = textOf(html);
   assert.ok(t.includes('Found a bug, have a question or an idea? Write to me — one form for all of it.'));
   assert.match(html, /href="mailto:sxm\.sxpxxl\.dev@gmail\.com"/);
-  assert.match(html, /<select[^>]*id="cfPkg"[\s\S]*0\.9\.14[\s\S]*latest/);
+  assert.match(html, /<select[^>]*id="cfPkg"[\s\S]*1\.0\.4[\s\S]*latest/);
   assert.match(html, /placeholder="e\.g\. 6000\.0\.84f1"/); 
   assert.ok(t.includes('png, jpg, txt · up to 5 MB'));
 });
@@ -36,7 +36,7 @@ test('Contact page: the switch, the data for the script and the attachment limit
   assert.match(html, /<span[^>]*data-p="ui-factory"[^>]*>UI Factory<\/span>/);
   const data = JSON.parse(html.match(/<script type="application\/json" id="contact-data">([\s\S]*?)<\/script>/)[1]);
   assert.deepEqual(data.map((p) => p.key), ['ui-line-chart', 'ui-factory']);
-  assert.equal(data[1].name, 'UI Factory'); assert.deepEqual(data[0].versions.slice(0, 2), ['0.9.14', '0.9.13']);
+  assert.equal(data[1].name, 'UI Factory'); assert.deepEqual(data[0].versions.slice(0, 2), ['1.0.4', '1.0.3']);
   assert.match(html, /accept="\.png,\.jpg,\.jpeg,\.txt,\.log"/);
   assert.ok(!textOf(html).includes('.log'));
   assert.match(html, /href="#ki"/);
@@ -71,7 +71,7 @@ test('known issues and FAQ are all in the page, with anchors and statuses', () =
   assert.ok(t.includes('Check here first — your problem may already have a workaround. Click an issue for details.'));
   assert.ok(t.includes('Click one for the answer.'));
   assert.match(html, /class="st investigating">Investigating/); assert.match(html, /class="st wontfix">Won(?:'|&#39;)t fix/);
-  assert.ok(t.includes('affects') && t.includes('0.9.12 – 0.9.14') && t.includes('planned for 0.9.15'));
+  assert.ok(t.includes('affects') && t.includes('1.0.2 – 1.0.4') && t.includes('planned for 1.0.5'));
   assert.ok(t.includes('Nothing here for this product.') && t.includes('No questions for this product yet.'));
 });
 

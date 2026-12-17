@@ -92,7 +92,7 @@ export function productFromQuery(search, keys) {
   return keys.includes(p) ? p : keys[0];
 }
 
-// `> send bug · ui-line-chart@0.9.14 + 1 file ok`; the version is only for a bug
+// `> send bug · ui-line-chart@1.0.4 + 1 file ok`; the version is only for a bug
 export function doneLine(s) {
   const version = s.type === 'bug' ? `@${s.version}` : '';
   return `> send ${s.type} · ${s.product}${version}${s.attached ? ' + 1 file' : ''} ok`;

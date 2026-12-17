@@ -26,7 +26,7 @@ export function el(extra = {}) {
   return e;
 }
 
-export const PRODUCTS = [{ key: 'ui-line-chart', name: 'UI Line Chart', versions: ['0.9.14'] }, { key: 'ui-factory', name: 'UI Factory', versions: ['1.2.0'] }];
+export const PRODUCTS = [{ key: 'ui-line-chart', name: 'UI Line Chart', versions: ['1.0.4'] }, { key: 'ui-factory', name: 'UI Factory', versions: ['1.2.0'] }];
 
 // a record: the row (a button) and its body row, whose .ki-fold measures `height` and logs its motions to `log`
 // (the title row's cells log theirs too, as 'cell' and 'cell-finish')
