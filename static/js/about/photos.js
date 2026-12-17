@@ -27,9 +27,9 @@ export function mountPhotos(root, {
     const lens = root.querySelector('.lens');
     for (const p of root.querySelectorAll('.portrait')) p.classList.toggle('ph-b', lens && lens.contains(p) ? !other : other);
   }
-  const page = () => {
+  const page = () => {   // a NodeList has no find: Array.from first
     const lens = root.querySelector('.lens');
-    return root.querySelectorAll('.portrait').find((p) => !(lens && lens.contains(p)));
+    return Array.from(root.querySelectorAll('.portrait')).find((p) => !(lens && lens.contains(p)));
   };
 
   function arm() {

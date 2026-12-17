@@ -14,7 +14,13 @@ class El {
   add(k) { k.parent = this; this.kids.push(k); return k; }
   all() { return this.kids.flatMap((k) => [k, ...k.all()]); }
   contains(n) { for (let x = n; x; x = x.parent) if (x === this) return true; return false; }
-  querySelectorAll(sel) { return this.all().filter((n) => sel.split('.').filter(Boolean).every((c) => n.cls.has(c))); }
+  // a real NodeList has length, indexes, item, forEach and an iterator, and no other Array methods (no find, filter, map)
+  querySelectorAll(sel) {
+    const list = this.all().filter((n) => sel.split('.').filter(Boolean).every((c) => n.cls.has(c)));
+    const nl = { length: list.length, item: (i) => list[i] || null, forEach: (f) => list.forEach(f), [Symbol.iterator]: () => list[Symbol.iterator]() };
+    list.forEach((n, i) => { nl[i] = n; });
+    return nl;
+  }
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
 }
 function scene({ boot = false, lens = true } = {}) {
@@ -103,6 +109,14 @@ test('the boot screen: no change while the html carries boot; the count goes on'
   c.tick(8000); assert.equal(b(s.page), false);
   s.html.classList.remove('boot');
   c.tick(8000); assert.equal(b(s.page), true, 'the first crackle after the boot is gone');
+});
+
+test('the boot screen: a timer that fires during the boot starts a whole new wait from that moment', () => {
+  const s = scene({ boot: true }), c = clock(); mount(s, c);
+  c.tick(8000);   // fires under the boot screen
+  s.html.classList.remove('boot');
+  c.tick(7999); assert.equal(b(s.page), false);
+  c.tick(1); assert.equal(b(s.page), true);
 });
 
 test('a hidden tab: no change; back to visible starts the 8 s again', () => {
