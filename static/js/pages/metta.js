@@ -1,10 +1,17 @@
 // the metta tab: the big LoST and AB letters and the logo are placed by measured glyphs, so they hold for any font.
-// mount() places them, and again once the fonts are loaded and whenever the page width changes; unmount() removes all that.
+// mount() places them, and again once the fonts are loaded and whenever the page width changes; it puts the gloom on
+// the live background and, once the boot is over, the ash on the games' text (not under reduced motion); unmount()
+// removes all that.
 
 import { gloomScene } from '../live/gloom.js';
+import { mountCover } from '../metta/cover-dom.js';
 
 let off = [];
 let ctx2d = null;
+let cover = null;
+
+// the ash on the text while mounted, else null: { frame(dt), stop() } (frame(dt) drives it by hand in a hidden pane)
+export const ashCover = () => cover;
 
 // the canvas knows the ink of a glyph (the box the browser's own text layout does not give); made once, lazily
 const canvas = () => ctx2d || (ctx2d = document.createElement('canvas').getContext('2d'));
@@ -100,6 +107,17 @@ export function mount(root, ctx) {
   if (ctx && ctx.live) {
     ctx.live.use(gloomScene({ pointer: ctx.live.pointer, canvas: ctx.live.canvas }));
     off.push(() => ctx.live.use(null));
+  }
+  if (ctx && typeof ctx.afterBoot === 'function' && !ctx.reducedMotion) {
+    const forget = ctx.afterBoot(() => {
+      if (dead) return;
+      cover = mountCover(page, {
+        doc: document, win: window, raf: (fn) => requestAnimationFrame(fn), now: ctx.now || (() => performance.now()),
+        coarse: !!(window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches),
+        onSweep: () => {},
+      });
+    });
+    off.push(() => { forget(); if (cover) cover.stop(); cover = null; });
   }
 }
 

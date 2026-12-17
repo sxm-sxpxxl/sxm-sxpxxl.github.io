@@ -39,6 +39,12 @@ test('filmShift reads the mcFilm animation of the element', () => {
   near(filmShift(null), [0, 0]);
 });
 
+test('filmShift gives no shift for a clock that is not a finite number', () => {
+  for (const t of [Infinity, -Infinity, NaN, null, undefined, { value: 3 }]) {
+    near(filmShift({ getAnimations: () => [{ animationName: 'mcFilm', currentTime: t }] }), [0, 0]);
+  }
+});
+
 test('the built CSS shakes the logo and stops under reduced motion', () => {
   const css = readOut('main.css').replace(/\s+/g, ' ');
   assert.match(css, /#p-metta\s*\{[^}]*--sh:\s*1px/);

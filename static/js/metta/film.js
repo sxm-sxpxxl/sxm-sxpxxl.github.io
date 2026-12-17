@@ -12,9 +12,11 @@ export function filmAt(ms, sh = 1) {
 }
 
 // the position of the element's mcFilm animation right now; no animation (reduced motion, no support): no shift.
-// The time is the animation's own clock, so the ash and the logo jump together
+// The time is the animation's own clock, so the ash and the logo jump together. A clock that is not a finite number
+// (an unresolved time, a typed value) gives no shift rather than a throw in the ash's frame loop
 export function filmShift(el) {
   const anims = typeof el?.getAnimations === 'function' ? el.getAnimations() : [];
   const a = anims.find(x => x.animationName === 'mcFilm');
-  return a ? filmAt(Number(a.currentTime) || 0) : [0, 0];
+  const ms = a && a.currentTime !== null ? Number(a.currentTime) : NaN;
+  return Number.isFinite(ms) ? filmAt(ms) : [0, 0];
 }

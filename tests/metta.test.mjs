@@ -55,3 +55,64 @@ test('mount puts the gloom scene on the live host, unmount takes it off', () => 
 test('mount without ctx.live puts nothing and does not fail', () => withDom(() => {
   assert.doesNotThrow(() => { mount(fakeRoot(), {}); unmount(); });
 }));
+
+// ---- the ash on the games' text ----
+import { ashCover } from '../static/js/pages/metta.js';
+
+// a page that counts what is put on it: children, classes, listeners
+function ashRoot() {
+  const classes = new Set(), L = {}, children = [];
+  const page = { ...fakePage(), children, L,
+    classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) },
+    appendChild: (c) => { children.push(c); c.remove = () => children.splice(children.indexOf(c), 1); return c; },
+    addEventListener: (t, fn) => (L[t] ||= []).push(fn), removeEventListener: (t, fn) => { L[t] = (L[t] || []).filter(f => f !== fn); } };
+  return { page, root: { querySelector: (s) => (s === '#p-metta' ? page : null) } };
+}
+function withAshDom(fn) {
+  const winL = {}, made = [];
+  const canvas = () => { const c = { style: {}, classList: { add() {} }, setAttribute() {}, getContext: () => ({}), getBoundingClientRect: () => ({ left: 0, top: 0 }) }; made.push(c); return c; };
+  const stubs = {
+    document: { fonts: undefined, hidden: false, documentElement: { classList: { contains: () => false } }, createElement: canvas, addEventListener() {}, removeEventListener() {} },
+    window: { devicePixelRatio: 1, matchMedia: () => ({ matches: false }), addEventListener: (t, f) => (winL[t] ||= []).push(f), removeEventListener: (t, f) => { winL[t] = (winL[t] || []).filter(x => x !== f); } },
+    cancelAnimationFrame() {}, requestAnimationFrame: () => 1, performance: { now: () => 0 },
+  };
+  const saved = {};
+  for (const k of Object.keys(stubs)) { saved[k] = Object.getOwnPropertyDescriptor(globalThis, k); Object.defineProperty(globalThis, k, { value: stubs[k], configurable: true, writable: true }); }
+  try { return fn({ winL, made }); } finally {
+    for (const k of Object.keys(stubs)) { if (saved[k]) Object.defineProperty(globalThis, k, saved[k]); else delete globalThis[k]; }
+  }
+}
+const listening = (L) => Object.entries(L).filter(([k]) => k.startsWith("pointer")).reduce((n, [, a]) => n + a.length, 0);   // the pointer ones: the letters listen to resizes
+
+test('mount lays the ash canvas on the page once the boot is over; unmount takes it all off', () => withAshDom(({ winL }) => {
+  const { page, root } = ashRoot();
+  let later = null;
+  mount(root, { reducedMotion: false, now: () => 0, afterBoot: (fn) => { later = fn; return () => { later = null; }; } });
+  assert.equal(page.children.length, 0, 'nothing under the boot screen');
+  later();
+  assert.equal(page.children.length, 1, 'the canvas');
+  assert.ok(ashCover() && typeof ashCover().frame === 'function');
+  assert.ok(listening(page.L) > 0 && listening(winL) > 0);
+  unmount();
+  assert.equal(page.children.length, 0);
+  assert.equal(listening(page.L), 0); assert.equal(listening(winL), 0);
+  assert.ok(!page.classList.contains('ash-cover'));
+  assert.equal(ashCover(), null);
+}));
+
+test('unmount before the boot ends forgets the ash', () => withAshDom(() => {
+  const { root } = ashRoot();
+  let forgot = false;
+  mount(root, { reducedMotion: false, now: () => 0, afterBoot: () => () => { forgot = true; } });
+  unmount();
+  assert.ok(forgot);
+}));
+
+test('under reduced motion there is no ash: no canvas, no classes, no listeners', () => withAshDom(({ winL, made }) => {
+  const { page, root } = ashRoot();
+  mount(root, { reducedMotion: true, now: () => 0, afterBoot: (fn) => { fn(); return () => {}; } });
+  assert.equal(made.length, 0); assert.equal(page.children.length, 0);
+  assert.ok(!page.classList.contains('ash-cover'));
+  assert.equal(listening(page.L), 0); assert.equal(listening(winL), 0);
+  unmount();
+}));
