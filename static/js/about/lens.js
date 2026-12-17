@@ -30,6 +30,8 @@ export function lensCopy(page) {
   for (const n of c.querySelectorAll('.lens, .lens-handle')) n.remove();
   c.removeAttribute('id');
   for (const n of c.querySelectorAll('[id]')) n.removeAttribute('id');
+  // the circle shows the photo the page does not (about/photos.js keeps them opposite from then on)
+  for (const p of c.querySelectorAll('.portrait')) p.classList.toggle('ph-b');
   c.setAttribute('inert', '');
   c.setAttribute('aria-hidden', 'true');
   c.style.width = `${page.offsetWidth}px`;

@@ -589,3 +589,14 @@ test('contextmenu: after stop() nothing is prevented', () => {
   assert.equal(ctxMenu(s, s.img).prevented, false);
   assert.equal((s.doc.L.contextmenu || []).length, 0);
 });
+
+test('lensCopy: the copy shows the other photo than the page, whichever the page shows', () => {
+  const s = aboutPage();
+  const pageHas = () => s.portrait.classList.contains('ph-b');
+  const copyHas = (c) => c.querySelector('.portrait').classList.contains('ph-b');
+  assert.equal(pageHas(), false);
+  assert.equal(copyHas(lensCopy(s.root)), true);
+  s.portrait.classList.add('ph-b');
+  assert.equal(copyHas(lensCopy(s.root)), false);
+  assert.equal(pageHas(), true, 'the page itself is not touched');
+});

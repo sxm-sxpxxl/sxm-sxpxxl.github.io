@@ -182,7 +182,8 @@ test('the handle in the header is a span the boot types into, the log is in the 
   assert.match(html, /<\/main>\s*<div id="bootlog" aria-hidden="true"><\/div>\s*<\/div>/);
   const page = html.match(/<main id="page"[^>]*>([\s\S]*?)<\/main>/)[1];
   assert.ok(textOf(page).length > 200, 'the whole text of the tab is in #page without javascript');
-  assert.doesNotMatch(page, /\bhidden\b|display:\s*none/);
+  // (aria-hidden is fine: the studio photo of the portrait is decorative, its text is not hidden)
+  assert.doesNotMatch(page, /(?<!aria-)\bhidden\b|display:\s*none/);
 });
 
 test('app.js starts the boot exactly once', () => {

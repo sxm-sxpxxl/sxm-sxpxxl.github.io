@@ -119,6 +119,16 @@ test('crackle: two ticks of 85 ms, the second 141 ms later, each a random tick o
   assert.ok(Math.abs(b.at - 0.141) < 1e-9);
 });
 
+test('crackle: scale multiplies the gain of every spark; without it the gain is the neon\'s own', () => {
+  const half = fakeAudio(), full = fakeAudio();
+  crackle(half, () => 0.5, { scale: 0.5 });
+  crackle(full, () => 0.5);
+  assert.equal(half.plays.length, 2);
+  for (const p of half.plays) assert.ok(p.gain >= 0.11 && p.gain <= 0.17, String(p.gain));
+  for (const p of full.plays) assert.ok(p.gain >= 0.22 && p.gain <= 0.34, String(p.gain));
+  assert.ok(Math.abs(half.plays[0].gain * 2 - full.plays[0].gain) < 1e-9);
+});
+
 test('crackle: nothing when the sound is not live', () => {
   const audio = fakeAudio({ live: false });
   crackle(audio, Math.random);

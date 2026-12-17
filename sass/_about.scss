@@ -13,6 +13,9 @@
 // the photo: the whole 3:4 frame; its own border is none, four viewfinder corners stand just outside it
 .portrait { align-self: start; aspect-ratio: 3 / 4; position: relative; isolation: isolate; }
 .portrait img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+// the second photo lies over the first; the class ph-b (about/photos.js) shows it, with no fade: a crackle, not a dissolve
+.portrait .ph-alt { position: absolute; inset: 0; opacity: 0; }
+.portrait.ph-b .ph-alt { opacity: 1; }
 .portrait::after { content: ""; position: absolute; inset: -9px; pointer-events: none; --k: #6a6f7a;
   background:
     linear-gradient(var(--k), var(--k)) left top / 18px 1px no-repeat, linear-gradient(var(--k), var(--k)) left top / 1px 18px no-repeat,

@@ -17,6 +17,34 @@ test('About text, portrait and buttons', () => {
   assert.match(html, /<a class="neon"[^>]*href="\/contact\/#cfMsg"[^>]*>Write to me →/);
   assert.ok(t.includes('01 / about') && t.includes('01 / credits'));
 });
+test('About: two photos in the portrait, the studio one on top for the crackle, a credit for the sound', () => {
+  const html = readPage('/about/');
+  const imgs = [...html.match(/<div class="portrait photo">([\s\S]*?)<\/div>/)[1].matchAll(/<img[^>]*>/g)].map((m) => m[0]);
+  assert.equal(imgs.length, 2);
+  assert.match(imgs[0], /src="\/img\/about\/portrait\.jpg"[^>]*alt="Alexey Pestov"/);
+  assert.match(imgs[1], /src="\/img\/about\/portrait-2\.jpg"/);
+  assert.match(imgs[1], /class="ph-alt"/); assert.match(imgs[1], /alt=""/); assert.match(imgs[1], /aria-hidden="true"/);
+  assert.match(imgs[1], /width="750"/); assert.match(imgs[1], /height="1000"/);
+  const jpg = readFileSync('static/img/about/portrait-2.jpg');
+  assert.ok(jpg.length <= 300 * 1024, `${jpg.length} bytes`);
+  let i = 2, w = 0, h = 0;   // the SOF marker holds the size
+  while (i < jpg.length) {
+    const m = jpg[i + 1], len = jpg.readUInt16BE(i + 2);
+    if (m >= 0xC0 && m <= 0xCF && ![0xC4, 0xC8, 0xCC].includes(m)) { h = jpg.readUInt16BE(i + 5); w = jpg.readUInt16BE(i + 7); break; }
+    i += 2 + len;
+  }
+  assert.deepEqual([w, h], [750, 1000]);
+  const trp = readFileSync('data/credits.toml', 'utf8').split('\n').find((l) => l.includes('Light switch, fluorescent flickering electric bulb'));
+  assert.match(trp, /use = "the crackle of the neon logo and the photos on About"/);
+});
+test('About: the studio photo lies over the forest one and shows by the class of the portrait, with no fade', () => {
+  const css = readOut('main.css');
+  const alt = css.match(/\.portrait \.ph-alt\s*\{([^}]*)\}/)?.[1] ?? '';
+  assert.match(alt, /position:\s*absolute/); assert.match(alt, /inset:\s*0/); assert.match(alt, /opacity:\s*0/);
+  const on = css.match(/\.portrait\.ph-b \.ph-alt\s*\{([^}]*)\}/)?.[1] ?? '';
+  assert.match(on, /opacity:\s*1/);
+  assert.doesNotMatch(alt + on, /transition/);
+});
 test('About: LinkedIn and GitHub link to the real addresses', () => {
   const html = readPage('/about/');
   assert.match(html, /<a class="lnk" href="https:\/\/www\.linkedin\.com\/in\/alexey-pestov\/" target="_blank" rel="noopener">LinkedIn ↗<\/a>/);
