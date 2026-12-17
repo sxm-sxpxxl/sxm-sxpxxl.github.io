@@ -1,13 +1,15 @@
 // The magnifier over the About portrait: a copy of the page, 1.7 times larger, in a circle with a handle. The mouse
 // moves it over the photo (hover shows, leave hides). On a phone a finger on the photo scrolls the page as anywhere else;
 // held still for HOLD_MS (hold-drag.js) it puts the lens under the finger and drags it, and the page does not scroll
-// while the drag lasts. After the finger lifts (or the page takes it) the lens hides LENS_HIDE_MS later; a new hold
-// on the photo within that time cancels the hide. A touch outside the photo hides the lens at once.
+// while the drag lasts. When the finger lifts (or the page takes it) the lens starts to fade at once; a new hold
+// on the photo during the fade cancels it. Every hide is a fade of LENS_FADE_MS (the .fade class, an opacity
+// transition in the stylesheet), after which the .on class goes and the lens leaves the layout; under reduced motion
+// it goes at once. Showing is instant.
 // The copy is built lazily, on the first hover or hold, never at mount (the boot screen may still be up).
-// mountLens(root, { doc, win, raf, setTimeout, clearTimeout }) → { stop() }; stop() clears every timer and listener.
+// mountLens(root, { doc, win, raf, setTimeout, clearTimeout, reduced }) → { stop() }; stop() clears every timer and listener.
 import { holdDrag } from '../hold-drag.js';
 
-export const LENS_HIDE_MS = 1500;   // the lens stays this long after a finger lifts
+export const LENS_FADE_MS = 250;   // a hide fades the lens out over this long (the transition in _about.scss)
 export const LENS = { R: 95, S: 1.7 };
 
 // where the lens, its contents and its handle go for the point (x, y), counted from the top left of #page
@@ -39,6 +41,7 @@ export function lensCopy(page) {
 export function mountLens(root, {
   doc, win, raf = win && win.requestAnimationFrame ? (fn) => win.requestAnimationFrame(fn) : (fn) => fn(),
   setTimeout: setTimer = (fn, ms) => globalThis.setTimeout(fn, ms), clearTimeout: clearTimer = (id) => globalThis.clearTimeout(id),
+  reduced = !!(win && win.matchMedia && win.matchMedia('(prefers-reduced-motion: reduce)').matches),
 }) {
   const portrait = root && root.querySelector && root.querySelector('.portrait');
   if (!portrait) return { stop() {} };
@@ -49,18 +52,26 @@ export function mountLens(root, {
   let point = null;   // { x, y } on the screen, and whose it is: 'mouse' or 'touch'
   let kind = null, finger = null;   // finger: the pointerId of the touch that drives the lens
   let down = false;   // a finger is on the photo and has not lifted
-  let hideId = null;   // the timer that hides the lens after the finger lifted
-  const clearHide = () => { if (hideId !== null) { clearTimer(hideId); hideId = null; } };
+  let fadeId = null;   // the timer that ends a fade: the lens leaves the layout
+  const cancelFade = () => {
+    if (fadeId !== null) { clearTimer(fadeId); fadeId = null; }
+    if (lens) { lens.classList.remove('fade'); handle.classList.remove('fade'); }
+  };
 
   const over = (x, y) => {
     const r = portrait.getBoundingClientRect();
     return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
   };
   function hide() {
-    clearHide();
     shown = false;
     frameGen++; queued = false;   // a move still waiting for its frame must not show the lens again
-    if (lens) { lens.classList.remove('on'); handle.classList.remove('on'); }
+    if (!lens || !lens.classList.contains('on') || fadeId !== null) return;   // nothing on the screen, or already fading
+    if (reduced) { lens.classList.remove('on'); handle.classList.remove('on'); return; }
+    lens.classList.add('fade'); handle.classList.add('fade');
+    fadeId = setTimer(() => {
+      fadeId = null;
+      if (lens) { lens.classList.remove('on', 'fade'); handle.classList.remove('on', 'fade'); }
+    }, LENS_FADE_MS);
   }
   function build() {
     if (!lens) {
@@ -90,6 +101,7 @@ export function mountLens(root, {
     lens.style.transform = `translate3d(${p.left}px,${p.top}px,0)`;
     inner.style.transform = p.inner;
     handle.style.transform = `translate3d(${p.handle.left}px,${p.handle.top}px,0) rotate(45deg)`;
+    cancelFade();   // a show during a fade: opaque at once, and no timer left to take it away
     lens.classList.add('on'); handle.classList.add('on');
     shown = true;
   }
@@ -136,14 +148,11 @@ export function mountLens(root, {
     accept: (e) => !booting() && e.pointerType === 'touch',
     onDrag(active) {
       if (active) {
-        clearHide();
+        cancelFade();
         update();
         // a pointer that is not active (a synthetic event) cannot be captured: the lens shows anyway
         try { if (portrait.setPointerCapture && finger !== null) portrait.setPointerCapture(finger); } catch { /* not capturable */ }
-      } else if (shown || queued) {
-        clearHide();
-        hideId = setTimer(() => { hideId = null; hide(); }, LENS_HIDE_MS);
-      }
+      } else if (shown || queued) hide();
     },
   });
   // a touch outside the photo hides the lens; the scroll it starts goes on (no preventDefault)
@@ -186,7 +195,7 @@ export function mountLens(root, {
     stop() {
       for (const [t, type, fn, capture] of on) t.removeEventListener(type, fn, capture ? true : undefined);
       on.length = 0;
-      hd.stop(); clearHide();
+      hd.stop(); cancelFade();
       frameGen++; queued = false;
       if (lens) { lens.remove(); handle.remove(); }
       lens = inner = handle = null; point = null; shown = false; down = false;

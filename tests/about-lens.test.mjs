@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LENS, LENS_HIDE_MS, lensPlace, lensCopy, mountLens } from '../static/js/about/lens.js';
+import { LENS, LENS_FADE_MS, lensPlace, lensCopy, mountLens } from '../static/js/about/lens.js';
 import { HOLD_MS, HOLD_SLOP } from '../static/js/hold-drag.js';
 import { clickKind } from '../static/js/sound/sfx.js';
 
@@ -119,7 +119,12 @@ const mountT = (s, c) => mountLens(s.root, { doc: s.doc, win: s.win, raf: s.raf,
 const lensOf = (s) => s.root.children.find((c) => c.classList.contains('lens')) || null;
 const handleOf = (s) => s.root.children.find((c) => c.classList.contains('lens-handle')) || null;
 const copyOf = (s) => { const l = lensOf(s); return l ? (l.querySelector('.lens-in').children[0] || null) : null; };
-const isOn = (s) => !!lensOf(s) && lensOf(s).classList.contains('on') && handleOf(s).classList.contains('on');
+// shown: on the screen and not fading
+const isOn = (s) => !!lensOf(s) && lensOf(s).classList.contains('on') && handleOf(s).classList.contains('on')
+  && !lensOf(s).classList.contains('fade') && !handleOf(s).classList.contains('fade');
+// out of the layout: the .on class is gone
+const isGone = (s) => !lensOf(s) || (!lensOf(s).classList.contains('on') && !handleOf(s).classList.contains('on'));
+const isFading = (s) => ['on', 'fade'].every((k) => lensOf(s).classList.contains(k) && handleOf(s).classList.contains(k));
 const mouse = (s, x, y) => { s.win.fire('pointermove', { pointerType: 'mouse', clientX: x, clientY: y, pointerId: 1 }); s.flush(); };
 const touch = (s, on, type, x, y) => { const e = on.fire(type, { pointerType: 'touch', clientX: x, clientY: y, pointerId: 7, target: on }); s.flush(); return e; };
 // where the lens and its handle are: the transform, not left and top
@@ -294,19 +299,19 @@ test('touch: a drag after the hold moves the lens; another finger does not', () 
   lens.stop();
 });
 
-test('touch: the lens hides LENS_HIDE_MS after the lift, not before', () => {
-  assert.equal(LENS_HIDE_MS, 1500);
+test('touch: the lens starts to fade at the lift and is gone LENS_FADE_MS later', () => {
+  assert.equal(LENS_FADE_MS, 250);
   const s = aboutPage(), c = clock();
   const lens = mountT(s, c);
   touch(s, s.portrait, 'pointerdown', 650, 300);
   c.tick(HOLD_MS); s.flush();
   touch(s, s.portrait, 'pointerup', 650, 300);
-  c.tick(LENS_HIDE_MS - 100);
-  assert.ok(isOn(s), 'still there at 1400 ms');
-  s.scroll(80);
-  assert.equal(lensOf(s).style.transform, at(550, 250), 'a parked lens is in the page and scrolls with it');
-  c.tick(100);
-  assert.ok(!isOn(s), 'gone at 1500 ms');
+  assert.ok(isFading(s), 'the fade starts at once, .on stays');
+  c.tick(LENS_FADE_MS - 1);
+  assert.ok(isFading(s), 'still there at 249 ms');
+  assert.ok(!isGone(s));
+  c.tick(1);
+  assert.ok(isGone(s), '.on is removed at 250 ms');
   lens.stop();
 });
 
@@ -316,28 +321,77 @@ test('touch: a pointercancel (the page took the finger) also starts the hide', (
   touch(s, s.portrait, 'pointerdown', 650, 300);
   c.tick(HOLD_MS); s.flush();
   touch(s, s.portrait, 'pointercancel', 650, 300);
-  c.tick(LENS_HIDE_MS);
-  assert.ok(!isOn(s));
+  assert.ok(isFading(s));
+  c.tick(LENS_FADE_MS);
+  assert.ok(isGone(s));
   lens.stop();
 });
 
-test('touch: a new hold during the wait cancels the hide and moves the lens under the finger', () => {
+test('touch: a new hold during the fade cancels it and moves the lens under the finger', () => {
   const s = aboutPage(), c = clock();
   const lens = mountT(s, c);
   touch(s, s.portrait, 'pointerdown', 650, 300);
   c.tick(HOLD_MS); s.flush();
   touch(s, s.portrait, 'pointerup', 650, 300);
-  c.tick(1000);
+  c.tick(100);
+  assert.ok(isFading(s));
   touch(s, s.portrait, 'pointerdown', 700, 500);
-  c.tick(HOLD_MS); s.flush();   // the old hide was due 200 ms ago
-  assert.ok(isOn(s), 'no hide at the old time');
+  c.tick(HOLD_MS); s.flush();   // the old fade was due HOLD_MS - 150 ms ago at most
+  assert.ok(isOn(s), 'opaque again');
   assert.equal(lensOf(s).style.transform, at(600, 450));
-  c.tick(LENS_HIDE_MS * 2);
-  assert.ok(isOn(s), 'held still: nothing hides it');
+  c.tick(LENS_FADE_MS * 4);
+  assert.ok(isOn(s), 'held still: nothing hides it, no stale timer');
   touch(s, s.portrait, 'pointerup', 700, 500);
-  c.tick(LENS_HIDE_MS);
-  assert.ok(!isOn(s), 'the lift starts the count afresh');
+  c.tick(LENS_FADE_MS);
+  assert.ok(isGone(s), 'the lift starts the fade afresh');
   lens.stop();
+});
+
+test('fade: a show 100 ms into the fade removes .fade and .on stays past 250 ms', () => {
+  const s = aboutPage(), c = clock();
+  const lens = mountT(s, c);
+  mouse(s, 700, 350);
+  s.doc.documentElement.fire('pointerleave', { pointerType: 'mouse' });
+  assert.ok(isFading(s));
+  c.tick(100);
+  mouse(s, 710, 360);
+  assert.ok(isOn(s));
+  assert.ok(!lensOf(s).classList.contains('fade') && !handleOf(s).classList.contains('fade'));
+  c.tick(LENS_FADE_MS * 2);
+  assert.ok(isOn(s), 'no stale timer removes it');
+  lens.stop();
+});
+
+test('fade: under reduced motion a hide removes .on at once', () => {
+  const s = aboutPage(), c = clock();
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win, raf: s.raf, setTimeout: c.setTimeout, clearTimeout: c.clearTimeout, reduced: true });
+  mouse(s, 700, 350);
+  assert.ok(isOn(s));
+  s.doc.documentElement.fire('pointerleave', { pointerType: 'mouse' });
+  assert.ok(isGone(s));
+  assert.ok(!lensOf(s).classList.contains('fade'));
+  assert.equal(c.pending(), 0);
+  lens.stop();
+});
+
+test('fade: reduced motion is read from win.matchMedia by default', () => {
+  const s = aboutPage(), c = clock();
+  s.win.matchMedia = (q) => ({ matches: q.includes('prefers-reduced-motion') });
+  const lens = mountLens(s.root, { doc: s.doc, win: s.win, raf: s.raf, setTimeout: c.setTimeout, clearTimeout: c.clearTimeout });
+  mouse(s, 700, 350);
+  s.doc.documentElement.fire('pointerleave', { pointerType: 'mouse' });
+  assert.ok(isGone(s));
+  lens.stop();
+});
+
+test('fade: stop() clears the fade timer', () => {
+  const s = aboutPage(), c = clock();
+  const lens = mountT(s, c);
+  mouse(s, 700, 350);
+  s.doc.documentElement.fire('pointerleave', { pointerType: 'mouse' });
+  assert.equal(c.pending(), 1);
+  lens.stop();
+  assert.equal(c.pending(), 0);
 });
 
 test('touch: a touch outside the photo hides the lens at once and does not stop the scroll', () => {
@@ -350,8 +404,10 @@ test('touch: a touch outside the photo hides the lens at once and does not stop 
   assert.ok(isOn(s));
   touch(s, s.portrait, 'pointerup', 650, 300);
   const out = touch(s, s.doc, 'pointerdown', 200, 300);
-  assert.ok(!isOn(s));
+  assert.ok(!isOn(s), 'it fades');
   assert.equal(out.prevented, false);
+  c.tick(LENS_FADE_MS);
+  assert.ok(isGone(s));
   assert.equal(c.pending(), 0, 'no hide is left waiting');
   lens.stop();
 });
@@ -366,15 +422,16 @@ test('touch: a capture that throws (a pointer that is not active) still shows th
   lens.stop();
 });
 
-test('touch: a resize or a turn of the phone hides the parked lens', () => {
+test('touch: a resize or a turn of the phone fades the lens', () => {
   const s = aboutPage(), c = clock();
   const lens = mountT(s, c);
   touch(s, s.portrait, 'pointerdown', 650, 300);
   c.tick(HOLD_MS); s.flush();
-  touch(s, s.portrait, 'pointerup', 650, 300);
   assert.ok(isOn(s));
   s.win.fire('resize');
   assert.ok(!isOn(s));
+  c.tick(LENS_FADE_MS);
+  assert.ok(isGone(s));
   assert.equal(c.pending(), 0);
   lens.stop();
   assert.equal((s.win.L.resize || []).length, 0, 'stop takes the resize listener away');
@@ -505,10 +562,10 @@ test('contextmenu: with the lens shown, a menu on another element is prevented t
   const lens = mountT(s, c);
   touch(s, s.portrait, 'pointerdown', 650, 300);
   c.tick(HOLD_MS); s.flush();
-  touch(s, s.portrait, 'pointerup', 650, 300);
   assert.ok(isOn(s));
-  assert.equal(ctxMenu(s, s.details).prevented, true);
-  c.tick(LENS_HIDE_MS);
+  assert.equal(ctxMenu(s, s.details).prevented, true, 'a finger is held and the lens is up');
+  touch(s, s.portrait, 'pointerup', 650, 300);
+  c.tick(LENS_FADE_MS);
   assert.ok(!isOn(s));
   assert.equal(ctxMenu(s, s.details).prevented, false, 'a touch is over and the lens is gone: the page menu is left alone');
   lens.stop();
