@@ -5,6 +5,7 @@
 
 import { gloomScene } from '../live/gloom.js';
 import { mountCover } from '../metta/cover-dom.js';
+import { createSweep } from '../sound/sweep.js';
 
 let off = [];
 let ctx2d = null;
@@ -75,7 +76,8 @@ export function placeLetters(root) {
   }
 }
 
-export function mount(root, ctx) {
+// `sweep` makes the voice of the wiping (tests hand in their own)
+export function mount(root, ctx, { sweep: makeSweep = createSweep } = {}) {
   const page = root.querySelector('#p-metta');
   if (!page) return;
   let frame = 0, dead = false;
@@ -108,13 +110,21 @@ export function mount(root, ctx) {
     ctx.live.use(gloomScene({ pointer: ctx.live.pointer, canvas: ctx.live.canvas }));
     off.push(() => ctx.live.use(null));
   }
+  // the wiping's voice: the recording is fetched while sound is on and the tab is open; at unmount the voice stops.
+  // Under reduced motion there is no ash, so no voice and no download.
+  const sweep = ctx && ctx.audio && !ctx.reducedMotion ? makeSweep(ctx.audio) : null;
+  if (sweep) {
+    sweep.need();
+    const unsub = ctx.audio.subscribe((s) => { if (s && s.wanted) sweep.need(); });
+    off.push(() => { unsub(); sweep.stop(); });
+  }
   if (ctx && typeof ctx.afterBoot === 'function' && !ctx.reducedMotion) {
     const forget = ctx.afterBoot(() => {
       if (dead) return;
       cover = mountCover(page, {
         doc: document, win: window, raf: (fn) => requestAnimationFrame(fn), now: ctx.now || (() => performance.now()),
         coarse: !!(window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches),
-        onSweep: () => {},
+        onSweep: sweep ? (speed, touched, dt) => sweep.feed(speed, touched, dt) : () => {},
       });
     });
     off.push(() => { forget(); if (cover) cover.stop(); cover = null; });
