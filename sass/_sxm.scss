@@ -13,7 +13,11 @@
 .logo-crop .neo { display: none; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .logo-crop.ready .neo { display: block; }
 .logo-crop.ready > img { opacity: 0; }
-.logo-crop.wait > img { opacity: 0; }   // the ignition is coming: the lit picture does not show first
+// the unlit logo (the same pixels the canvas draws for a dark tube) stands in while the neon gets ready to ignite;
+// without the ignition (no JS, reduced motion, a failure) it never shows
+.logo-crop .off { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
+.logo-crop.wait > img:not(.off) { opacity: 0; }   // the ignition is coming: the lit picture does not show first
+.logo-crop.wait > .off { opacity: 1; }
 .lead { font-size: 21px; font-weight: 500; line-height: 1.4; margin: 20px 0 0; max-width: 620px; }
 
 // principles: three columns, thin dividers, a number each
