@@ -1,14 +1,16 @@
 // The neon of the SXM Tools logo under the pointer: the picture is cut into pieces in the browser (neon-cut.js) and
 // drawn on one canvas in screen pixels. The target under the mouse (a piece, or a word of the motto) twitches with
 // a crackle, then flares and burns, with the hum, while the pointer stays; it cools when the pointer leaves. A touch
-// lights a target until the next touch. Nothing at all with reduced motion; nothing answers while html.boot is up.
-// There are no timers: a target's look is a function of time (neonLevel), so frames are asked for only while
+// lights a target until the next touch, or until TOUCH_COOL_MS after it. Nothing at all with reduced motion; nothing
+// answers while html.boot is up.
+// There are no timers for the look: a target's look is a function of time (neonLevel), so frames are asked for only while
 // something changes, and a hidden browser tab neither piles anything up nor catches up.
 // Ported from the prototype (`cut`, `layout`, `boxBlur`, `draw`, `touch`, mode `under-fire`).
 
 import { cutLogo, hitAt, neonLevel, neonMoving, AGAIN_MS, ANY_MS } from './neon-cut.js';
 
 const NEON_FILES = ['neon-crackle', 'neon-hum'];
+export const TOUCH_COOL_MS = 1500;   // a touched target cools by itself this long after the touch
 
 // The cut is dear (a third of a second on a phone-class main thread), so it is made once per picture address and kept
 // for the next visit to SXM Tools: address → Promise of the cut. A failure is not kept; the next mount tries again.
@@ -146,13 +148,14 @@ export function canvasRenderer({ crop, canvas, img, cut, doc }) {
 }
 
 // opts: sound (createNeonSound's, from ctx), audio (the engine: subscribe, sample, wanted), reduced, now (ms),
-// raf/caf, read (the pixels) and render (the canvas) for the tests, idle (fn → cancel; requestIdleCallback), warn
+// setTimeout/clearTimeout (the touch's cool-down), raf/caf, read (the pixels) and render (the canvas) for the tests, idle (fn → cancel; requestIdleCallback), warn
 export function mountNeon(crop, opts = {}) {
   const {
     sound = null, audio = null, reduced = false,
     now = () => performance.now(),
     raf = (fn) => requestAnimationFrame(fn), caf = (id) => cancelAnimationFrame(id),
     read = readPixels, render = canvasRenderer,
+    setTimeout: setTimer = (fn, ms) => globalThis.setTimeout(fn, ms), clearTimeout: clearTimer = (id) => globalThis.clearTimeout(id),
     warn = (...a) => console.warn(...a),
   } = opts;
   const noop = { stop() {} };
@@ -236,15 +239,22 @@ export function mountNeon(crop, opts = {}) {
     const t = hitAt(cut, (e.clientX - r.left) / r.width * cut.W, (e.clientY - r.top) / r.height * cut.H);
     return t ? t.id : null;
   }
+  // a finger's target cools by itself TOUCH_COOL_MS after the touch; the next touch starts the count afresh
+  let coolId = null;
+  const clearCool = () => { if (coolId !== null) { clearTimer(coolId); coolId = null; } };
   const onPoint = (e) => {
     if (dead || booting()) return;
     if (e.pointerType !== 'mouse' && e.type !== 'pointerdown') return;   // hover is the mouse's; a finger lights on touch
-    touch(targetAt(e));
+    const finger = e.pointerType !== 'mouse';
+    if (finger) clearCool();
+    const id = targetAt(e);
+    touch(id);
+    if (finger && id != null && cur === id) coolId = setTimer(() => { coolId = null; touch(null); }, TOUCH_COOL_MS);
   };
   on(crop, 'pointermove', onPoint);
   on(crop, 'pointerdown', onPoint);
-  on(crop, 'pointerleave', (e) => { if (e.pointerType === 'mouse') touch(null); });   // a touched target burns on
-  on(doc, 'visibilitychange', () => { if (doc.hidden) touch(null); });
+  on(crop, 'pointerleave', (e) => { if (e.pointerType === 'mouse') touch(null); });   // a touched target cools by its own timer
+  on(doc, 'visibilitychange', () => { if (doc.hidden) { clearCool(); touch(null); } });
 
   // a hum asked for before sound was live is forgotten by the engine: ask again once it is live (and fetch the files
   // when sound is turned on here)
@@ -290,6 +300,7 @@ export function mountNeon(crop, opts = {}) {
       if (dead) return;
       hum(false);   // the hum fades out in 0.6 s
       dead = true;
+      clearCool();
       off.splice(0).forEach((fn) => fn());
       if (rafId !== null) { caf(rafId); rafId = null; }
       if (view) view.destroy();
