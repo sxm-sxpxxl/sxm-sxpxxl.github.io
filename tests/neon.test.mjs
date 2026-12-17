@@ -31,7 +31,7 @@ function el() {
 }
 
 let srcN = 0;
-function setup({ ignite = false, rnd, reduced = false, boot = false, read, render, live = true, wanted = true, src = `/logo-${++srcN}.png` } = {}) {
+function setup({ ignite = false, rnd, reduced = false, boot = false, read, render, wait, live = true, wanted = true, src = `/logo-${++srcN}.png` } = {}) {
   const idles = [], idleCancels = [];
   let clock = 1000;
   const root = el(); if (boot) root.classList.add('boot');
@@ -65,7 +65,7 @@ function setup({ ignite = false, rnd, reduced = false, boot = false, read, rende
     setTimeout: (fn, ms) => { timers.set(++timerN, { fn, ms, due: clock + ms }); return timerN; },
     clearTimeout: (id) => { clearedTimers.push(id); timers.delete(id); },
     raf: (fn) => { rafQ.set(++rafN, fn); return rafN; }, caf: (id) => { cancelled.push(id); rafQ.delete(id); },
-    rnd, ignite, read: read || (() => Promise.resolve(scene())), render: render || fakeRender, warn: (...a) => warns.push(a),
+    rnd, ignite, wait: wait || (() => Promise.resolve()), read: read || (() => Promise.resolve(scene())), render: render || fakeRender, warn: (...a) => warns.push(a),
     idle: (fn) => { idles.push(fn); return () => idleCancels.push(fn); },
   });
   // runs the pending frames at time ms (and only those)
@@ -748,4 +748,58 @@ test('ignition: the motto words wait IGNITE_WORD_GAP_MS each, the rest IGNITE_GA
   const steps = [['a'], ['b'], ['s1', 's2'], ['w0'], ['w1'], ['w2']];
   const word = (id) => id[0] === 'w';
   assert.deepEqual(igniteDelays(steps, word), [150, 210, 270, 330, 630, 930]);
+});
+
+const blank = () => { const p = scene(); return { ...p, data: new Uint8ClampedArray(p.data.length) }; };
+
+test('mountNeon: an empty read is read again; the neon ends ready and drawn after the retry', async () => {
+  let reads = 0;
+  const s = setup({ src: '/blank-once.png', read: () => Promise.resolve(++reads === 1 ? blank() : scene()) }); await ready(); await ready();
+  assert.equal(reads, 2);
+  assert.equal(s.views.length, 1);
+  s.frame(1000);
+  assert.ok(s.crop.has('ready'));
+  assert.ok(s.draws.length > 0 && s.draws.at(-1)[s.views[0].cut.pieces[0].k], 'the pieces are drawn');
+  assert.deepEqual(s.warns, []);
+});
+
+test('mountNeon: a read that is always empty keeps the plain picture with one warning, and is not kept for the next visit', async () => {
+  let reads = 0;
+  const waits = [];
+  const s = setup({ src: '/blank-always.png', wait: (ms) => { waits.push(ms); return Promise.resolve(); }, read: () => { reads++; return Promise.resolve(blank()); } });
+  await ready(); await ready();
+  assert.equal(reads, 3, 'three tries in all');
+  assert.deepEqual(waits, [250, 250]);
+  assert.equal(s.views.length, 0);
+  assert.equal(s.warns.length, 1);
+  s.frame(1000);
+  assert.ok(!s.crop.has('ready'));
+  const t = setup({ src: '/blank-always.png', read: () => { reads++; return Promise.resolve(scene()); } }); await ready(); await ready();
+  assert.equal(reads, 4, 'the next mount reads again');
+  t.frame(1000);
+  assert.ok(t.crop.has('ready'));
+});
+
+test('mountNeon: a layout that throws for an empty copy never marks ready', async () => {
+  const render = () => ({ layout() { throw new Error('the logo copy came back empty'); }, draw() {}, destroy() {} });
+  const s = setup({ render }); await ready();
+  s.frame(1000);
+  assert.ok(!s.crop.has('ready'));
+  assert.equal(s.warns.length, 1);
+});
+
+test('canvasRenderer: an empty copy of the picture throws and is not kept with the cut', async () => {
+  const { canvasRenderer } = await import('../static/js/sxm/neon.js');
+  const { cutLogo } = await import('../static/js/sxm/neon-cut.js');
+  const pic = scene(), cut = cutLogo(pic.data, pic.width, pic.height), cv = fakeCanvasDoc(pic);
+  const doc = { defaultView: { devicePixelRatio: 1 }, createElement: () => cv.canvas() };
+  const crop = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 300, height: 200 }) };
+  let img = { pic: blank() };
+  const view = canvasRenderer({ crop, canvas: cv.canvas(), img, cut, doc });
+  assert.throws(() => view.layout(), /empty/);
+  assert.equal(cut.layouts.size, 0, 'the empty layout is not cached');
+  img.pic = pic;   // the next try, with a good copy, works
+  const again = canvasRenderer({ crop, canvas: cv.canvas(), img, cut, doc });
+  assert.equal(again.layout(), true);
+  assert.equal(cut.layouts.size, 1);
 });

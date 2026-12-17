@@ -39,13 +39,28 @@ export const TOUCH_COOL_MS = 1500;   // a touched target cools by itself this lo
 
 // The cut is dear (a third of a second on a phone-class main thread), so it is made once per picture address and kept
 // for the next visit to SXM Tools: address → Promise of the cut. A failure is not kept; the next mount tries again.
+// An empty read (Safari sometimes hands back all-transparent pixels right after decode) is read again, and a cut with
+// no pieces is a failure too: neither is kept, and the plain picture stays.
 const cuts = new Map();
-function cutOf(img, doc, read) {
+export const READ_TRIES = 3;
+export const READ_RETRY_MS = 250;
+const hasAlpha = (d) => { for (let i = 3; i < d.length; i += 4) if (d[i]) return true; return false; };
+async function readFilled(img, doc, read, wait) {
+  for (let n = 1; ; n++) {
+    const px = await read(img, doc);
+    if (px && px.data && hasAlpha(px.data)) return px;
+    if (n >= READ_TRIES) throw new Error('the logo read back empty');
+    await wait(READ_RETRY_MS);
+  }
+}
+function cutOf(img, doc, read, wait) {
   const key = img.currentSrc || img.src || '';
   if (key && cuts.has(key)) return cuts.get(key);
-  let p;
-  try { p = Promise.resolve(read(img, doc)); } catch (e) { p = Promise.reject(e); }
-  p = p.then((px) => cutLogo(px.data, px.width, px.height));
+  const p = readFilled(img, doc, read, wait).then((px) => {
+    const c = cutLogo(px.data, px.width, px.height);
+    if (!c || !c.pieces || !c.pieces.length) throw new Error('the logo has no pieces');
+    return c;
+  });
   if (key) { cuts.set(key, p); p.catch(() => { if (cuts.get(key) === p) cuts.delete(key); }); }
   return p;
 }
@@ -106,7 +121,9 @@ export function canvasRenderer({ crop, canvas, img, cut, doc }) {
       if (!og) throw new Error('no 2D context');
       og.imageSmoothingQuality = 'high';
       og.drawImage(img, 0, 0, dw, dh);
-      const d = og.getImageData(0, 0, dw, dh).data, dl = new Int32Array(dw * dh), sx = new Int32Array(dw);
+      const d = og.getImageData(0, 0, dw, dh).data;
+      if (!hasAlpha(d)) throw new Error('the logo copy came back empty');   // not kept: the next layout copies afresh
+      const dl = new Int32Array(dw * dh), sx = new Int32Array(dw);
       for (let x = 0; x < dw; x++) sx[x] = Math.min(W - 1, Math.floor((x + 0.5) * W / dw));
       for (let y = 0; y < dh; y++) {
         const row = Math.min(H - 1, Math.floor((y + 0.5) * H / dh)) * W;
@@ -147,6 +164,7 @@ export function canvasRenderer({ crop, canvas, img, cut, doc }) {
         gl.putImageData(il, 0, 0); gd.putImageData(id, 0, 0);
         dev.set(p.k, { x: sf.x, y: sf.y, lit: cl, dip: cd, color: p.color });
       }
+      if (!dev.size) throw new Error('no piece got any pixels');
       if (kept.size >= LAYOUTS_KEPT) kept.delete(kept.keys().next().value);
       kept.set(key, dev);
       return true;
@@ -173,13 +191,13 @@ export function canvasRenderer({ crop, canvas, img, cut, doc }) {
 }
 
 // opts: sound (createNeonSound's, from ctx), audio (the engine: subscribe, sample, wanted), reduced, now (ms),
-// setTimeout/clearTimeout (the touch's cool-down), raf/caf, read (the pixels) and render (the canvas) for the tests, ignite (false: the logo starts lit; for the tests), idle (fn → cancel; requestIdleCallback), warn
+// setTimeout/clearTimeout (the touch's cool-down), raf/caf, read (the pixels), wait (ms → Promise, between empty reads) and render (the canvas) for the tests, ignite (false: the logo starts lit; for the tests), idle (fn → cancel; requestIdleCallback), warn
 export function mountNeon(crop, opts = {}) {
   const {
     sound = null, audio = null, reduced = false,
     now = () => performance.now(),
     raf = (fn) => requestAnimationFrame(fn), caf = (id) => cancelAnimationFrame(id),
-    read = readPixels, render = canvasRenderer, ignite: lightUp = true,
+    read = readPixels, wait = (ms) => new Promise((r) => setTimer(r, ms)), render = canvasRenderer, ignite: lightUp = true,
     setTimeout: setTimer = (fn, ms) => globalThis.setTimeout(fn, ms), clearTimeout: clearTimer = (id) => globalThis.clearTimeout(id),
     warn = (...a) => console.warn(...a),
   } = opts;
@@ -336,7 +354,7 @@ export function mountNeon(crop, opts = {}) {
   }
   fetchSound();
 
-  const startCut = () => cutOf(img, doc, read).then((c) => {
+  const startCut = () => cutOf(img, doc, read, wait).then((c) => {
     if (dead) return;
     const v = render({ crop, canvas, img, cut: c, doc });
     laid = v.layout();   // a throw here (a tainted canvas) leaves the plain picture
