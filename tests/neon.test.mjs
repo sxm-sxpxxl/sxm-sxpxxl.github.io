@@ -741,3 +741,11 @@ test('igniteSteps: a top piece a hair left of the centre still comes first (the 
   };
   assert.deepEqual(igniteSteps(cut).flat(), ['top', 'ur', 'b', 'ul']);
 });
+
+test('ignition: the motto words wait IGNITE_WORD_GAP_MS each, the rest IGNITE_GAP_MS', async () => {
+  const { igniteDelays, IGNITE_WORD_GAP_MS } = await import('../static/js/sxm/neon.js');
+  assert.equal(IGNITE_WORD_GAP_MS, 300);
+  const steps = [['a'], ['b'], ['s1', 's2'], ['w0'], ['w1'], ['w2']];
+  const word = (id) => id[0] === 'w';
+  assert.deepEqual(igniteDelays(steps, word), [150, 210, 270, 330, 630, 930]);
+});

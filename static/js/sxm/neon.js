@@ -8,7 +8,7 @@
 // answers while html.boot is up.
 // The ignition: at the first draw (so after the boot, every time the tab opens) every target starts unlit, as in a dip,
 // and they light in steps (igniteSteps: the mark clockwise from the top, SXM, Tools, then the motto's words): the first step
-// IGNITE_DELAY_MS after the draw, then one every IGNITE_GAP_MS. A step's targets start together with one crackle. Each lights
+// IGNITE_DELAY_MS after the draw, then one every IGNITE_GAP_MS (the motto's words IGNITE_WORD_GAP_MS apart). A step's targets start together with one crackle. Each lights
 // with the plain twitch, and stays at its normal level (no flare: it is not a hover). A touch on a target still waiting
 // lights it at once, and its own ignition is dropped.
 // There are no timers for the look: a target's look is a function of time (neonLevel), so frames are asked for only while
@@ -23,6 +23,18 @@ export { HOLD_MS, HOLD_SLOP };   // the hold gesture is shared (hold-drag.js)
 const NEON_FILES = ['neon-crackle', 'neon-hum'];
 export const IGNITE_DELAY_MS = 150;  // the first step lights this long after the first draw
 export const IGNITE_GAP_MS = 60;     // and each next step this long after the previous
+export const IGNITE_WORD_GAP_MS = 300;   // but the motto's words come slower: Intuitive. … Attentive. … Fast.
+// the start of every step, in ms after the first draw: the first motto word follows the rest at the usual pace, each
+// next one IGNITE_WORD_GAP_MS later. isWord(id) says whether a target is a motto word.
+export function igniteDelays(steps, isWord) {
+  let at = IGNITE_DELAY_MS, prevWord = false;
+  return steps.map((ids, i) => {
+    const w = ids.length > 0 && isWord(ids[0]);
+    if (i) at += w && prevWord ? IGNITE_WORD_GAP_MS : IGNITE_GAP_MS;
+    prevWord = w;
+    return at;
+  });
+}
 export const TOUCH_COOL_MS = 1500;   // a touched target cools by itself this long after the touch
 
 // The cut is dear (a third of a second on a phone-class main thread), so it is made once per picture address and kept
@@ -220,8 +232,10 @@ export function mountNeon(crop, opts = {}) {
   function clearIgnite() { for (const tm of timers) clearTimer(tm); timers.clear(); pending.clear(); }
   function ignite(t0) {
     if (!cut || !lightUp) return;
-    igniteSteps(cut).forEach((ids, i) => {
-      const delay = IGNITE_DELAY_MS + i * IGNITE_GAP_MS, step = { ids: new Set(ids), timer: null };
+    const steps = igniteSteps(cut), words = new Set(cut.targets.filter((t) => t.word).map((t) => t.id));
+    const delays = igniteDelays(steps, (id) => words.has(id));
+    steps.forEach((ids, i) => {
+      const delay = delays[i], step = { ids: new Set(ids), timer: null };
       for (const id of ids) { ev.set(id, { tw: t0 + delay, off: true }); pending.set(id, step); }
       step.timer = setTimer(() => {
         timers.delete(step.timer);
