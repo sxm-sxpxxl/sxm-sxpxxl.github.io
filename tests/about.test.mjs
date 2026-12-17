@@ -87,10 +87,20 @@ test('#page clips sideways (clip, not hidden: hidden would break sticky and the 
 test('link underlines are visible on the dark ground, not the divider colour', () => {
   const css = readOut('main.css');
   assert.match(css, /--uline:\s*color-mix\(in srgb,\s*var\(--ink\) 40%,\s*transparent\)/);
-  for (const sel of [/\.two p a\s*\{([^}]*)\}/, /\.cr a\s*\{([^}]*)\}/, /\.cr-more\s*>\s*summary\s*\{([^}]*)\}/, /\.cf-hint a\s*\{([^}]*)\}/, /\.ki-body a\s*\{([^}]*)\}/, /\.lnk\s*\{([^}]*)\}/]) {
+  for (const sel of [/\.two p a\s*\{([^}]*)\}/, /\.cr a\s*\{([^}]*)\}/, /\.cf-hint a\s*\{([^}]*)\}/, /\.ki-body a\s*\{([^}]*)\}/, /\.lnk\s*\{([^}]*)\}/]) {
     const rule = css.match(sel)?.[1] ?? '';
     assert.match(rule, /border-bottom:\s*1px solid var\(--uline\)/, String(sel));
   }
+});
+
+test('the recordings fold is not a link: no underline, a soft plate under the pointer like the Known Issues sections', () => {
+  const css = readOut('main.css');
+  const rule = css.match(/\.cr-more\s*>\s*summary\s*\{([^}]*)\}/)?.[1] ?? '';
+  assert.doesNotMatch(rule, /border-bottom/);
+  assert.match(rule, /border-radius:\s*6px/);
+  const hover = css.match(/\.cr-more\s*>\s*summary:hover[^{]*\{([^}]*)\}/)?.[1] ?? '';
+  assert.match(hover, /color:\s*var\(--ink\)/);
+  assert.match(hover, /background:\s*color-mix\(in srgb,\s*var\(--ink\) 4%,\s*(transparent|rgba\(0,\s*0,\s*0,\s*0\))\)/);   // Sass writes transparent as rgba(0,0,0,0)
 });
 
 test('a long press on the photo, the logo or the ash opens no phone menu (iOS callout, text selection)', () => {

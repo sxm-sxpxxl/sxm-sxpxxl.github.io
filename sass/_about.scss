@@ -62,10 +62,11 @@
 
 // a group longer than six people folds: the note above it names everyone, the details open on a click and slide down
 .cr-more { interpolate-size: allow-keywords; }
-.cr-more > summary { display: inline-block; margin-top: 12px; list-style: none; cursor: pointer;
-  font: 400 12.5px/1.5 var(--f-mono); color: var(--mute); border-bottom: 1px solid var(--uline); }
+// a fold, not a link: no underline; under the pointer a soft plate, like the Known Issues sections (_contact.scss)
+.cr-more > summary { display: inline-block; margin: 6px 0 0 -8px; padding: 6px 8px; border-radius: 6px; list-style: none; cursor: pointer;
+  font: 400 12.5px/1.5 var(--f-mono); color: var(--mute); transition: background .15s, color .15s; }
 .cr-more > summary::-webkit-details-marker { display: none; }
-.cr-more > summary:hover, .cr-more > summary:focus-visible { outline: none; color: var(--ink); border-color: var(--ink); }
+.cr-more > summary:hover, .cr-more > summary:focus-visible { outline: none; color: var(--ink); background: color-mix(in srgb, var(--ink) 4%, transparent); }
 .cr-more > summary .cl, .cr-more[open] > summary .op { display: none; }
 .cr-more[open] > summary .cl { display: inline; }
 .cr-more::details-content { block-size: 0; overflow: hidden; opacity: 0;
