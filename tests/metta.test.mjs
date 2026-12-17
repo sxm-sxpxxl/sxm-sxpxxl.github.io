@@ -23,6 +23,12 @@ test('Metta Corpse logo picture and the mark coefficients', () => {
   assert.ok(existsSync(webp), 'the logo file is there');
   assert.ok(statSync(webp).size <= 2600 * 1024, `the logo weighs ${statSync(webp).size}`);   // the author chose lossless alpha (2.49 MB) over the 0.79 MB cut
   assert.ok(!existsSync(new URL('../static/img/metta/mc-logo-h.png', import.meta.url)), 'the heavy PNG is not shipped');
+  // a phone picks the 1280 px copy (the logo is ~105% of the window wide: 375 px x 3 = ~1200 device px), a wide screen the full one
+  const img = html.match(/<img[^>]*mc-logo-h\.webp[^>]*>/)[0];
+  assert.match(img, /srcset="\/img\/metta\/mc-logo-h-1280\.webp 1280w, \/img\/metta\/mc-logo-h\.webp 2560w"/);
+  assert.match(img, /sizes="105vw"/);
+  const small = new URL('../static/img/metta/mc-logo-h-1280.webp', import.meta.url);
+  assert.ok(existsSync(small) && statSync(small).size <= 700 * 1024, 'the phone copy is there and light');
   for (const c of ['.mc-mark', '.mc-smoke', '.mc-pic']) assert.ok(html.includes(`class="${c.slice(1)}"`), c);
 });
 
