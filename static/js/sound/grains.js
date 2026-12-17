@@ -10,6 +10,7 @@ const TAIL = 9;              // the last frames are never taken (a grain must ha
 const NORM = 0.12;           // the mean loudness of the working frames is brought to this
 const LEN = [0.09, 0.16], JITTER = 0.03, PITCH = [0.94, 1.06], PEAK_AT = 0.45;
 const RATE = [8, 26];        // grains a second: 8 + 26 · level
+const HALT = 0.02;           // s, a voice that is stopped takes its sounding grains down this fast
 const SLOW = 15, FULL = 650; // px/s: silent below, full level at SLOW + FULL
 
 // the working 20 ms frames of one channel, and the gain that brings their mean loudness to 0.12
@@ -46,7 +47,7 @@ function analysis(b) {
 // source → [low-pass] → gain → audio.out(); a pause (level or dt 0) drops what was gathered, as does reset().
 // one(level, opts) lets out a single grain now (a hatching line, say), through the same gates, leaving feed's count be;
 // with `spread` (s) it starts anywhere in that time from now instead of within the 30 ms jitter (a burst of paper).
-// stop() takes back the grains not started yet, and the voice is silent from then on.
+// stop() takes back the grains not started yet, ends the sounding ones within 20 ms, and the voice is silent from then on.
 export function createGrains(audio, name, { rnd = Math.random } = {}) {
   let buf = null, an = null, loading = null, acc = 0, stopped = false;
   const waiting = new Set();   // grains that may not have started yet: { src, at }
@@ -69,7 +70,7 @@ export function createGrains(audio, name, { rnd = Math.random } = {}) {
       src.connect(f); f.connect(g);
     } else src.connect(g);
     g.connect(out);
-    const w = { src, at };
+    const w = { src, g, at };
     waiting.add(w);
     src.onended = () => {
       waiting.delete(w);
@@ -119,7 +120,16 @@ export function createGrains(audio, name, { rnd = Math.random } = {}) {
       if (stopped) return;
       stopped = true; acc = 0;
       const c = audio.context(), now = c ? c.currentTime : Infinity;
-      for (const w of waiting) if (w.at > now) { try { w.src.stop(); } catch { /* ignore */ } }
+      for (const w of waiting) {
+        try {
+          if (w.at > now) w.src.stop();   // not started yet: it never will
+          else {   // sounding: down over 20 ms, then stopped; onended lets go of the nodes
+            const v = w.g.gain.value;
+            w.g.gain.cancelScheduledValues(now); w.g.gain.setValueAtTime(v, now); w.g.gain.linearRampToValueAtTime(0, now + HALT);
+            w.src.stop(now + HALT);
+          }
+        } catch { /* ignore */ }
+      }
       waiting.clear();
     },
   };

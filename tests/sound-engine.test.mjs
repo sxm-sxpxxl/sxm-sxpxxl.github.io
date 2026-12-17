@@ -11,7 +11,7 @@ const URLS = {
 const flush = () => new Promise((r) => setImmediate(r));
 const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-9, `${msg || ''} ${a} vs ${b}`);
 
-function setup({ stored = null, getThrows = false, setThrows = false, seconds = 5 } = {}) {
+function setup({ stored = null, getThrows = false, setThrows = false, seconds = 5, visibility } = {}) {
   const ctx = fakeContext(), timers = fakeTimers(), fetches = [], sets = [];
   const storage = {
     getItem(k) { if (getThrows) throw new Error('denied'); return k === 'persona-sound' ? stored : null; },
@@ -21,7 +21,7 @@ function setup({ stored = null, getThrows = false, setThrows = false, seconds = 
   const audio = createSound({
     createContext: () => { contexts++; return ctx; },
     fetchBytes: async (url) => { fetches.push(url); return bytesFor(url.includes('neon-hum') ? 10 : url.includes('/ui-') || url.includes('neon') ? 0.5 : seconds); },
-    storage, timers, files: URLS,
+    storage, timers, files: URLS, visibility,
   });
   return { audio, ctx, timers, fetches, sets, contexts: () => contexts };
 }
@@ -378,9 +378,36 @@ test('play goes direct when asked', async () => {
   t.audio.play('ui-tab', { direct: true });
   t.audio.play('ui-tab');
   const [d, m] = t.ctx.sources.slice(before);
-  assert.equal(gainOf(d).out[0], t.ctx.destination);
+  const bus = gainOf(d).out[0];
+  assert.notEqual(bus, t.audio.out(), 'not through the master');
+  assert.ok(bus.out.includes(t.ctx.destination), 'its own node ends at the destination');
   assert.equal(gainOf(m).out[0], t.audio.out());
   assert.equal(d.loop, false);
+});
+
+test('direct plays go through a node that hushes with the tab but ignores the master level', async () => {
+  const tab = { hidden: false, fns: [] };
+  const visibility = { hidden: () => tab.hidden, subscribe: (fn) => tab.fns.push(fn) };
+  const flip = (h) => { tab.hidden = h; tab.fns.forEach((fn) => fn()); };
+  const t = await started({ visibility });
+  await t.audio.sample('ui-tab');
+  t.audio.play('ui-tab', { direct: true });
+  const bus = gainOf(t.ctx.sources.at(-1)).out[0];
+  t.ctx.advance(0.1);   // the master is still fading in (0.8 s), the direct node is not
+  assert.equal(bus.gain.value, 1);
+  assert.ok(t.audio.out().gain.value < 0.9);
+  flip(true);
+  t.ctx.advance(0.2);
+  assert.ok(bus.gain.value > 0 && bus.gain.value < 1, 'on its way down');
+  t.ctx.advance(0.2);
+  near(bus.gain.value, 0, 'hidden: silent in 0.4 s');
+  t.audio.play('ui-tab', { direct: true });
+  assert.equal(gainOf(t.ctx.sources.at(-1)).out[0], bus, 'one node for all direct sounds');
+  flip(false);
+  t.ctx.advance(0.4);
+  assert.ok(bus.gain.value > 0.3 && bus.gain.value < 1);
+  t.ctx.advance(0.4);
+  near(bus.gain.value, 1, 'shown: back to 1 in 0.8 s');
 });
 
 test('play: gain, rate, start time, offset and a short fade at the end of dur', async () => {

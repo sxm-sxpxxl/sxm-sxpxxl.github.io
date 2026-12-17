@@ -47,6 +47,14 @@ test('trimArgs cuts from..to, mono, 44.1 kHz, MP3 128k, with 10 ms fades on both
 test('the pencil rustle is made from its own source, apart from SAMPLES', () => {
   assert.equal(RUSTLE_FILE, 'pencil-rustle.mp3');
   assert.equal(RUSTLE.src, 'pencil-rustle-rylandbrooks-387926.mp3');
-  assert.ok(RUSTLE.to > RUSTLE.from && RUSTLE.to - RUSTLE.from <= 30);
   assert.ok(!(RUSTLE_FILE in SAMPLES));
+});
+
+test('the rustle takes the whole recording: no end time is set and ffmpeg gets no -to', () => {
+  assert.equal(RUSTLE.to, undefined);
+  const a = trimArgs('in.mp3', 'out.mp3', RUSTLE);
+  assert.ok(!a.includes('-to'));
+  assert.ok(a.includes('libmp3lame'));
+  assert.match(a.join(' '), /afade=t=in:d=0\.01/);
+  assert.match(a.join(' '), /areverse,afade=t=in:d=0\.01,areverse/);   // the end is faded by reversing: no length is needed
 });

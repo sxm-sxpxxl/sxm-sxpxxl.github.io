@@ -27,7 +27,7 @@ export function createSound({ createContext, fetchBytes, storage, timers, files,
   let on = readPref(storage);
   let hushed = !!(visibility && visibility.hidden());
 
-  let ctx = null, master = null, live = false, held = false, noContext = false;
+  let ctx = null, master = null, bus = null, live = false, held = false, noContext = false;
   let curName = null;            // the theme of the tab the visitor is on (remembered before any gesture)
   let cur = null;                // the player that is (becoming) the playing theme
   let active = [];               // players that entered through play(); the old ones leave when the new one sounds
@@ -198,6 +198,8 @@ export function createSound({ createContext, fetchBytes, storage, timers, files,
         return;
       }
       master = ctx.createGain(); master.gain.value = 0; master.connect(ctx.destination);
+      // for the sounds that must not wait for the master's fade-in (the boot's): 1, but it hushes with the tab too
+      bus = ctx.createGain(); bus.gain.value = hushed ? 0 : 1; bus.connect(ctx.destination);
       for (const r of ctxWaiters.splice(0)) r(ctx);
     }
     let p;
@@ -221,6 +223,7 @@ export function createSound({ createContext, fetchBytes, storage, timers, files,
     hushed = b;
     if (!ctx || !live) return;
     ramp(master.gain, hushed ? 0 : MASTER, hushed ? HUSH_OUT : MASTER_IN);
+    ramp(bus.gain, hushed ? 0 : 1, hushed ? HUSH_OUT : MASTER_IN);
   }
   if (visibility) visibility.subscribe(() => hush(visibility.hidden()));
 
@@ -337,7 +340,7 @@ export function createSound({ createContext, fetchBytes, storage, timers, files,
       const t0 = ctx.currentTime + at;
       const src = ctx.createBufferSource(), g = ctx.createGain();
       src.buffer = S.buffer; src.playbackRate.value = rate;
-      src.connect(g); g.connect(direct ? ctx.destination : master);
+      src.connect(g); g.connect(direct ? bus : master);
       if (dur === undefined) {
         g.gain.value = gain;
         src.start(t0, offset);
