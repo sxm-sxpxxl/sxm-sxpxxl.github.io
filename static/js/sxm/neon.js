@@ -1,7 +1,10 @@
 // The neon of the SXM Tools logo under the pointer: the picture is cut into pieces in the browser (neon-cut.js) and
 // drawn on one canvas in screen pixels. The target under the mouse (a piece, or a word of the motto) twitches with
 // a crackle, then flares and burns, with the hum, while the pointer stays; it cools when the pointer leaves. A touch
-// lights a target until the next touch, or until TOUCH_COOL_MS after it. Nothing at all with reduced motion; nothing
+// lights a target until the next touch, or until TOUCH_COOL_MS after it. A finger that stays put for HOLD_MS (within
+// HOLD_SLOP px) starts a drag-light: the target under the finger is lit as it moves, the page does not scroll (touchmove
+// is prevented only while the drag lasts), and the last target cools TOUCH_COOL_MS after the finger lifts. A finger that
+// leaves the slop before the hold ends is a scroll, and the touched target keeps its plain cool-down. Nothing at all with reduced motion; nothing
 // answers while html.boot is up.
 // There are no timers for the look: a target's look is a function of time (neonLevel), so frames are asked for only while
 // something changes, and a hidden browser tab neither piles anything up nor catches up.
@@ -10,6 +13,8 @@
 import { cutLogo, hitAt, neonLevel, neonMoving, AGAIN_MS, ANY_MS } from './neon-cut.js';
 
 const NEON_FILES = ['neon-crackle', 'neon-hum'];
+export const HOLD_MS = 300;          // a finger held this long on the logo starts a drag-light
+export const HOLD_SLOP = 10;         // …if it stays within this many px of where it went down
 export const TOUCH_COOL_MS = 1500;   // a touched target cools by itself this long after the touch
 
 // The cut is dear (a third of a second on a phone-class main thread), so it is made once per picture address and kept
@@ -174,7 +179,7 @@ export function mountNeon(crop, opts = {}) {
   let dead = false, cut = null, view = null, rafId = null, drawn = false, laid = false, broken = false, fetched = false;
   let cur = null, humWanted = false, lastAny = -Infinity;
   const ev = new Map(), lastTw = new Map(), off = [];
-  const on = (el, type, fn) => { el.addEventListener(type, fn); off.push(() => el.removeEventListener(type, fn)); };
+  const on = (el, type, fn, o) => { el.addEventListener(type, fn, o); off.push(() => el.removeEventListener(type, fn, o)); };
   const booting = () => !!(doc.documentElement && doc.documentElement.classList.contains('boot'));
   const say = (fn) => { try { fn(); } catch { /* sound is a nicety */ } };
 
@@ -242,19 +247,43 @@ export function mountNeon(crop, opts = {}) {
   // a finger's target cools by itself TOUCH_COOL_MS after the touch; the next touch starts the count afresh
   let coolId = null;
   const clearCool = () => { if (coolId !== null) { clearTimer(coolId); coolId = null; } };
+  // the hold: a finger down and still for HOLD_MS starts a drag-light (pointer id, where it went down, the timer)
+  let holdId = null, dragging = false, fingerId, downX = 0, downY = 0;
+  const clearHold = () => { if (holdId !== null) { clearTimer(holdId); holdId = null; } };
+  const endDrag = () => { clearHold(); dragging = false; };
+  const startCool = () => { coolId = setTimer(() => { coolId = null; touch(null); }, TOUCH_COOL_MS); };
   const onPoint = (e) => {
     if (dead || booting()) return;
-    if (e.pointerType !== 'mouse' && e.type !== 'pointerdown') return;   // hover is the mouse's; a finger lights on touch
+    if (e.pointerType !== 'mouse' && e.type !== 'pointerdown') {   // hover is the mouse's; a finger lights on touch
+      if (e.pointerId !== fingerId) return;
+      if (dragging) touch(targetAt(e));
+      else if (holdId !== null && Math.hypot(e.clientX - downX, e.clientY - downY) > HOLD_SLOP) clearHold();   // a scroll
+      return;
+    }
     const finger = e.pointerType !== 'mouse';
-    if (finger) clearCool();
+    if (finger) { clearCool(); endDrag(); }
     const id = targetAt(e);
     touch(id);
-    if (finger && id != null && cur === id) coolId = setTimer(() => { coolId = null; touch(null); }, TOUCH_COOL_MS);
+    if (finger) {
+      fingerId = e.pointerId; downX = e.clientX; downY = e.clientY;
+      holdId = setTimer(() => { holdId = null; dragging = true; clearCool(); }, HOLD_MS);
+      if (id != null && cur === id) startCool();
+    }
+  };
+  const onEnd = (e) => {
+    if (e.pointerType === 'mouse' || e.pointerId !== fingerId) return;
+    const was = dragging;
+    endDrag();
+    if (was && !dead && cur != null) { clearCool(); startCool(); }   // the last target cools after the lift
   };
   on(crop, 'pointermove', onPoint);
   on(crop, 'pointerdown', onPoint);
+  on(crop, 'pointerup', onEnd);
+  on(crop, 'pointercancel', onEnd);
+  on(crop, 'lostpointercapture', onEnd);
+  on(crop, 'touchmove', (e) => { if (dragging) e.preventDefault(); }, { passive: false });   // the page stays put under a drag
   on(crop, 'pointerleave', (e) => { if (e.pointerType === 'mouse') touch(null); });   // a touched target cools by its own timer
-  on(doc, 'visibilitychange', () => { if (doc.hidden) { clearCool(); touch(null); } });
+  on(doc, 'visibilitychange', () => { if (doc.hidden) { clearCool(); endDrag(); touch(null); } });
 
   // a hum asked for before sound was live is forgotten by the engine: ask again once it is live (and fetch the files
   // when sound is turned on here)
@@ -300,7 +329,7 @@ export function mountNeon(crop, opts = {}) {
       if (dead) return;
       hum(false);   // the hum fades out in 0.6 s
       dead = true;
-      clearCool();
+      clearCool(); endDrag();
       off.splice(0).forEach((fn) => fn());
       if (rafId !== null) { caf(rafId); rafId = null; }
       if (view) view.destroy();

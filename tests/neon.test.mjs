@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { mountNeon, TOUCH_COOL_MS } from '../static/js/sxm/neon.js';
+import { mountNeon, TOUCH_COOL_MS, HOLD_MS, HOLD_SLOP } from '../static/js/sxm/neon.js';
 import { makeContext } from '../static/js/pages.js';
 
 // ---- a synthetic logo: 300 x 200, two orange letters A (x 40-60) and B (x 140-160), a teal stroke under them ----
@@ -61,7 +61,7 @@ function setup({ reduced = false, boot = false, read, render, live = true, wante
   const timers = new Map(); let timerN = 0; const clearedTimers = [];
   const neon = mountNeon(crop, {
     sound, audio, reduced, now: () => clock,
-    setTimeout: (fn, ms) => { timers.set(++timerN, { fn, due: clock + ms }); return timerN; },
+    setTimeout: (fn, ms) => { timers.set(++timerN, { fn, ms, due: clock + ms }); return timerN; },
     clearTimeout: (id) => { clearedTimers.push(id); timers.delete(id); },
     raf: (fn) => { rafQ.set(++rafN, fn); return rafN; }, caf: (id) => { cancelled.push(id); rafQ.delete(id); },
     read: read || (() => Promise.resolve(scene())), render: render || fakeRender, warn: (...a) => warns.push(a),
@@ -79,7 +79,8 @@ function setup({ reduced = false, boot = false, read, render, live = true, wante
   };
   const resize = () => observers.filter((o) => !o.gone).forEach((o) => o.fn());
   const runIdle = () => idles.splice(0).forEach((fn) => fn());
-  return { timers, tick, idles, idleCancels, runIdle, neon, resize, crop, img, canvas, doc, root, sound, audio, warns, draws, views, rafQ, cancelled, frame, until, at, get clock() { return clock; } };
+  const cools = () => [...timers.values()].filter((t) => t.ms === TOUCH_COOL_MS).length;   // the hold timers are not these
+  return { timers, cools, tick, idles, idleCancels, runIdle, neon, resize, crop, img, canvas, doc, root, sound, audio, warns, draws, views, rafQ, cancelled, frame, until, at, get clock() { return clock; } };
 }
 const ready = () => new Promise((r) => setTimeout(r, 0));
 const kOf = (s, ev) => s.views[0].cut.label[ev.clientY * 300 + ev.clientX];
@@ -228,8 +229,8 @@ test('mountNeon: a touched target cools by itself TOUCH_COOL_MS after the touch'
   assert.equal(TOUCH_COOL_MS, 1500);
   const s = setup(); await ready();
   const touch = { pointerType: 'touch' };
-  s.at(1000); s.crop.fire('pointerdown', { ...A, ...touch });
-  assert.equal(s.timers.size, 1);
+  s.at(1000); s.crop.fire('pointerdown', { ...A, ...touch }); s.crop.fire('pointerup', touch);   // a tap
+  assert.equal(s.cools(), 1);
   s.until(2400); s.tick(2400);
   assert.equal(last(s, A).flare, 1, 'still lit at 1400 ms');
   assert.deepEqual(s.sound.hums, [true]);
@@ -237,24 +238,24 @@ test('mountNeon: a touched target cools by itself TOUCH_COOL_MS after the touch'
   assert.deepEqual(s.sound.hums, [true, false], 'cooling after 1500 ms: no hum');
   s.until(3200);
   assert.equal(last(s, A).flare, 0);
-  assert.equal(s.timers.size, 0);
+  assert.equal(s.cools(), 0);
 });
 
 test('mountNeon: a second touch cancels the pending cool and starts a fresh one', async () => {
   const s = setup(); await ready();
   const touch = { pointerType: 'touch' };
-  s.at(1000); s.crop.fire('pointerdown', { ...A, ...touch });
-  s.at(2000); s.crop.fire('pointerdown', { ...B, ...touch });
-  assert.equal(s.timers.size, 1, 'one timer only');
+  s.at(1000); s.crop.fire('pointerdown', { ...A, ...touch }); s.crop.fire('pointerup', touch);
+  s.at(2000); s.crop.fire('pointerdown', { ...B, ...touch }); s.crop.fire('pointerup', touch);
+  assert.equal(s.cools(), 1, 'one timer only');
   s.until(3400); s.tick(3400);
   assert.equal(last(s, B).flare, 1, 'still lit 1400 ms after the second touch');
   assert.deepEqual(s.sound.hums, [true]);
   s.tick(3500);
   assert.deepEqual(s.sound.hums, [true, false]);
   // the same target touched again also starts afresh
-  s.at(4000); s.crop.fire('pointerdown', { ...A, ...touch });
-  s.at(5000); s.crop.fire('pointerdown', { ...A, ...touch });
-  assert.equal(s.timers.size, 1);
+  s.at(4000); s.crop.fire('pointerdown', { ...A, ...touch }); s.crop.fire('pointerup', touch);
+  s.at(5000); s.crop.fire('pointerdown', { ...A, ...touch }); s.crop.fire('pointerup', touch); s.crop.fire('pointerup', touch);   // a tap
+  assert.equal(s.cools(), 1);
   s.tick(5400);
   assert.deepEqual(s.sound.hums, [true, false, true]);
   s.tick(6500);
@@ -267,7 +268,7 @@ test('mountNeon: a touch on nothing cools at once and leaves no timer', async ()
   s.at(1000); s.crop.fire('pointerdown', { ...A, ...touch });
   s.at(1200); s.crop.fire('pointerdown', { ...EMPTY, ...touch });
   assert.deepEqual(s.sound.hums, [true, false]);
-  assert.equal(s.timers.size, 0);
+  assert.equal(s.cools(), 0);
 });
 
 test('mountNeon: the mouse path sets no timer', async () => {
@@ -275,7 +276,7 @@ test('mountNeon: the mouse path sets no timer', async () => {
   s.at(1000); s.crop.fire('pointermove', A);
   s.crop.fire('pointerdown', A);
   s.crop.fire('pointerleave', {});
-  assert.equal(s.timers.size, 0);
+  assert.equal(s.cools(), 0);
   assert.deepEqual(s.sound.hums, [true, false]);
 });
 
@@ -283,14 +284,14 @@ test('mountNeon: a hidden tab and stop() clear a pending cool', async () => {
   const touch = { pointerType: 'touch' };
   const a = setup(); await ready();
   a.at(1000); a.crop.fire('pointerdown', { ...A, ...touch });
-  assert.equal(a.timers.size, 1);
+  assert.equal(a.cools(), 1);
   a.doc.hidden = true; a.doc.fire('visibilitychange');
-  assert.equal(a.timers.size, 0);
+  assert.equal(a.cools(), 0);
   const b = setup(); await ready();
   b.at(1000); b.crop.fire('pointerdown', { ...A, ...touch });
-  assert.equal(b.timers.size, 1);
+  assert.equal(b.cools(), 1);
   b.neon.stop();
-  assert.equal(b.timers.size, 0);
+  assert.equal(b.cools(), 0);
 });
 
 test('mountNeon: stop() takes the frames, the listeners and the subscription, and the hum goes', async () => {
@@ -509,4 +510,101 @@ test('mountNeon: the recordings are asked for once per turn of sound on, not on 
   s.audio.isWanted = true; s.audio.emit({ wanted: true, live: false });
   s.audio.emit({ wanted: true, live: true });
   assert.equal(s.audio.samples.length, 4, 'once more after sound was turned off and on');
+});
+
+// ---- a held finger draws the neon ----
+const finger = { pointerType: 'touch', pointerId: 7 };
+const tm = () => { const ev = { prevented: 0, preventDefault() { ev.prevented++; } }; return ev; };
+
+test('mountNeon: a finger held HOLD_MS on the logo drags the light, and the page does not scroll', async () => {
+  assert.equal(HOLD_MS, 300); assert.equal(HOLD_SLOP, 10);
+  const s = setup(); await ready();
+  s.at(1000); s.crop.fire('pointerdown', { ...A, ...finger });
+  const early = tm(); s.crop.fire('touchmove', early);
+  assert.equal(early.prevented, 0, 'before the hold, the page may scroll');
+  s.tick(1300);
+  s.at(1400); s.crop.fire('pointermove', { ...B, ...finger });
+  s.until(2200);
+  assert.equal(last(s, B).flare, 1, 'the piece under the finger burns');
+  assert.equal(last(s, A).flare, 0, 'the old one cooled');
+  const mv = tm(); s.crop.fire('touchmove', mv);
+  assert.equal(mv.prevented, 1);
+  s.tick(5000);
+  assert.equal(last(s, B).flare, 1, 'no cool timer runs while the finger is down');
+  s.crop.fire('pointermove', { ...EMPTY, ...finger });
+  assert.deepEqual(s.sound.hums.at(-1), false, 'onto nothing it cools');
+});
+
+test('mountNeon: a quick swipe past the slop starts no drag, scrolls, and the piece cools in TOUCH_COOL_MS', async () => {
+  const s = setup(); await ready();
+  s.at(1000); s.crop.fire('pointerdown', { ...A, ...finger });
+  s.at(1100); s.crop.fire('pointermove', { clientX: 70, clientY: 60, ...finger });
+  s.tick(1400);
+  s.at(1500); s.crop.fire('pointermove', { ...B, ...finger });
+  const mv = tm(); s.crop.fire('touchmove', mv);
+  assert.equal(mv.prevented, 0);
+  assert.equal(s.sound.crackles.length, 1, 'B was not lit');
+  s.until(2400); s.tick(2400);
+  assert.equal(last(s, A).flare, 1, 'still lit at 1400 ms');
+  s.tick(2500);
+  assert.deepEqual(s.sound.hums, [true, false]);
+});
+
+test('mountNeon: after a drag the last piece cools TOUCH_COOL_MS after the finger lifts', async () => {
+  const s = setup(); await ready();
+  s.at(1000); s.crop.fire('pointerdown', { ...A, ...finger });
+  s.tick(1300);
+  s.at(1400); s.crop.fire('pointermove', { ...B, ...finger });
+  s.at(3000); s.crop.fire('pointerup', finger);
+  s.until(4400); s.tick(4400);
+  assert.equal(last(s, B).flare, 1, 'still lit 1400 ms after the lift');
+  s.tick(4500);
+  assert.deepEqual(s.sound.hums, [true, false]);
+  const mv = tm(); s.crop.fire('touchmove', mv);
+  assert.equal(mv.prevented, 0, 'the drag is over');
+});
+
+test('mountNeon: pointercancel and lostpointercapture end the drag', async () => {
+  for (const type of ['pointercancel', 'lostpointercapture']) {
+    const s = setup(); await ready();
+    s.at(1000); s.crop.fire('pointerdown', { ...A, ...finger });
+    s.tick(1300);
+    s.crop.fire(type, finger);
+    const mv = tm(); s.crop.fire('touchmove', mv);
+    assert.equal(mv.prevented, 0, type);
+    s.crop.fire('pointermove', { ...B, ...finger });
+    assert.equal(s.sound.crackles.length, 1, 'B is not lit by a finger that is no longer dragging');
+    assert.equal(s.timers.size, 1, 'the cool timer runs');
+  }
+});
+
+test('mountNeon: a hidden tab and stop() clear the hold and the drag', async () => {
+  const a = setup(); await ready();
+  a.at(1000); a.crop.fire('pointerdown', { ...A, ...finger });
+  a.neon.stop();
+  assert.equal(a.timers.size, 0);
+  const b = setup(); await ready();
+  b.at(1000); b.crop.fire('pointerdown', { ...A, ...finger });
+  b.doc.hidden = true; b.doc.fire('visibilitychange');
+  assert.equal(b.timers.size, 0, 'no hold timer');
+  b.tick(1300);
+  const mv = tm(); b.crop.fire('touchmove', mv);
+  assert.equal(mv.prevented, 0);
+  const c = setup(); await ready();
+  c.at(1000); c.crop.fire('pointerdown', { ...A, ...finger }); c.tick(1300);
+  c.doc.hidden = true; c.doc.fire('visibilitychange');
+  const mv2 = tm(); c.crop.fire('touchmove', mv2);
+  assert.equal(mv2.prevented, 0);
+});
+
+test('mountNeon: the mouse neither holds nor drags', async () => {
+  const s = setup(); await ready();
+  s.at(1000); s.crop.fire('pointerdown', A);
+  assert.equal(s.timers.size, 0);
+  const mv = tm(); s.crop.fire('touchmove', mv);
+  assert.equal(mv.prevented, 0);
+  s.at(2000); s.crop.fire('pointermove', B);
+  assert.equal(s.sound.crackles.length, 2, 'hover still lights');
+  s.crop.fire('pointerup', {});
+  assert.deepEqual(s.sound.hums, [true]);
 });
