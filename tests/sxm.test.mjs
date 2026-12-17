@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { readPage, textOf, buildWith } from './helpers/site.mjs';
+import { readPage, readOut, textOf, buildWith } from './helpers/site.mjs';
 
 test('SXM Tools copy and products', () => {
   const html = readPage('/'), t = textOf(html);
@@ -68,7 +68,7 @@ test('the carousel markup: labelled buttons, current dot, the frame opens full s
 });
 
 test('the neon hides the lit picture while it waits to ignite (.logo-crop.wait)', () => {
-  const css = readFileSync(new URL('../public/main.css', import.meta.url), 'utf8');
+  const css = readOut('main.css');
   const rule = css.match(/\.logo-crop\.wait\s*>\s*img:not\(\.off\)\s*\{([^}]*)\}/)?.[1] ?? '';
   assert.match(rule, /opacity:\s*0/);
 });
@@ -84,7 +84,7 @@ test('the unlit logo waits in the logo frame: a second picture, hidden unless th
   assert.match(imgs[1], /alt=""/); assert.match(imgs[1], /aria-hidden="true"/);
   const size = (f) => { const b = readFileSync(new URL(`../static/img/sxm/${f}`, import.meta.url)); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
   assert.deepEqual(size('sxm-logo-off.png'), size('sxm-logo.png'));
-  const css = readFileSync(new URL('../public/main.css', import.meta.url), 'utf8');
+  const css = readOut('main.css');
   assert.match(css.match(/\.logo-crop \.off\s*\{([^}]*)\}/)?.[1] ?? '', /position:\s*absolute[\s\S]*opacity:\s*0/);
   assert.match(css.match(/\.logo-crop\.wait\s*>\s*\.off\s*\{([^}]*)\}/)?.[1] ?? '', /opacity:\s*1/);
   assert.match(css.match(/\.logo-crop\.wait\s*>\s*img:not\(\.off\)\s*\{([^}]*)\}/)?.[1] ?? '', /opacity:\s*0/);
