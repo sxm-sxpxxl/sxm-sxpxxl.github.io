@@ -6,7 +6,8 @@
 //   hitAt     the target under a point of the picture: a motto word, else the piece whose stroke is within HIT px or
 //             whose stroke box holds the point (an o's counter, the middle of the M)
 //   neonLevel how a target looks at a moment: the twitch (dip, light, dip, light in 0.3 s), then the flare rising
-//             (brightness ×1.5, saturation ×1.2), and the cooling (0.6 s) once the pointer leaves
+//             (brightness ×1.5, saturation ×1.2), and the cooling (0.6 s) once the pointer leaves; an event with `off` is a
+//             target not yet lit (the ignition when the tab opens): dipped until its `tw`, then the plain twitch, no flare
 // Ported from the prototype (docs/prototype/index.html, `#p-sxm[data-neon="under-fire"]`).
 
 export const CORE = 128;   // stroke alpha
@@ -140,6 +141,7 @@ function heat(ev, now) {
 }
 
 export function neonLevel(ev, now) {
+  if (ev && ev.off && ev.tw != null && now < ev.tw) return { light: DIP_LIGHT, glow: 0, flare: 0, bright: 1, sat: 1, h: 0 };
   const t = ev && ev.tw != null ? now - ev.tw : -1;
   const dip = t >= 0 && t < TWITCH_MS && TWITCH_DIPS.some(([a, b]) => t >= a && t < b);
   const h = heat(ev, now), flare = h * (2 - h);
@@ -152,6 +154,7 @@ export function neonLevel(ev, now) {
 // whether the target still changes after `now` (a frame is wanted)
 export function neonMoving(ev, now) {
   if (!ev) return false;
+  if (ev.off && ev.tw != null && now < ev.tw) return true;
   if (ev.tw != null && now - ev.tw < TWITCH_MS) return true;
   const h = heat(ev, now);
   return ev.down != null && now >= ev.down ? h > 0 : ev.up != null && h < 1;

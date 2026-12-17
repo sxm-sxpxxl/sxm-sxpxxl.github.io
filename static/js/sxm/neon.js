@@ -6,6 +6,10 @@
 // is prevented only while the drag lasts), and the last target cools TOUCH_COOL_MS after the finger lifts. A finger that
 // leaves the slop before the hold ends is a scroll, and the touched target keeps its plain cool-down. Nothing at all with reduced motion; nothing
 // answers while html.boot is up.
+// The ignition: at the first draw (so after the boot, every time the tab opens) every target starts unlit, as in a dip,
+// and they light one by one in a shuffled order: the first IGNITE_DELAY_MS after the draw, then one every IGNITE_GAP_MS.
+// Each lights with the plain twitch and its crackle, and stays at its normal level (no flare: it is not a hover). A touch
+// on a target still waiting lights it at once, and its own ignition is dropped.
 // There are no timers for the look: a target's look is a function of time (neonLevel), so frames are asked for only while
 // something changes, and a hidden browser tab neither piles anything up nor catches up.
 // Ported from the prototype (`cut`, `layout`, `boxBlur`, `draw`, `touch`, mode `under-fire`).
@@ -16,6 +20,8 @@ import { holdDrag, HOLD_MS, HOLD_SLOP } from '../hold-drag.js';
 export { HOLD_MS, HOLD_SLOP };   // the hold gesture is shared (hold-drag.js)
 
 const NEON_FILES = ['neon-crackle', 'neon-hum'];
+export const IGNITE_DELAY_MS = 250;  // the first target lights this long after the first draw
+export const IGNITE_GAP_MS = 150;    // and each next one this long after the previous
 export const TOUCH_COOL_MS = 1500;   // a touched target cools by itself this long after the touch
 
 // The cut is dear (a third of a second on a phone-class main thread), so it is made once per picture address and kept
@@ -154,13 +160,13 @@ export function canvasRenderer({ crop, canvas, img, cut, doc }) {
 }
 
 // opts: sound (createNeonSound's, from ctx), audio (the engine: subscribe, sample, wanted), reduced, now (ms),
-// setTimeout/clearTimeout (the touch's cool-down), raf/caf, read (the pixels) and render (the canvas) for the tests, idle (fn → cancel; requestIdleCallback), warn
+// setTimeout/clearTimeout (the touch's cool-down), raf/caf, read (the pixels) and render (the canvas) for the tests, rnd (the ignition's order), ignite (false: the logo starts lit; for the tests), idle (fn → cancel; requestIdleCallback), warn
 export function mountNeon(crop, opts = {}) {
   const {
     sound = null, audio = null, reduced = false,
     now = () => performance.now(),
     raf = (fn) => requestAnimationFrame(fn), caf = (id) => cancelAnimationFrame(id),
-    read = readPixels, render = canvasRenderer,
+    read = readPixels, render = canvasRenderer, rnd = Math.random, ignite: lightUp = true,
     setTimeout: setTimer = (fn, ms) => globalThis.setTimeout(fn, ms), clearTimeout: clearTimer = (id) => globalThis.clearTimeout(id),
     warn = (...a) => console.warn(...a),
   } = opts;
@@ -202,9 +208,28 @@ export function mountNeon(crop, opts = {}) {
     rafId = null;
     if (dead || !view || !laid || broken) return;
     const t = now();
+    if (!drawn) ignite(t);   // before the first draw: the targets start unlit
     view.draw(levelOf);
     if (!drawn) { drawn = true; crop.classList.add('ready'); }   // the picture stays until the canvas has drawn
     for (const e of ev.values()) if (neonMoving(e, t)) { kick(); break; }
+  }
+  // every target unlit, then lit one by one in a shuffled order (a pending ignition is an { off: true } event)
+  const pending = new Map();   // target id → its crackle's timer
+  function clearIgnite() { for (const id of pending.values()) clearTimer(id); pending.clear(); }
+  function ignite(t0) {
+    if (!cut || !lightUp) return;
+    const ids = cut.targets.map((x) => x.id);
+    for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+    ids.forEach((id, i) => {
+      const delay = IGNITE_DELAY_MS + i * IGNITE_GAP_MS;
+      ev.set(id, { tw: t0 + delay, off: true });
+      pending.set(id, setTimer(() => {
+        pending.delete(id);
+        if (dead || broken) return;
+        lastTw.set(id, t0 + delay);
+        if (sound) say(() => sound.crackle('logo-' + id));
+      }, delay));
+    });
   }
   function kick() { if (!dead && view && rafId === null) rafId = raf(frame); }
   function relayout() {
@@ -215,6 +240,7 @@ export function mountNeon(crop, opts = {}) {
   // the canvas cannot be drawn any more: the picture comes back, one warning, and the neon keeps quiet from then on
   function fail(e) {
     broken = true; laid = false;
+    clearIgnite();
     crop.classList.remove('ready');
     hum(false);
     warn('neon: the logo could not be laid out; the plain picture stays', e);
@@ -227,8 +253,9 @@ export function mountNeon(crop, opts = {}) {
     if (cur != null) { const e = ev.get(cur); if (e && e.down == null) e.down = t; }
     cur = id;
     if (id == null) { hum(false); kick(); return; }
+    if (pending.has(id)) { clearTimer(pending.get(id)); pending.delete(id); }   // lit now: its ignition is dropped
     const prev = ev.get(id);
-    const e = { tw: prev ? prev.tw : null, up: t, base: prev ? neonLevel(prev, t).h : 0, down: null };
+    const e = { tw: prev && !(prev.off && prev.tw > t) ? prev.tw : null, up: t, base: prev ? neonLevel(prev, t).h : 0, down: null };
     // it breaks under the attention (not again within 0.9 s, nor within 120 ms of any other), then burns brighter
     if (t - (lastTw.has(id) ? lastTw.get(id) : -Infinity) > AGAIN_MS && t - lastAny > ANY_MS) {
       e.tw = t; lastTw.set(id, t); lastAny = t;
@@ -324,7 +351,7 @@ export function mountNeon(crop, opts = {}) {
       if (dead) return;
       hum(false);   // the hum fades out in 0.6 s
       dead = true;
-      clearCool(); hd.cancel();
+      clearCool(); hd.cancel(); clearIgnite();
       off.splice(0).forEach((fn) => fn());
       if (rafId !== null) { caf(rafId); rafId = null; }
       if (view) view.destroy();
